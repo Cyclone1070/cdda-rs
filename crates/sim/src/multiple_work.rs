@@ -176,6 +176,9 @@ pub fn can_work_at(
         // crafting inventory. The claim the reference writes on the item (`activity_var`, so two workers do not pick the same one) is **declared unported**: it needs an item
         // variable, and with one worker it changes nothing.
         "ACT_MULTIPLE_DIS" => disassemblable_on(world, square, npc),
+        // **A farm plot asks what its ground needs, in the reference's order** (`:1329-1372`): overgrowth first, then a ripe plant, then bare plowable ground, then planting. The port
+        // has the first and the third; the ripe and planting branches are declared below rather than guessed at.
+        "ACT_MULTIPLE_FARM" => farm_attention(world, square, npc),
         // **Chopping planks wants a log and an axe.** Reference: `:1276-1291` walks the square for `itype_log` and asks `has_quality( qual_AXE, 1 )` - the tree branch asks the same
         // quality at the default **zero**, and this one at one, so the two are not the same rule and the port keeps both levels as the reference states them.
         "ACT_MULTIPLE_CHOP_PLANKS" => {
@@ -211,6 +214,53 @@ fn carried_digging_tool(
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
         })
+}
+
+/// Whether a farm plot wants this worker's attention.
+///
+/// Reference: `:1329-1372`, in the reference's own order, because the order is the rule - an overgrown plot is cleared before anyone asks what is planted, and a ripe plant is
+/// harvested before the ground under it is tilled.
+///
+/// - **Overgrown** (`has_flag_furn( GROWTH_OVERGROWN )`) needs clearing and nothing else.
+/// - **Ripe** (`GROWTH_HARVEST`) is **declared unported**: it is answered by the `is_seed` item lying on the square and that item's `CUT_HARVEST` flag, and the port has no seed
+///   data on an item yet. A square nobody can read is not a spot.
+/// - **Bare plowable ground** (`PLOWABLE` with no furniture) needs `DIG` at level one carried, which is the shovel or hoe the reference asks for.
+/// - **Planting** needs the plot's seed from its zone options, warm enough weather and the seed's own terrain flag. The port has no plot options, so a square that reaches that
+///   branch is the reference's "can't plant, till or harvest" answer - which is also what the reference answers for a zone with no seed.
+///
+/// The flags are **terrain or furniture** flags (`has_flag_furn`), not terrain alone: a plot can be overgrown because of what grows on it as much as because of the ground.
+fn farm_attention(
+    world: &mut bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+    npc: bevy_ecs::prelude::Entity,
+) -> bool {
+    if ground_or_furniture_has_flag(world, square, "GROWTH_OVERGROWN") {
+        return true;
+    }
+    if ground_or_furniture_has_flag(world, square, "GROWTH_HARVEST") {
+        return false;
+    }
+    if ground_has_flag(world, square, "PLOWABLE")
+        && crate::square::furniture_at(world, square).is_none()
+    {
+        return crate::creature::carried_has_quality(world, npc, "DIG", 1);
+    }
+    false
+}
+
+/// Whether the ground of a square carries a flag, or the furniture on it does.
+///
+/// Reference: `map::has_flag_furn` (`map.cpp`), which is `has_flag` **or** `has_furn`'s flag - the two are one question to the caller and different objects in the store.
+fn ground_or_furniture_has_flag(
+    world: &bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+    flag: &str,
+) -> bool {
+    if ground_has_flag(world, square, flag) {
+        return true;
+    }
+    crate::square::furniture_at(world, square)
+        .is_some_and(|code| crate::furniture_types::has_flag(world, code, flag))
 }
 
 /// Whether a square holds an item the worker can take apart, with the tools to do it.

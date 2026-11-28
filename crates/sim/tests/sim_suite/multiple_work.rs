@@ -1816,3 +1816,149 @@ fn a_claimed_item_is_left_to_the_worker_who_claimed_it() {
         "**and it says so**"
     );
 }
+
+/// A farm plot whose ground the port can read: one square, one seedless plot zone, and whatever the caller says is growing on it.
+fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(
+        &mut world,
+        [("t_plot".to_owned(), 1), ("t_dirt".to_owned(), 2)],
+    );
+    cdda_sim::terrain_types::set_flags(
+        &mut world,
+        [(
+            "t_plot".to_owned(),
+            terrain_flags
+                .iter()
+                .map(|flag| (*flag).to_owned())
+                .collect(),
+        )],
+    );
+    let plot = cdda_sim::terrain_types::code_of(&world, "t_plot").expect("the plot terrain");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), plot);
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "hoe",
+            volume_ml: 1_000,
+            weight_g: 1_500,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 6.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    let hoe = cdda_sim::item_registry::id_of(&mut world, "hoe").expect("the hoe kind");
+    cdda_sim::item_registry::set_item_qualities(&mut world, &[(hoe, &[("DIG".to_owned(), 1)])]);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_FARM".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "FARM_PLOT",
+        "your_followers",
+        "plot",
+        "",
+    );
+    (world, vlad)
+}
+
+/// A hoe to put in a worker's hands, already numbered and qualified by [`a_farm_plot`].
+fn give_a_hoe(world: &mut World, npc: bevy_ecs::prelude::Entity) {
+    let hoe = cdda_sim::item_registry::id_of(world, "hoe").expect("the hoe kind");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: hoe,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(npc),
+    ));
+}
+
+/// **An overgrown plot wants clearing, and clearing needs nothing carried.**
+///
+/// Reference: the farm branch's first check (`activity_item_handling.cpp:1329-1331`) - `has_flag_furn( TFLAG_GROWTH_OVERGROWN )` answers that the ground needs clearing, before any
+/// question about seeds or tools.
+#[test]
+fn an_overgrown_plot_is_a_spot_with_nothing_in_hand() {
+    let (mut world, vlad) = a_farm_plot(&["GROWTH_OVERGROWN"]);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**overgrowth is work**"
+    );
+}
+
+/// **Overgrowth is a terrain *or* furniture question.**
+///
+/// Reference: `has_flag_furn` (`:1329`) merges `has_flag` and the furniture's own flag, so a plot overgrown by **what grows on it** - a patch of weeds, a standing plant - reads the
+/// same as one whose soil is overgrown. The port asks the terrain and the square's furniture and takes either.
+#[test]
+fn a_plot_growing_weeds_is_overgrown_too() {
+    let (mut world, vlad) = a_farm_plot(&[]);
+    cdda_sim::furniture_types::set_types(&mut world, [("f_weeds".to_owned(), 7)]);
+    cdda_sim::furniture_types::set_flags(
+        &mut world,
+        [("f_weeds".to_owned(), vec!["GROWTH_OVERGROWN".to_owned()])],
+    );
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**plain ground with nothing on it is not a spot**"
+    );
+    cdda_sim::square::set_furniture(&mut world, (6, 0, 0), 7);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**but weeds on it are**"
+    );
+}
+
+/// **A plowable plot wants a digging tool.**
+///
+/// Reference: `:1353-1362` - bare `PLOWABLE` ground with no furniture asks `has_quality( qual_DIG, 1 )`, and answers "needs tilling" only when it is there. The port has no plot
+/// options yet, so a square that reaches the seed branch cannot be planted: the branch answers "already done", which is what a zone with no seed answers in the reference too.
+#[test]
+fn a_plowable_plot_wants_a_digging_tool() {
+    let (mut world, vlad) = a_farm_plot(&["PLOWABLE"]);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a plot nobody can till is not a spot**"
+    );
+    give_a_hoe(&mut world, vlad);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**and with a hoe it is**"
+    );
+}
+
+/// **A ripe plot is declared unported, not guessed at.**
+///
+/// Reference: `:1333-1352` - a `GROWTH_HARVEST` square is harvested by finding a **seed item on the square** (`it.is_seed()`), and whether it needs a grass-cutting tool depends on
+/// that item's `CUT_HARVEST` flag. The port has no seed data on an item yet, so it cannot answer the question and answers "not a spot" rather than walking a worker to a square it
+/// cannot finish.
+#[test]
+fn a_ripe_plot_is_declared_unported() {
+    let (mut world, vlad) = a_farm_plot(&["GROWTH_HARVEST"]);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**the harvest branch is not ported, so it is not a spot**"
+    );
+}

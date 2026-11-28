@@ -42199,3 +42199,19 @@ Three behaviours are pinned in one world with two workers:
 - a worker who **stops qualifying** - his screwdriver is gone - loses the mark, and the other worker, who has one, takes it.
 
 Two mutations: ignoring claims lets both workers walk to the same radio, and never erasing a mark leaves the radio claimed for ever.
+
+## Farm plots: clearing and tilling (round 394)
+
+`ACT_MULTIPLE_FARM` now answers its first and third cases, **in the reference's order** (`activity_item_handling.cpp:1329-1372`), because the order is the rule:
+
+- **Overgrown** - `has_flag_furn( GROWTH_OVERGROWN )` - needs clearing and nothing carried.
+- **Ripe** - `GROWTH_HARVEST` - is **declared unported** and answers "not a spot": it is decided by the `is_seed` item lying on the square and that item's `CUT_HARVEST` flag, and the port
+  has no seed data on an item yet. A square nobody can read is not a square to walk to.
+- **Bare plowable ground** - `PLOWABLE` with no furniture - wants `DIG` at level one carried, the shovel or hoe the reference names.
+- **Planting** cannot be reached: the port has no plot options, so a square that gets there is the reference's own "can't plant, till or harvest" - which is also what the reference
+  answers for a zone with no seed.
+
+The flags are **terrain or furniture** flags, which is what `has_flag_furn` means: a plot overgrown by what grows on it reads the same as one whose soil is. That half is pinned by its
+own test - plain ground is not a spot, and the same ground with weeds on it is.
+
+Three mutations: reading terrain flags only loses the weeds, tilling without a tool finds an untillable plot, and skipping the overgrown check loses the clearing.

@@ -28,7 +28,8 @@ Ported and gated in rounds 373-387:
    derivation rules (reversible craft recipes with their stated uncraft times, and a pulp recipe for every book with volume) - all verified entry for entry against a new oracle
    dump. The gate itself is ported and tested, and the dictionary is now **installed into a played world**: `install_item_data` builds it from the same three sources and maps the ids
    to the registry's numbers, once per process. The item claim is in too: `Claimed { by }` on the item holds the worker's entity, the gate skips another worker's claim, and a worker
-   who stops qualifying loses his (`activity_var`'s erase-before-check). **Next**: the two remaining P6 branches, farm (plot options, seeds, growth flags) and construction (blueprints).
+   who stops qualifying loses his (`activity_var`'s erase-before-check). **Next**: the two remaining P6 branches. Farm has its clearing and tilling halves (terrain or furniture flags, `DIG`); its ripe and planting halves wait on item seed data and zone plot
+options. Construction waits on blueprints.
 3. **P3's behaviour model**: container contents exist (`pockets::Contents`, `Inside`), but repair, wear and tool charges as *rules* are still open.
 4. **P4's named limits**: encumbrance is not modelled; the buffs' `bonus_container` numbers and an aim's damage weight are not loaded.
 
