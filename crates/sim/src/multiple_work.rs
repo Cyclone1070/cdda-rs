@@ -196,6 +196,10 @@ pub fn can_work_at(
             ground_has_liquid_item(world, square)
                 && crate::creature::carried_has_flag(world, npc, "MOP")
         }
+        // **Taking a part off wants a part that may come off, the skill to take it, and the strength to lift it.** Reference: `:1076-1127` walks the parts under the square, skips the
+        // ones `can_unmount` refuses, asks the part's `removal_skills`, and lifts its base item. The appliance refusal and the per-part work claim are declared, as in the repair branch,
+        // and so is the **nearby lifting assist** (`best_nearby_lifting_assist`): the port lifts with the worker's own strength only, which can only make fewer squares work.
+        "ACT_VEHICLE_DECONSTRUCTION" => deconstruct_attention(world, npc, square),
         // **Repairing a vehicle wants a damaged part under the worker and the skill to fix it.** Reference: `:1037-1057` refuses a square with no vehicle, one that is moving or one
         // somebody is already working on; `:1128-1160` then takes a **repairable part** at the square and asks the worker for that part's own `repair_skills`. The appliance refusal, the
         // "somebody is already working on this part" bookkeeping and the flyability guard are declared unported: the port has no appliance flag on a live hull, no per-worker part claim,
@@ -245,6 +249,53 @@ fn carried_digging_tool(
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
         })
+}
+
+/// Whether a vehicle part under the worker may be taken off by this worker.
+///
+/// Reference: `:1076-1127` - a part `can_unmount` allows, whose `removal_skills` are met, whose base item the worker can lift (`Character::can_lift`, `character.cpp:13666-13677`).
+fn deconstruct_attention(
+    world: &mut bevy_ecs::prelude::World,
+    npc: bevy_ecs::prelude::Entity,
+    square: (i32, i32, i32),
+) -> bool {
+    let Some(vehicle) = crate::vehicles::at(world, square) else {
+        return false;
+    };
+    if world
+        .get::<crate::vehicles::Vehicle>(vehicle)
+        .is_none_or(|hull| hull.velocity > 100 || hull.velocity < -100)
+    {
+        return false;
+    }
+    let Some(at) = world
+        .get::<crate::Position>(vehicle)
+        .map(|at| (at.x, at.y, at.z))
+    else {
+        return false;
+    };
+    for index in crate::vehicles::parts_at(world, vehicle, square.0 - at.0, square.1 - at.1) {
+        if !crate::vehicles::can_unmount(world, vehicle, index) {
+            continue;
+        }
+        let Some(part) = crate::vehicles::part_spec(world, vehicle, index) else {
+            continue;
+        };
+        if !skills_met(world, npc, &part.removal_skills) {
+            continue;
+        }
+        // **The base item has to be liftable**: its own weight, in the reference's `lift_strength` units of ten kilograms a point.
+        let base = crate::item_registry::id_of(world, &part.item);
+        let liftable = base
+            .map(|kind| crate::item_registry::weight_of(world, kind))
+            .is_none_or(|mass| {
+                i64::from(crate::creature::effective_strength(world, npc)) >= (mass / 10_000).max(1)
+            });
+        if liftable {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether a vehicle part under the worker is damaged and the worker has the skill to fix it.

@@ -42387,3 +42387,17 @@ Three mutations: no skill asked, a broken part counted as repairable, and the ve
 index, and `vehicles::at` asks it exactly as the reference asks its vehicle cache.
 
 **The deconstruction branch is not ported** and is named: it needs `can_unmount` (the attachment rules), the lifting assist and a part-removal requirement check, none of which the port has.
+
+## Taking a vehicle apart (round 406)
+
+The second vehicle branch answers (`activity_item_handling.cpp:1076-1127`): `ACT_VEHICLE_DECONSTRUCTION` takes a part under the worker when the part **may come off**
+(`vehicle::can_unmount`), the worker meets its `removal_skills`, and can **lift** its base item (`Character::can_lift`, `character.cpp:13666-13677`, against `item::lift_strength`).
+
+`can_unmount` (`vehicle.cpp:1382-1475`) is ported as the two rules whose facts the store holds: a **non-structure** part has no extra requirements (`:1411-1413`), a **structure** part
+cannot come off while a non-structure, non-cable part shares its tile (`:1415-1425`), and a wreck with several structure parts on one tile is allowed (`:1427-1430`). What stays unported,
+and answers **no**: the flag requirements between parts (`:1387-1395`), the animal and rack flags, the door lock, the protrusion adjacency, and the connectivity search that catches a
+removal splitting the hull in two (`:1451-1468`). "Nobody checked whether this splits the vehicle" is a no - pulling a hull apart is not something an unrun rule may approve.
+
+The **nearby lifting assist** (`best_nearby_lifting_assist`) is declared too: the port lifts with the worker's own strength only, which can make fewer squares work, never more.
+
+Three mutations: no skill asked, `can_unmount` skipped, and a structure part always allowed to come off.

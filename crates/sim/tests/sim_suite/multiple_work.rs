@@ -2907,3 +2907,113 @@ fn repairing_wants_a_damaged_part_and_the_skill_to_fix_it() {
         "**a rolling vehicle is not a work site**"
     );
 }
+
+/// **Taking a part off a vehicle wants a part that may come off, the skill, and the strength.**
+///
+/// Reference: `activity_item_handling.cpp:1076-1127` - `ACT_VEHICLE_DECONSTRUCTION` takes every part under the square, skips the ones `can_unmount` refuses, asks for the part's
+/// `removal_skills`, and then lifts its base item (`use_str` is `Character::can_lift`, `character.cpp:13666-13677`, which asks whether the character's lift strength reaches the item's).
+#[test]
+fn taking_a_part_off_wants_a_removable_part_and_the_skill() {
+    let mut world = World::new();
+    let hull = world
+        .spawn((
+            cdda_sim::vehicles::Vehicle {
+                parts: vec![
+                    cdda_sim::vehicles::VehiclePart {
+                        part: "frame".to_owned(),
+                        x: 0,
+                        y: 0,
+                        hp: 100,
+                        ..cdda_sim::vehicles::VehiclePart::default()
+                    },
+                    cdda_sim::vehicles::VehiclePart {
+                        part: "engine".to_owned(),
+                        x: 1,
+                        y: 0,
+                        hp: 100,
+                        ..cdda_sim::vehicles::VehiclePart::default()
+                    },
+                ],
+                ..cdda_sim::vehicles::Vehicle::default()
+            },
+            cdda_sim::Position { x: 0, y: 0, z: 0 },
+        ))
+        .id();
+    let mut store = cdda_sim::vehicles::VehicleStore::default();
+    for (id, location, removal) in [
+        ("frame", "structure", Vec::new()),
+        ("engine", "under", vec![("mechanics".to_owned(), 3)]),
+    ] {
+        store.parts.insert(
+            id.to_owned(),
+            cdda_content::vehicles::PartSpec {
+                id: id.to_owned(),
+                durability: 100,
+                location: location.to_owned(),
+                removal_skills: removal,
+                ..cdda_content::vehicles::PartSpec::default()
+            },
+        );
+    }
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::vehicles::VehicleStore,
+        cdda_sim::vehicles::TheVehicleStore,
+    >(&mut world);
+    world.entity_mut(holder).insert(store);
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        std::collections::BTreeMap::default(),
+    ));
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_VEHICLE_DECONSTRUCTION".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    // **The engine asks for mechanics three.**
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_DECONSTRUCTION",
+            (1, 0, 0)
+        ),
+        "**an engine is not taken off by a hand that has never held a wrench**"
+    );
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        [("mechanics".to_owned(), 3)].into_iter().collect(),
+    ));
+    assert!(
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_DECONSTRUCTION",
+            (1, 0, 0)
+        ),
+        "**with the skill, the engine comes off**"
+    );
+    // **The frame does not**: it is a structure part, and whether removing the last one splits the hull is a question the port cannot answer, so it answers no.
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_DECONSTRUCTION",
+            (0, 0, 0)
+        ),
+        "**a structure part nobody has checked for a split is not work**"
+    );
+    assert!(
+        !cdda_sim::vehicles::can_unmount(&world, hull, 0),
+        "**which is `can_unmount`'s own answer**"
+    );
+    assert!(
+        cdda_sim::vehicles::can_unmount(&world, hull, 1),
+        "**while the engine has no extra requirements**"
+    );
+}

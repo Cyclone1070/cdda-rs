@@ -556,6 +556,51 @@ pub fn occupied_squares(world: &World, vehicle: Entity) -> Vec<(i32, i32, i32)> 
         .collect()
 }
 
+/// **Whether a part may be taken off a vehicle**, which is the question removing one asks first.
+///
+/// Reference: `vehicle::can_unmount` (`vehicle.cpp:1382-1475`). The port answers the two rules whose facts it holds:
+///
+/// - a **non-structure** part has no extra requirements (`:1411-1413`);
+/// - a **structure** part cannot come off while a non-structure, non-cable part shares its tile (`:1415-1425`), and a wreck with more than one structure part on a tile is allowed
+///   (`:1427-1430`).
+///
+/// The rest is **declared unported** and answers `false`: the flag requirements between parts on one tile (`:1387-1395`), the animal and rack flags (`:1397-1404`), the door lock
+/// (`:1406-1409`), the protrusion-only adjacency (`:1437-1449`) and the connectivity search that catches a removal splitting the hull in two (`:1451-1468`). "Nobody checked whether
+/// this splits the vehicle" is a no: taking a hull apart is not something a rule that was never run may approve.
+#[must_use]
+pub fn can_unmount(world: &World, vehicle: Entity, index: usize) -> bool {
+    let Some(spec) = part_spec(world, vehicle, index) else {
+        return false;
+    };
+    let Some(installed) = world
+        .get::<Vehicle>(vehicle)
+        .and_then(|hull| hull.parts.get(index))
+    else {
+        return false;
+    };
+    // `vehicle_part::info().location`, which the data states as `"structure"` or something else.
+    if spec.location != "structure" {
+        return true;
+    }
+    let on_tile: Vec<(usize, cdda_content::vehicles::PartSpec)> =
+        parts_at(world, vehicle, installed.x, installed.y)
+            .into_iter()
+            .filter_map(|other| Some((other, part_spec(world, vehicle, other)?)))
+            .collect();
+    let mut cable_here = false;
+    for (_, other) in &on_tile {
+        let is_cable = other.flags.contains("POWER_TRANSFER") || other.flags.contains("TOW_CABLE");
+        cable_here = cable_here || is_cable;
+        if other.location != "structure" && !is_cable {
+            return false;
+        }
+    }
+    if on_tile.len() > 1 && !cable_here {
+        return true;
+    }
+    false
+}
+
 /// The vehicle standing on one square, if one does.
 ///
 /// Reference: `map::veh_at` (`map.cpp:1340-1356`) never scans the level's vehicles; it asks the level's vehicle cache, and the port's cache is the one [`crate::PositionIndex`].
