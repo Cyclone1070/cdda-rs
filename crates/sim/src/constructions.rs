@@ -130,12 +130,15 @@ pub fn of(world: &World, construction: usize) -> Option<&Building> {
 ///
 /// Reference: `partial_con` (`src/map.h`), whose `counter` is the moves spent and whose `components` are the items already consumed. The port keeps the count and not the
 /// components yet - nothing reads them until the construction's own `do_turn` lands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Component)]
+#[derive(Debug, Clone, PartialEq, Eq, Component)]
 pub struct PartialConstruction {
     /// The construction being built.
     pub construction: usize,
     /// The moves already spent on it.
     pub counter: i32,
+    /// **What the build has already spent**, which the reference keeps inside the record (`partial_con::components`, `construction.h`) and hands to the post-specials when the work
+    /// finishes: `done_appliance` builds its appliance from the item it was made of (`construction.cpp:1784-1795`).
+    pub components: Vec<(crate::ItemTypeId, i32)>,
 }
 
 /// **Starts a construction**: spends the components, keeps the tools, and leaves a half-built record.
@@ -172,13 +175,19 @@ pub fn begin(world: &mut World, square: (i32, i32, i32), npc: Entity, constructi
             charges.push((*kind, *count));
         }
     }
-    for (kind, count) in payments {
+    for (kind, count) in payments.clone() {
         spend_pieces(world, npc, kind, count);
     }
     for (kind, count) in charges {
         spend_charges(world, npc, kind, count);
     }
     start(world, square, construction, 0);
+    // **The record keeps what was spent**, because a finished appliance is made of it.
+    if let Some(ground) = ground_of(world, square)
+        && let Some(mut partial) = world.get_mut::<PartialConstruction>(ground)
+    {
+        partial.components = payments;
+    }
     true
 }
 
@@ -198,12 +207,13 @@ pub fn work(world: &mut World, square: (i32, i32, i32), moves: i32) -> bool {
         set_counter(world, square, counter);
         return false;
     }
-    // **The work is done**: the tile becomes what the construction makes, and the record goes.
+    // **The work is done**: the tile becomes what the construction makes, its named effects run, and the record goes.
     if let Some(post) = building.post_terrain.clone()
         && let Some(code) = crate::terrain_types::code_of(world, &post)
     {
         crate::square::set_terrain(world, square, code);
     }
+    run_post_specials(world, square, &building);
     clear(world, square);
     true
 }
@@ -229,6 +239,7 @@ pub fn start(world: &mut World, square: (i32, i32, i32), construction: usize, co
     world.entity_mut(ground).insert(PartialConstruction {
         construction,
         counter,
+        components: Vec::new(),
     });
 }
 
@@ -239,7 +250,40 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
     query
         .iter(world)
         .find(|(at, _)| (at.x, at.y, at.z) == square)
-        .map(|(_, partial)| *partial)
+        .map(|(_, partial)| partial.clone())
+}
+
+/// **Runs the named effects a construction's completion asks for**, from the record's own components.
+///
+/// Reference: `complete_construction`'s `post_special` calls (`construction.cpp:1334-1420`), which run through `post_special_gate`s - a name the data states and the reference resolves to
+/// a C function. Only `done_appliance` is ported: it takes the record's single component, maps the base item to the **appliance part** made of it (`vpart_appliance_from_item`,
+/// `veh_appliance.cpp:72-81`), and places that one-part hull (`place_appliance`, `:83-120`). Every other name is **declared unported** and does nothing, which leaves the tile as the
+/// construction made it rather than guessing at a vehicle, a roof or a stair the port has no rules for.
+fn run_post_specials(world: &mut World, square: (i32, i32, i32), building: &Building) {
+    if !building
+        .post_specials
+        .iter()
+        .any(|name| name == "done_appliance")
+    {
+        return;
+    }
+    let Some(ground) = ground_of(world, square) else {
+        return;
+    };
+    let Some(partial) = world.get::<PartialConstruction>(ground) else {
+        return;
+    };
+    if partial.components.len() != 1 {
+        return;
+    }
+    let Some((base, _)) = partial.components.first() else {
+        return;
+    };
+    let base = *base;
+    let Some(part) = crate::vehicles::appliance_for(world, base) else {
+        return;
+    };
+    crate::vehicles::place_appliance(world, square, &part);
 }
 
 /// How many pieces of a kind a creature carries, counting a stack's charges as pieces when the kind counts by charges.

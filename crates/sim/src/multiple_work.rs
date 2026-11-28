@@ -415,10 +415,10 @@ fn building_attention(
     let partial = crate::constructions::partial_at(world, square);
     let mut build = index;
     if !can_construct(world, &building, square) {
-        if let Some(variant) = alternative_for(world, index, square, partial) {
+        if let Some(variant) = alternative_for(world, index, square, partial.as_ref()) {
             build = variant;
         } else if let Some(prerequisite) =
-            prerequisite_for(world, index, square, partial, &mut Vec::new())
+            prerequisite_for(world, index, square, partial.as_ref(), &mut Vec::new())
         {
             build = prerequisite;
         } else {
@@ -495,7 +495,7 @@ fn may_build_instead(
     candidate_index: usize,
     candidate: &crate::constructions::Building,
     square: (i32, i32, i32),
-    partial: Option<crate::constructions::PartialConstruction>,
+    partial: Option<&crate::constructions::PartialConstruction>,
 ) -> bool {
     if partial.is_some_and(|started| started.construction == candidate_index) {
         return true;
@@ -509,7 +509,7 @@ fn alternative_for(
     world: &mut bevy_ecs::prelude::World,
     index: usize,
     square: (i32, i32, i32),
-    partial: Option<crate::constructions::PartialConstruction>,
+    partial: Option<&crate::constructions::PartialConstruction>,
 ) -> Option<usize> {
     let named = crate::constructions::of(world, index)?.clone();
     let all = crate::constructions::all(world).to_vec();
@@ -532,7 +532,7 @@ fn prerequisite_for(
     world: &mut bevy_ecs::prelude::World,
     index: usize,
     square: (i32, i32, i32),
-    partial: Option<crate::constructions::PartialConstruction>,
+    partial: Option<&crate::constructions::PartialConstruction>,
     seen: &mut Vec<usize>,
 ) -> Option<usize> {
     let named = crate::constructions::of(world, index)?.clone();

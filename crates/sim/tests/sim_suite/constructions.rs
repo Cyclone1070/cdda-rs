@@ -392,3 +392,126 @@ fn a_check_without_a_rule_answers_no() {
         "**a check nobody can run is not a check that passed**"
     );
 }
+
+/// **A finished appliance is built out of the item it was made of.**
+///
+/// Reference: `construct::done_appliance` (`construction.cpp:1774-1796`) takes the record's single component, maps the base item to the appliance part made of it
+/// (`vpart_appliance_from_item`, `veh_appliance.cpp:72-81`) and places that one-part hull (`place_appliance`, `:83-120`). An appliance **is** a vehicle with an appliance part, which is
+/// why it shows up in the vehicle store rather than in a registry of its own.
+#[test]
+fn a_finished_appliance_is_a_vehicle_with_one_part() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "standing_lamp",
+            volume_ml: 2_000,
+            weight_g: 3_000,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 4.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    let lamp = cdda_sim::item_registry::id_of(&mut world, "standing_lamp").expect("the lamp");
+    let mut store = cdda_sim::vehicles::VehicleStore::default();
+    store.parts.insert(
+        "ap_standing_lamp".to_owned(),
+        cdda_content::vehicles::PartSpec {
+            id: "ap_standing_lamp".to_owned(),
+            item: "standing_lamp".to_owned(),
+            durability: 40,
+            flags: ["APPLIANCE".to_owned()].into_iter().collect(),
+            ..cdda_content::vehicles::PartSpec::default()
+        },
+    );
+    // **Two other parts that are not this appliance**: a frame, and an appliance made of something else. The mapping must find the part whose base item is the lamp, not the first
+    // part in the store and not the first appliance in it.
+    for (id, item, flags) in [
+        ("ap_floodlight", "floodlight", vec!["APPLIANCE".to_owned()]),
+        ("frame", "frame", Vec::new()),
+    ] {
+        store.parts.insert(
+            id.to_owned(),
+            cdda_content::vehicles::PartSpec {
+                id: id.to_owned(),
+                item: item.to_owned(),
+                durability: 40,
+                flags: flags.into_iter().collect(),
+                ..cdda_content::vehicles::PartSpec::default()
+            },
+        );
+    }
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::vehicles::VehicleStore,
+        cdda_sim::vehicles::TheVehicleStore,
+    >(&mut world);
+    world.entity_mut(holder).insert(store);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_lamp".to_owned(),
+            group: "build_lamp".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: vec![cdda_sim::item_registry::Alternatives(vec![(lamp, 1)])],
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_appliance".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let held = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: lamp,
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::creature::Carried(mason),
+        ))
+        .id();
+    let lamp_build = cdda_sim::constructions::id_of(&world, "constr_lamp").expect("the lamp build");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, lamp_build),
+        "**the lamp is in his hands**"
+    );
+    let partial = cdda_sim::constructions::partial_at(&world, (6, 0, 0)).expect("the record");
+    assert_eq!(
+        partial.components,
+        vec![(lamp, 1)],
+        "**and the record keeps what it spent**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**the work is done**"
+    );
+    let appliance =
+        cdda_sim::vehicles::at(&world, (6, 0, 0)).expect("**an appliance stands there**");
+    let hull = world
+        .get::<cdda_sim::vehicles::Vehicle>(appliance)
+        .expect("it is a vehicle");
+    assert_eq!(hull.parts.len(), 1, "**of one part**");
+    assert_eq!(
+        hull.parts.first().map(|part| part.part.as_str()),
+        Some("ap_standing_lamp"),
+        "**the part made of the lamp**"
+    );
+    assert!(
+        cdda_sim::constructions::partial_at(&world, (6, 0, 0)).is_none(),
+        "**and the record is gone**"
+    );
+    assert!(
+        world.get_entity(held).is_err(),
+        "**the item became the appliance, it is not still in a hand**"
+    );
+}

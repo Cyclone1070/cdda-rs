@@ -556,6 +556,58 @@ pub fn occupied_squares(world: &World, vehicle: Entity) -> Vec<(i32, i32, i32)> 
         .collect()
 }
 
+/// **The appliance part a base item makes**, which is what an appliance construction builds.
+///
+/// Reference: `vpart_appliance_from_item` (`veh_appliance.cpp:72-81`) walks every part and answers the one whose `base_item` is the item **and** which carries the `APPLIANCE` flag.
+/// The reference falls back to a standing lamp when nothing matches, which is a debug answer to data that never happens; the port answers `None` and places nothing, because inventing a
+/// lamp out of a mismatched item is worse than leaving the tile empty.
+#[must_use]
+pub fn appliance_for(world: &mut World, item: crate::ItemTypeId) -> Option<String> {
+    let base = crate::item_registry::name_of(world, item)?;
+    let holder = crate::singletons::holder::<TheVehicleStore>(world)?;
+    let store = world.get::<VehicleStore>(holder)?;
+    store
+        .parts
+        .iter()
+        .find(|(_, spec)| spec.item == base && spec.flags.contains("APPLIANCE"))
+        .map(|(id, _)| id.clone())
+}
+
+/// **Places a one-part hull as an appliance**, which is what an appliance is: a vehicle with an appliance part.
+///
+/// Reference: `place_appliance` (`veh_appliance.cpp:83-120`) adds a vehicle whose only part is the appliance's, sets its facing and puts it on the map. The reference also marks it as
+/// an appliance with a tag on the hull; the port **derives** that from the part's own `APPLIANCE` flag, so there is no second place for the fact to live.
+pub fn place_appliance(
+    world: &mut World,
+    square: (i32, i32, i32),
+    part: &str,
+) -> Option<bevy_ecs::prelude::Entity> {
+    let holder = crate::singletons::holder::<TheVehicleStore>(world)?;
+    let spec = world.get::<VehicleStore>(holder)?.parts.get(part)?.clone();
+    let entity = world
+        .spawn((
+            Vehicle {
+                parts: vec![VehiclePart {
+                    part: part.to_owned(),
+                    x: 0,
+                    y: 0,
+                    hp: spec.durability,
+                    ..VehiclePart::default()
+                }],
+                ..Vehicle::default()
+            },
+            crate::Position {
+                x: square.0,
+                y: square.1,
+                z: square.2,
+            },
+        ))
+        .id();
+    let mut index = crate::singletons::index_mut(world);
+    index.insert(entity, square);
+    Some(entity)
+}
+
 /// **Whether a part may be taken off a vehicle**, which is the question removing one asks first.
 ///
 /// Reference: `vehicle::can_unmount` (`vehicle.cpp:1382-1475`). The port answers the two rules whose facts it holds:

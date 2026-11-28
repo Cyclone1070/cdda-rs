@@ -42413,3 +42413,24 @@ prototypes) and by naming a known prototype and the standing lamp, which is one 
 
 This is the prerequisite for the appliance post-special: `done_appliance` (`construction.cpp:1774-1796`) takes the partial's single component, maps the base item to an appliance part
 (`vpart_appliance_from_item`, `veh_appliance.cpp:72-81`), and places it. The mapping needs the store, and the store is now in the world.
+
+## The first post-special: appliances (round 408)
+
+`done_appliance` is in (`construction.cpp:1774-1796`), and the 70 constructions that name it now build something real:
+
+1. **The record keeps what it spent.** `PartialConstruction` gained `components`, filled by `begin`. The reference keeps the same list inside `partial_con` (`pc.components`), and this is
+   what a cancelled build would hand back - which is the second reason it exists, and the reason it is a field rather than a count.
+2. **On completion the named effects run.** `work` calls `run_post_specials` after writing the `post_terrain` and before dropping the record.
+3. **`done_appliance` takes the record's single component**, maps the base item to the appliance part made of it (`vpart_appliance_from_item`, `veh_appliance.cpp:72-81` - base item **and**
+   the `APPLIANCE` flag), and places that one-part hull (`place_appliance`, `:83-120`).
+
+**An appliance is a vehicle with an appliance part**, so there is no appliance registry and no second store: the hull lands in the vehicle store like any other, and "is this an appliance"
+is derived from its part's own flag.
+
+The reference's fallback - a standing lamp when no part matches - is **not** carried: the port answers `None` and places nothing, because inventing a lamp from a mismatched item is worse
+than leaving the tile empty.
+
+Every other `post_special` name is declared unported and does nothing, which leaves the tile as the construction made it rather than guessing at a roof, a stair or a vehicle.
+
+Three mutations, one of them instructive: "any part in the store" passed on the first run because the test's store held one part; with a frame and a second appliance as decoys, both
+"any part" and "any appliance" fail.
