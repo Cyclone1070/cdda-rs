@@ -42331,3 +42331,16 @@ Ported, because their rules are questions the store can answer:
 walking a worker to a site whose ground was never verified is worse than skipping it. That is 60 constructions the port refuses for now, and the ledger is the parity note here.
 
 Three mutations: items ignored, flat ground ignored, and an unknown check treated as passed.
+
+## The gate's last line, and what the construction tail needs (round 402)
+
+`can_work_at`'s fallthrough answered **true** - a placeholder from the first day of the branch work - and it now answers **false**, which is the reference's own last line
+(`activity_item_handling.cpp:1423-1425`, `fail( do_activity_reason::NO_ZONE )`). The two activities that could reach it, reading and crafting, are **told where to work rather than zoned**,
+so a spot is not where they are answered; the test pins both that and an activity nobody defined.
+
+**The post-specials are declared, as a group.** Their 70 `done_appliance` entries, the wiring, the ramps and stairs, `add_roof`/`remove_above` and `done_vehicle` are all statements about
+things the port does not have yet: an appliance **is** a vehicle, a roof is a z-level above, and a stair is a z-level below. Porting them against a store with no vehicles and no multi-level
+map would be inventing the rules, so they are named here as the construction tail that waits on those systems, not silently skipped.
+
+The gate is therefore complete for the construction branch: every question `find_base_construction` asks has an answer, the ones that need absent systems are declared, and the last
+placeholder in the branch is gone.

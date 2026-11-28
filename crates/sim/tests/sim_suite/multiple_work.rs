@@ -767,33 +767,36 @@ fn a_practised_butcher_cuts_faster() {
 /// has, so `can_work_at` answers `true` for it - and a mining zone with no corpse in it is still a mining spot. Answering `false` for the unported activities would end every one of
 /// them on its first turn, which is why this test exists.
 #[test]
-fn an_unported_jobs_spots_are_not_gated_on_corpses() {
+fn an_activity_without_a_rule_is_not_work_at_a_spot() {
     let mut world = World::new();
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
-    // **Reading has no zone of its own** (`zone_for_activity` answers `None`, as the reference's `get_zone_type_for_activity` does), and its gate is not ported yet, so any
-    // spot it is given is a spot.
-    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
-        activity: "ACT_MULTIPLE_READ".to_owned(),
-        moves_left: 0,
-        basis: cdda_sim::creature::Basis::Neither,
-        moves_total: 0,
-        subject: None,
-    });
+    // **Reading has no zone of its own** (`zone_for_activity` answers `None`, as the reference's own mapping does), and it is not one of the activities this gate answers:
+    // the reference's `can_do_activity_there` ends with `fail( NO_ZONE )` for anything it did not match.
     assert_eq!(
         cdda_sim::multiple_work::zone_for_activity("ACT_MULTIPLE_READ"),
         None,
         "**reading is told where to work, not zoned**"
     );
     assert!(
-        cdda_sim::multiple_work::can_work_at(
+        !cdda_sim::multiple_work::can_work_at(
             &mut world,
             vlad,
             "your_followers",
             "ACT_MULTIPLE_READ",
             (3, 0, 0)
         ),
-        "**and its gate is not ported, so the spot is workable**"
+        "**and a spot is not where it is answered**"
+    );
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_NOT_A_THING",
+            (3, 0, 0)
+        ),
+        "**nor is an activity nobody defined**"
     );
 }
 

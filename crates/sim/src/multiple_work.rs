@@ -196,7 +196,10 @@ pub fn can_work_at(
             ground_has_liquid_item(world, square)
                 && crate::creature::carried_has_flag(world, npc, "MOP")
         }
-        _ => true,
+        // **An activity the port has no rule for is not work at a spot.** Reference: the end of `can_do_activity_there` (`:1423-1425`) answers
+        // `fail( do_activity_reason::NO_ZONE )` for anything it did not match, which is the same "no" this is. The two activities that reach here in the reference -
+        // reading (`ACT_MULTIPLE_READ`) and crafting (`ACT_MULTIPLE_CRAFT`) - are told where to work rather than zoned, so a spot is not where they are answered.
+        _ => false,
     }
 }
 
