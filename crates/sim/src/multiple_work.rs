@@ -196,6 +196,11 @@ pub fn can_work_at(
             ground_has_liquid_item(world, square)
                 && crate::creature::carried_has_flag(world, npc, "MOP")
         }
+        // **Reading wants a book the worker can still learn from.** Reference: `:1263-1275` accepts any carried item whose read condition is `SUCCESS` or `TOO_DARK`; the condition's own
+        // rule is `Character::check_read_condition` (`character.cpp:12256-12300`), and its mastery half (`book_mastery`) is what the port answers: a book already mastered, or one whose
+        // requirement the reader has not met, is not something to read. The darkness, morale, glasses and literacy limbs of the condition are declared unported - none of them can turn a
+        // "no" into a "yes" here, so leaving them out cannot walk a worker to a book it could not read.
+        "ACT_MULTIPLE_READ" => read_attention(world, npc),
         // **Tidying wants somewhere to tidy towards.** Reference: `:1286-1294` asks `mgr.has_near( LOOT_UNSORTED | CAMP_STORAGE )` around the spot - the question is about the zones
         // nearby, not about the square's own contents.
         "ACT_TIDY_UP" => {
@@ -234,6 +239,28 @@ fn carried_digging_tool(
             } else {
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
+        })
+}
+
+/// Whether the worker has a book it can still learn from.
+///
+/// Reference: `Character::check_read_condition` (`character.cpp:12256-12300`) and its mastery limb `get_book_mastery` (`:12273-12279`), which is `book_mastery` in the port. A book is worth
+/// reading when it is a book at all, the reader has the skill it teaches, its requirement is met, and the reader is below the level it teaches to.
+fn read_attention(world: &mut bevy_ecs::prelude::World, npc: bevy_ecs::prelude::Entity) -> bool {
+    crate::creature::carried_items(world, npc)
+        .iter()
+        .any(|(kind, _)| {
+            let Some(book) = crate::item_registry::book_of(world, *kind) else {
+                return false;
+            };
+            let knowledge = crate::creature::skill_level(world, npc, &book.skill);
+            let has_skill = world
+                .get::<crate::creature::Skills>(npc)
+                .is_some_and(|skills| skills.0.contains_key(&book.skill));
+            // The book is taken as identified: a book nobody has looked at is still a book with a skill, and the reference's `CantDetermine` is about the reader's knowledge of the
+            // *type*, not about what the book teaches.
+            crate::reading::book_mastery(true, has_skill, knowledge, book.req, book.level)
+                == crate::reading::BookMastery::Learning
         })
 }
 

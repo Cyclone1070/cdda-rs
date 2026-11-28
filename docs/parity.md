@@ -42355,3 +42355,19 @@ placeholder in the branch is gone.
 faction's zones at that. The question is about the neighbourhood, not about the square, which is why it is asked with the zone manager's own range.
 
 Two mutations: a branch that always says yes, and one that reads somebody else's zones.
+
+## Reading (round 404)
+
+`ACT_MULTIPLE_READ` answers now (`activity_item_handling.cpp:1263-1275`): work when a carried item's read condition is `SUCCESS` or `TOO_DARK`, and the port's answer to that condition is the
+**mastery half** of `Character::check_read_condition` (`character.cpp:12256-12300`) - a book is worth reading when it is a book at all, the reader has the skill it teaches, its requirement is
+met, and the reader is below the level it teaches to (`book_mastery`, `:12273-12279`).
+
+That needed one join: **the book table**. The data's books were already loaded (`ItemType::book`, the `islot_book` scalars), but nothing in the store could say what a kind teaches, so
+`item_registry` now holds `BookFacts` - skill, level, requirement, intelligence and whether it may be read in the dark - installed from the item records. The test names a real manual: it
+teaches dodging and a rock is not a book.
+
+**The other limbs of the condition are declared unported**: `TOO_DARK`, `MORALE_LOW`, `ILLITERATE`, `NEED_GLASSES`, `BLIND` and `DRIVING`. None of them can turn a "no" into a "yes" -
+the gate accepts `TOO_DARK` outright, and the rest are reasons not to read - so leaving them out cannot walk a worker to a book it could not read. They become real when the light and morale
+systems are asked about a reader.
+
+Three mutations: any book counts, the requirement ignored, and mastery ignored.

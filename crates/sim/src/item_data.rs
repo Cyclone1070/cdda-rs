@@ -136,6 +136,24 @@ pub fn install(
         })
         .collect();
     item_registry::set_seeds(world, &seeds);
+    // **What the books teach**, which is the first question a reading condition asks: a kind with a book slot is a book, and the slot's own numbers say whether a reader can learn from it.
+    let books: Vec<(crate::ItemTypeId, item_registry::BookFacts)> = kinds
+        .iter()
+        .filter_map(|kind| {
+            let book = kind.book.as_ref()?;
+            Some((
+                item_registry::id_of(world, &kind.id)?,
+                item_registry::BookFacts {
+                    skill: book.skill.clone(),
+                    level: book.level,
+                    req: book.req,
+                    intel: book.intel,
+                    dark: kind.flags.iter().any(|flag| flag == "CAN_USE_IN_DARK"),
+                },
+            ))
+        })
+        .collect();
+    item_registry::set_books(world, &books);
     // **And the use actions**, which are a name lookup rather than a fact about the kind's numbers: `can_use( "JACKHAMMER" )` is how the reference tells a powered digging tool from
     // a plain one, and a flag table cannot answer it.
     let mut actions: Vec<(crate::ItemTypeId, Vec<&str>)> = Vec::new();

@@ -219,6 +219,48 @@ pub fn can_use(world: &World, kind: ItemTypeId, method: &str) -> bool {
         .is_some_and(|names| names.contains(method))
 }
 
+/// **What the kinds that are books teach**, by kind (`islot_book`, `src/itype.h:569-620`).
+///
+/// Only the facts a reading condition asks are kept: whether the kind is a book at all (its presence here), the skill it teaches, the level it teaches to, the level a reader needs to
+/// understand it, and the intelligence it asks for. The rest of the slot - fun, chapters, proficiencies - belongs to the reading itself, which is a different rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookFacts {
+    /// The skill it raises, or `"null"` for none.
+    pub skill: String,
+    /// The level it can take a reader to.
+    pub level: i32,
+    /// The level a reader needs to understand it.
+    pub req: i32,
+    /// The intelligence it asks for.
+    pub intel: i32,
+    /// Whether reading it in the dark is allowed (`CAN_USE_IN_DARK`).
+    pub dark: bool,
+}
+
+/// The rate at which a reader learns from the books it carries.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemBooks(pub std::collections::BTreeMap<ItemTypeId, BookFacts>);
+
+/// Marks the entity holding the book table.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheItemBooks;
+
+/// Installs what the kinds that are books teach, replacing whatever was there.
+pub fn set_books(world: &mut World, books: &[(ItemTypeId, BookFacts)]) {
+    let holder = singletons::singleton::<ItemBooks, TheItemBooks>(world);
+    world
+        .entity_mut(holder)
+        .insert(ItemBooks(books.iter().cloned().collect()));
+}
+
+/// What a kind teaches, if it is a book at all.
+#[must_use]
+pub fn book_of(world: &World, kind: ItemTypeId) -> Option<BookFacts> {
+    singletons::holder::<TheItemBooks>(world)
+        .and_then(|holder| world.get::<ItemBooks>(holder))
+        .and_then(|books| books.0.get(&kind).cloned())
+}
+
 /// The kinds that are **seeds**, with the terrain flag each must be planted in. A ripe plant is harvested by finding one of these on the square (`it.is_seed()`,
 /// `activity_item_handling.cpp:1335-1338`), and planting asks the flag (`islot_seed::required_terrain_flag`).
 #[derive(bevy_ecs::component::Component, Debug, Clone, Default)]

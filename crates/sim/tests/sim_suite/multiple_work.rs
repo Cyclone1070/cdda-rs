@@ -2624,3 +2624,167 @@ fn tidying_wants_a_zone_to_tidy_towards() {
         "**another faction's zone is not this worker's to tidy**"
     );
 }
+
+/// A reader with a fabrication textbook (level two) and an advanced one (level five, needing three) beside him, and a rock that is not a book at all.
+fn a_reader_and_its_books() -> (
+    World,
+    bevy_ecs::prelude::Entity,
+    cdda_sim::ItemTypeId,
+    cdda_sim::ItemTypeId,
+    cdda_sim::ItemTypeId,
+) {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "textbook",
+                volume_ml: 1_000,
+                weight_g: 800,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "advanced_textbook",
+                volume_ml: 1_000,
+                weight_g: 900,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "rock",
+                volume_ml: 250,
+                weight_g: 400,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 2.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let textbook = cdda_sim::item_registry::id_of(&mut world, "textbook").expect("the textbook");
+    let advanced =
+        cdda_sim::item_registry::id_of(&mut world, "advanced_textbook").expect("the advanced book");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    cdda_sim::item_registry::set_books(
+        &mut world,
+        &[
+            (
+                textbook,
+                cdda_sim::item_registry::BookFacts {
+                    skill: "fabrication".to_owned(),
+                    level: 2,
+                    req: 0,
+                    intel: 8,
+                    dark: false,
+                },
+            ),
+            (
+                advanced,
+                cdda_sim::item_registry::BookFacts {
+                    skill: "fabrication".to_owned(),
+                    level: 5,
+                    req: 3,
+                    intel: 10,
+                    dark: false,
+                },
+            ),
+        ],
+    );
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        [("fabrication".to_owned(), 0)].into_iter().collect(),
+    ));
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_READ".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    (world, vlad, textbook, advanced, rock)
+}
+
+/// Puts an item in a worker's hands.
+fn carry(world: &mut World, npc: bevy_ecs::prelude::Entity, kind: cdda_sim::ItemTypeId) {
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(npc),
+    ));
+}
+
+/// **Reading is work when the worker carries a book it can still learn from.**
+///
+/// Reference: `activity_item_handling.cpp:1263-1275` - `ACT_MULTIPLE_READ` answers "needs a book to learn" when some carried item's read condition is `SUCCESS` **or `TOO_DARK`**, and
+/// "already done" otherwise. The condition's own rule is `Character::check_read_condition` (`character.cpp:12256-12300`), whose mastery half decides whether a book is worth reading at all: a
+/// book already mastered, or one whose requirement the reader has not met, is not.
+#[test]
+fn reading_wants_a_book_it_can_learn_from() {
+    let (mut world, vlad, textbook, advanced, rock) = a_reader_and_its_books();
+    carry(&mut world, vlad, rock);
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_MULTIPLE_READ",
+            (0, 0, 0)
+        ),
+        "**a rock is not good reading material**"
+    );
+    carry(&mut world, vlad, textbook);
+    assert!(
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_MULTIPLE_READ",
+            (0, 0, 0)
+        ),
+        "**a book he can still learn from is**"
+    );
+    // **A book he has mastered is not worth reading**: the reference's mastery gate is `knowledge >= level`, so exactly the level the book teaches is already too much.
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        [("fabrication".to_owned(), 2)].into_iter().collect(),
+    ));
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_MULTIPLE_READ",
+            (0, 0, 0)
+        ),
+        "**a mastered book is not work**"
+    );
+    // **And one he cannot understand yet is not work either**: the advanced book wants level three, and he has two.
+    carry(&mut world, vlad, advanced);
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_MULTIPLE_READ",
+            (0, 0, 0)
+        ),
+        "**and a book that is over his head is not work**"
+    );
+}

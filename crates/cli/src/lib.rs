@@ -2734,6 +2734,37 @@ mod item_data_tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use bevy_ecs::prelude::*;
 
+    /// **A playtest world knows what its books teach**, because a reading condition asks whether a reader can still learn from one.
+    ///
+    /// Reference: `islot_book` (`src/itype.h:569-620`), read by the port's item loader; this is the join into the store, and the check on the data's own count keeps the join from passing
+    /// by installing nothing.
+    #[test]
+    fn the_binary_s_world_knows_what_its_books_teach() {
+        if !crate::game_data_present() {
+            eprintln!("skipped: the game's data is not in this checkout");
+            return;
+        }
+        let books = super::item_types()
+            .expect("the game data is in the repository")
+            .iter()
+            .filter(|kind| kind.book.is_some())
+            .count();
+        assert!(books > 50, "the data has {books} books, which is too few");
+        let mut world = World::new();
+        super::install_item_data(&mut world).expect("the game data is in the repository");
+        // **A known manual**: it teaches dodging, and the data says how far.
+        let dodge = cdda_sim::item_registry::id_of(&mut world, "manual_dodge").expect("the manual");
+        let book = cdda_sim::item_registry::book_of(&world, dodge).expect("it is a book");
+        assert_eq!(book.skill, "dodge", "it teaches dodging");
+        assert!(book.level > 0, "and takes a reader to a level: {book:?}");
+        // **And a rock is not a book.**
+        let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+        assert!(
+            cdda_sim::item_registry::book_of(&world, rock).is_none(),
+            "a rock is not a book"
+        );
+    }
+
     /// **A playtest world knows the data's constructions**, because a blueprint zone names one by id.
     ///
     /// Reference: `construction::load` (`construction.cpp:2180-2260`) and its finalisation; the port's loader is replayed against the reference's own kit answers in `build_check`, so
