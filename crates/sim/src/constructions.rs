@@ -260,6 +260,15 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
 /// `veh_appliance.cpp:72-81`), and places that one-part hull (`place_appliance`, `:83-120`). Every other name is **declared unported** and does nothing, which leaves the tile as the
 /// construction made it rather than guessing at a vehicle, a roof or a stair the port has no rules for.
 fn run_post_specials(world: &mut World, square: (i32, i32, i32), building: &Building) {
+    // **The marks are traps**: `done_mark_firewood` and `done_mark_practice_target` (`:2038-2046`) are each one `trap_set`, and a trap is a thing on a square in this store.
+    for (name, trap) in [
+        ("done_mark_firewood", "firewood_source"),
+        ("done_mark_practice_target", "practice_target"),
+    ] {
+        if building.post_specials.iter().any(|wanted| wanted == name) {
+            crate::square::set_trap(world, square, trap);
+        }
+    }
     if !building
         .post_specials
         .iter()

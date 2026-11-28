@@ -515,3 +515,48 @@ fn a_finished_appliance_is_a_vehicle_with_one_part() {
         "**the item became the appliance, it is not still in a hand**"
     );
 }
+
+/// **A mark is a trap**: the two constructions that only mark a tile leave a trap on it.
+///
+/// Reference: `construct::done_mark_firewood` and `construct::done_mark_practice_target` (`construction.cpp:2038-2046`), each a single `trap_set` - the firewood source and the practice
+/// target. The port has traps on squares already, so the rule is the one line the reference is.
+#[test]
+fn a_mark_is_a_trap_on_the_tile() {
+    let mut world = World::new();
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_mark_firewood".to_owned(),
+            group: "mark_firewood".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_mark_firewood".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let mark = cdda_sim::constructions::id_of(&world, "constr_mark_firewood").expect("the mark");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, mark),
+        "**a mark needs nothing in hand**"
+    );
+    assert!(
+        cdda_sim::square::trap_at(&world, (6, 0, 0)).is_none(),
+        "**and leaves nothing behind while it is being made**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**the mark is made**"
+    );
+    assert_eq!(
+        cdda_sim::square::trap_at(&world, (6, 0, 0)).as_deref(),
+        Some("firewood_source"),
+        "**and the tile says what it is for**"
+    );
+}

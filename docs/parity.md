@@ -42434,3 +42434,13 @@ Every other `post_special` name is declared unported and does nothing, which lea
 
 Three mutations, one of them instructive: "any part in the store" passed on the first run because the test's store held one part; with a frame and a second appliance as decoys, both
 "any part" and "any appliance" fail.
+
+## Marks (round 409)
+
+Two more `post_special` names are real: `done_mark_firewood` and `done_mark_practice_target` (`construction.cpp:2038-2046`). Each is a single `trap_set` in the reference, and a trap is already
+a thing on a square in this store, so the rule is the one line the reference is. The test builds a mark with nothing in hand, watches the tile stay bare while it is made, and finds the
+firewood source on it afterwards.
+
+**The rest of the construction tail is now a data question, not a code one.** `done_deconstruct` (`:1798-1856`) needs what a terrain deconstructs *into* - its `ter_set`, its drop group and
+its practice skill - and the terrain dump records none of it: 1,109 terrains and not one `deconstruct` key. That is an oracle gap before it is a port gap, and the next step on this tail is
+to record it, not to guess at it.
