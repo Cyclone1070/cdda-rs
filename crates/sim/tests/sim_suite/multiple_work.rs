@@ -772,7 +772,7 @@ fn an_unported_jobs_spots_are_not_gated_on_corpses() {
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
-        activity: "ACT_MULTIPLE_DIS".to_owned(),
+        activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
         moves_left: 0,
         basis: cdda_sim::creature::Basis::Neither,
         moves_total: 0,
@@ -782,18 +782,23 @@ fn an_unported_jobs_spots_are_not_gated_on_corpses() {
         &mut world,
         (3, 0, 0),
         (3, 0),
-        "DISASSEMBLE",
+        "CONSTRUCTION_BLUEPRINT",
         "your_followers",
-        "a wreck",
+        "a blueprint",
         "",
     );
     assert_eq!(
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         Some((3, 0, 0)),
-        "**a disassembly spot needs no corpse**"
+        "**a construction spot needs no corpse**"
     );
     assert!(
-        cdda_sim::multiple_work::can_work_at(&mut world, vlad, "ACT_MULTIPLE_DIS", (3, 0, 0)),
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "ACT_MULTIPLE_CONSTRUCTION",
+            (3, 0, 0)
+        ),
         "**and the spot itself is workable, because its real gate is not ported yet**"
     );
 }
@@ -1499,5 +1504,140 @@ fn chopping_planks_wants_a_log_and_an_axe() {
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         None,
         "**an axe at level zero does not chop planks**"
+    );
+}
+
+/// **Disassembly wants something to take apart, and the tools to do it.**
+///
+/// Reference: `can_do_activity_there`'s disassembly branch (`activity_item_handling.cpp:1415-1460`). An item on the square qualifies when its type has an **uncraft entry**
+/// (`item::is_disassemblable`, `item.cpp:10519-10522` - `get_uncraft( typeId() )` is not null), and the entry's own qualities and tools must be satisfiable from the worker's
+/// crafting inventory. A radio nobody can open is not a spot, and the same radio with a screwdriver is.
+#[test]
+fn disassembly_wants_something_to_take_apart_and_the_tools_to_do_it() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "radio",
+                volume_ml: 1_000,
+                weight_g: 800,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "screwdriver",
+                volume_ml: 100,
+                weight_g: 200,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 4.0,
+                to_hit: 1,
+            },
+        ],
+    );
+    let radio = cdda_sim::item_registry::id_of(&mut world, "radio").expect("the radio kind");
+    let screwdriver =
+        cdda_sim::item_registry::id_of(&mut world, "screwdriver").expect("the screwdriver kind");
+    cdda_sim::item_registry::set_uncraft(
+        &mut world,
+        &[(
+            radio,
+            // **Tools only, to start with**: the quality group is its own term and gets its own phase.
+            cdda_sim::item_registry::Uncrafting {
+                time: 6_000,
+                tools: vec![cdda_sim::item_registry::Alternatives(vec![(
+                    screwdriver,
+                    1,
+                )])],
+                qualities: Vec::new(),
+            },
+        )],
+    );
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: radio,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::Position { x: 6, y: 0, z: 0 },
+    ));
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_DIS".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "DISASSEMBLE",
+        "your_followers",
+        "radio",
+        "",
+    );
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a radio nobody can open is not a spot**"
+    );
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: screwdriver,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(vlad),
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**a screwdriver satisfies the tool group**"
+    );
+    // **And the quality group is its own question**: the same radio, needing `SCREW` rather than a screwdriver, is not a spot until the carried tool has the quality.
+    cdda_sim::item_registry::set_uncraft(
+        &mut world,
+        &[(
+            radio,
+            cdda_sim::item_registry::Uncrafting {
+                time: 6_000,
+                tools: Vec::new(),
+                qualities: vec![cdda_sim::item_registry::Alternatives(vec![(
+                    "SCREW".to_owned(),
+                    1,
+                    1,
+                )])],
+            },
+        )],
+    );
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a screwdriver without the quality does not open it**"
+    );
+    cdda_sim::item_registry::set_item_qualities(
+        &mut world,
+        &[(screwdriver, &[("SCREW".to_owned(), 1)])],
+    );
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**and with the quality it does**"
     );
 }

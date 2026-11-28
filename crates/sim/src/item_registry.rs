@@ -219,6 +219,57 @@ pub fn can_use(world: &World, kind: ItemTypeId, method: &str) -> bool {
         .is_some_and(|names| names.contains(method))
 }
 
+/// What an item kind comes apart into, and what taking it apart needs - the reference's uncraft entry, as the sim needs it.
+///
+/// Reference: `recipe_dictionary::get_uncraft( typeId() )` (`recipe_dictionary.cpp:94-98`), whose recipe supplies the time, the tools and the qualities; `item::is_disassemblable`
+/// (`item.cpp:10519-10522`) asks only whether the entry exists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Uncrafting {
+    /// How long the disassembly takes, in moves.
+    pub time: i64,
+    /// What it needs and does not consume, as groups of alternatives `(item, count)`; a count of minus one is a tool held rather than spent.
+    pub tools: Vec<Alternatives<(ItemTypeId, i32)>>,
+    /// What qualities it needs, as groups of alternatives `(quality, level, count)`.
+    pub qualities: Vec<Alternatives<(String, i32, i32)>>,
+}
+
+/// **One requirement slot: any one of these satisfies it.**
+///
+/// The reference's `alter_item_comp` is a vector of vectors, and the nesting *is* the rule - all the groups must be met, one alternative of each - so it is kept. It has its own
+/// name so it is not mistaken for a per-square array, which is what a bare nested vector can look like in this store.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Alternatives<T>(pub Vec<T>);
+
+/// The uncraft entry of each kind that has one, by kind. An empty table answers "nothing can be taken apart", which is the state a world that never loaded the recipes is in.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemUncraft(pub std::collections::BTreeMap<ItemTypeId, Uncrafting>);
+
+/// Marks the entity holding the uncraft table.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheItemUncraft;
+
+/// Installs what each kind comes apart into, replacing whatever was there.
+pub fn set_uncraft(world: &mut World, entries: &[(ItemTypeId, Uncrafting)]) {
+    let holder = singletons::singleton::<ItemUncraft, TheItemUncraft>(world);
+    let mut by_kind = std::collections::BTreeMap::new();
+    for (kind, entry) in entries {
+        by_kind.insert(*kind, entry.clone());
+    }
+    world.entity_mut(holder).insert(ItemUncraft(by_kind));
+}
+
+/// The uncraft entry for a kind, if the kind has one.
+///
+/// Reference: `recipe_dictionary::get_uncraft` (`recipe_dictionary.cpp:94-98`) - a **lookup by the item's own id**, which is why an item nobody can take apart answers nothing rather
+/// than a default.
+#[must_use]
+pub fn uncraft_of(world: &World, kind: ItemTypeId) -> Option<Uncrafting> {
+    singletons::holder::<TheItemUncraft>(world)
+        .and_then(|holder| world.get::<ItemUncraft>(holder))
+        .and_then(|table| table.0.get(&kind))
+        .cloned()
+}
+
 /// Installs what flags each item kind carries.
 pub fn set_item_flags(world: &mut World, flags: &[(ItemTypeId, &[&str])]) {
     let holder = singletons::singleton::<ItemFlags, TheItemFlags>(world);

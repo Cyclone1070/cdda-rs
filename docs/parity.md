@@ -42149,3 +42149,23 @@ exactly what the first run showed.
 The dictionary test is an equality over all 2,925 entries, with the same single named exception as the explicit half: `rake`, whose `wire` the reference migrates to `lc_wire`.
 
 Three mutations prove the rules: skipping reversible recipes loses hundreds of entries, skipping books loses the pulped ones, and dropping the stated time loses every override.
+
+## Disassembly answers its gate (round 391)
+
+`ACT_MULTIPLE_DIS` now answers `can_do_activity_there`'s branch (`activity_item_handling.cpp:1415-1460`): **an item on the square whose type has an uncraft entry, and the tools and
+qualities that entry asks for**.
+
+- **`is_disassemblable`** (`item.cpp:10519-10522`) is "the dictionary has an entry for this type" - nothing more, which is why the dictionary being complete mattered first.
+- **The requirements are checked, not assumed.** `quality_requirement::has` and `tool_comp::has` (`requirements.cpp:932-990`) against the worker's carried items: one alternative per
+  group, a quality counting items at that level or better, a tool either held (a count of zero or minus one) or spending that many charges.
+- The requirement groups get a name of their own in the store (`item_registry::Alternatives`), because the nesting *is* the rule - every group must be met, one alternative of each -
+  and a bare nested vector reads like the per-square arrays the architecture gate exists to catch.
+
+Two things are declared rather than guessed:
+
+- **The claim.** The reference writes `activity_var` on the item so two workers do not pick the same one (`:1421-1425`, `:1449`). The port has no item variable component, and with one
+  worker the claim changes nothing.
+- **The loader is not wired yet.** The dictionary is installed by the tests that need it (`set_uncraft`); joining it to `install_item_data` - the dump's recipe list plus the data's
+  requirement groups - is the next slice, and the gate cannot fire in a played world until it lands.
+
+Both terms are mutation-checked: treating any uncraftable item as a spot finds the radio without the screwdriver, and dropping the quality group finds it without the quality.

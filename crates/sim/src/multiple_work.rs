@@ -171,6 +171,11 @@ pub fn can_work_at(
                 );
             has_tree && crate::creature::carried_has_quality(world, npc, "AXE", 0)
         }
+        // **Disassembly wants something to take apart and the tools to do it.** Reference: `:1415-1460` walks the square's items, takes the first whose type has an uncraft entry
+        // (`item::is_disassemblable`, `item.cpp:10519-10522`), and answers that the work is available only when the entry's own qualities and tools can be met from the worker's
+        // crafting inventory. The claim the reference writes on the item (`activity_var`, so two workers do not pick the same one) is **declared unported**: it needs an item
+        // variable, and with one worker it changes nothing.
+        "ACT_MULTIPLE_DIS" => disassemblable_on(world, square, npc),
         // **Chopping planks wants a log and an axe.** Reference: `:1276-1291` walks the square for `itype_log` and asks `has_quality( qual_AXE, 1 )` - the tree branch asks the same
         // quality at the default **zero**, and this one at one, so the two are not the same rule and the port keeps both levels as the reference states them.
         "ACT_MULTIPLE_CHOP_PLANKS" => {
@@ -206,6 +211,69 @@ fn carried_digging_tool(
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
         })
+}
+
+/// Whether a square holds an item the worker can take apart, with the tools to do it.
+///
+/// Reference: the loop at `:1419-1451`. Each item's own entry is what matters - a square with a radio and a wrench is a disassembly spot only because of the radio - so the items are
+/// walked one at a time and the first satisfiable one decides.
+fn disassemblable_on(
+    world: &mut bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+    npc: bevy_ecs::prelude::Entity,
+) -> bool {
+    let present: Vec<crate::ItemTypeId> = {
+        let mut query = world.query::<(&crate::GroundItem, &crate::Position)>();
+        query
+            .iter(world)
+            .filter(|(_, at)| (at.x, at.y, at.z) == square)
+            .map(|(item, _)| item.kind)
+            .collect()
+    };
+    for kind in present {
+        let Some(entry) = crate::item_registry::uncraft_of(world, kind) else {
+            continue;
+        };
+        if carried_meets(world, npc, &entry) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether the worker carries what an uncraft entry asks for.
+///
+/// Reference: `quality_requirement::has` and `tool_comp::has` against `you.crafting_inventory( src_loc, PICKUP_RANGE, false )` (`requirements.cpp:932-990`). One alternative of each
+/// group satisfies it; a held tool is a count, a tool that spends charges is that many charges, and a quality asks for that many items at that level or better.
+fn carried_meets(
+    world: &mut bevy_ecs::prelude::World,
+    npc: bevy_ecs::prelude::Entity,
+    entry: &crate::item_registry::Uncrafting,
+) -> bool {
+    let carried = crate::creature::carried_items(world, npc);
+    let qualities_met = entry.qualities.iter().all(|alternatives| {
+        alternatives.0.iter().any(|(quality, level, count)| {
+            carried
+                .iter()
+                .filter(|(kind, _)| {
+                    crate::item_registry::qualities_of(world, *kind)
+                        .get(quality)
+                        .is_some_and(|have| have >= level)
+                })
+                .count()
+                >= usize::try_from(*count).unwrap_or(1)
+        })
+    });
+    if !qualities_met {
+        return false;
+    }
+    entry.tools.iter().all(|alternatives| {
+        alternatives.0.iter().any(|(wanted, count)| {
+            carried.iter().any(|(kind, charges)| {
+                kind == wanted && if *count <= 0 { true } else { charges >= count }
+            })
+        })
+    })
 }
 
 /// Whether a ground item of a named kind lies on a square.
