@@ -82,6 +82,8 @@ fn recipe(time_moves: i64, needs: &str, count: i32) -> Recipe {
         id: "test_recipe".to_owned(),
         result: "thing".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![cdda_content::recipes::Component {
@@ -591,6 +593,8 @@ fn a_craft_without_its_tool_does_not_start() {
         id: "test_recipe".to_owned(),
         result: "test_result".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![Component {
@@ -662,6 +666,8 @@ fn a_craft_that_needs_a_quality_asks_the_items_that_carry_it() {
         id: "pound_a_rag".to_owned(),
         result: "rag".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![Component {
@@ -809,6 +815,8 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
         id: "electrified_rag".to_owned(),
         result: "rag".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![Component {

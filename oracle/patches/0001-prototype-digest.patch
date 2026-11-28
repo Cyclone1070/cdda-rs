@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-11-19 08:05:18
-@@ -0,0 +1,9870 @@
++++ oracle/src/src/harness.cpp	2026-11-28 22:42:09
+@@ -0,0 +1,9948 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3627,7 +3627,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        // The **item** the rule produces, which is the container for a `contained` recipe (`create_result`, `recipe.cpp:768-771`) - the field cannot be read directly
 +        // because the members are private, and asking the rule is the same discipline the rest of this dump follows.
 +        const std::string made_item = one_made.empty() ? std::string() : one_made.begin()->first;
-+        std::fprintf( out, "],\"skill\":\"%s\",\"difficulty\":%d,\"time_moves\":%d,\"made_item\":\"%s\",\"made_per_batch\":%d,\"byproducts\":[",
++        std::fprintf( out, "],\"reversible\":%s,\"skill\":\"%s\",\"difficulty\":%d,\"time_moves\":%d,\"made_item\":\"%s\",\"made_per_batch\":%d,\"byproducts\":[",
++                      r.is_reversible() ? "true" : "false",
 +                      harness_escape( r.skill_used.str() ).c_str(), r.difficulty,
 +                      // The moves one batch takes for an ordinary crafter: `time_to_craft_moves` returns `time`
 +                      // itself when proficiencies are ignored (`recipe.cpp:100-106`), and `time` is private.
@@ -3653,6 +3654,83 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        first = false;
 +    }
 +    std::fprintf( out, "\n],\"count\":%zu}\n", recipe_dict.size() );
++    std::fclose( out );
++}
++
++/// Every **uncraft** recipe: what an item comes apart into, and what that costs.
++///
++/// Reference: `recipe_dictionary::get_uncraft( itype_id )` (`recipe_dictionary.cpp:94-98`) looks the recipe up **by the item's own id**, which is the lookup
++/// `item::is_disassemblable` makes (`item.cpp:10519-10522`). The map is private, so this asks the public lookup once per item type instead of reading a member - the same
++/// discipline the other dumps follow, and it cannot go stale when the reference changes which container holds the recipes.
++///
++/// A type with no uncraft entry answers the file's static null recipe; `recipe::is_null()` (`recipe.h:103`) is how it is told apart from a real one.
++void dump_uncraft( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"uncraft\",\"version\":1,\n\"recipes\":[\n" );
++    bool first = true;
++    int count = 0;
++    for( const itype *type : item_controller->all() ) {
++        if( type == nullptr ) {
++            continue;
++        }
++        const recipe &r = recipe_dictionary::get_uncraft( type->get_id() );
++        if( r.is_null() ) {
++            continue;
++        }
++        ++count;
++        std::fprintf( out, "%s{\"id\":\"%s\",\"result\":\"%s\",\"time_moves\":%d,\"components\":[",
++                      first ? "" : ",\n", harness_escape( r.ident().str() ).c_str(),
++                      harness_escape( r.result().str() ).c_str(),
++                      static_cast<int>( r.time_to_craft_moves(
++                                            get_player_character(), recipe_time_flag::ignore_proficiencies ) ) );
++        bool first_group = true;
++        for( const auto &group : r.simple_requirements().get_components() ) {
++            std::fprintf( out, "%s[", first_group ? "" : "," );
++            first_group = false;
++            bool first_alt = true;
++            for( const item_comp &comp : group ) {
++                std::fprintf( out, "%s{\"item\":\"%s\",\"count\":%d}",
++                              first_alt ? "" : ",", harness_escape( comp.type.str() ).c_str(), comp.count );
++                first_alt = false;
++            }
++            std::fprintf( out, "]" );
++        }
++        std::fprintf( out, "],\"tools\":[" );
++        bool first_tool_group = true;
++        for( const auto &group : r.simple_requirements().get_tools() ) {
++            std::fprintf( out, "%s[", first_tool_group ? "" : "," );
++            first_tool_group = false;
++            bool first_tool = true;
++            for( const tool_comp &tool : group ) {
++                std::fprintf( out, "%s{\"item\":\"%s\",\"count\":%d}",
++                              first_tool ? "" : ",", harness_escape( tool.type.str() ).c_str(), tool.count );
++                first_tool = false;
++            }
++            std::fprintf( out, "]" );
++        }
++        std::fprintf( out, "],\"qualities\":[" );
++        bool first_quality_group = true;
++        for( const auto &group : r.simple_requirements().get_qualities() ) {
++            std::fprintf( out, "%s[", first_quality_group ? "" : "," );
++            first_quality_group = false;
++            bool first_quality = true;
++            for( const quality_requirement &quality : group ) {
++                std::fprintf( out, "%s{\"quality\":\"%s\",\"level\":%d,\"count\":%d}",
++                              first_quality ? "" : ",", harness_escape( quality.type.str() ).c_str(),
++                              quality.level, quality.count );
++                first_quality = false;
++            }
++            std::fprintf( out, "]" );
++        }
++        std::fprintf( out, "]}" );
++        first = false;
++    }
++    std::fprintf( out, "\n],\"count\":%d}\n", count );
 +    std::fclose( out );
 +}
 +
@@ -10232,8 +10310,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-11-18 22:53:37
-@@ -0,0 +1,453 @@
++++ oracle/src/src/harness.h	2026-11-28 22:18:19
+@@ -0,0 +1,454 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10350,6 +10428,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +
 +/** Writes every crafting recipe id and result to a JSON file. */
 +void dump_recipes( const std::string &path );
++void dump_uncraft( const std::string &path );
 +void dump_proficiencies( const std::string &path );
 +void dump_martial_arts( const std::string &path );
 +void dump_crit_chance( const std::string &path );
@@ -10974,7 +11053,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-11-18 22:53:37
++++ oracle/src/src/main.cpp	2026-11-28 22:18:12
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -10985,7 +11064,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,190 @@
+@@ -272,6 +275,191 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11135,6 +11214,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_skills;
 +    std::string dump_ammo;
 +    std::string dump_recipes;
++    std::string dump_uncraft;
 +    std::string dump_proficiencies;
 +    std::string dump_martial_arts;
 +    std::string dump_crit_chance;
@@ -11176,7 +11256,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +487,1670 @@
+@@ -300,6 +488,1680 @@
                  }
              },
              {
@@ -11586,6 +11666,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_recipes = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-uncraft", "<file>",
++                "Writes every uncraft recipe: its result, time and requirements",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_uncraft = params[0];
 +                    return 1;
 +                }
 +            },
@@ -12847,7 +12937,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2637,1047 @@
+@@ -786,6 +2648,1053 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13399,6 +13489,12 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +            test_mode = true;
 +            g->check_mod_data( { mod_id( "dda" ) } );
 +            harness::dump_recipes( cli.dump_recipes );
++            exit_handler( 0 );
++        }
++        if( !cli.dump_uncraft.empty() ) {
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            harness::dump_uncraft( cli.dump_uncraft );
 +            exit_handler( 0 );
 +        }
 +        if( !cli.dump_thrown_damage.empty() ) {

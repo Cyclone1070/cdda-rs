@@ -46,8 +46,8 @@ All builds run on `cyc@elitedesk`; nothing heavy runs on this machine.
 | Command | Checks | Cost |
 |---|---|---|
 | `python3 tools/remote_test.py` | **the edit loop**: the packages and modules the working tree changed, their clippy, formatting | 9.5 s if nothing changed, ~23 s for an edit |
-| `python3 tools/remote_test.py --all` | the whole workspace's suite and clippy, docs, oracle patch, formatting | ~5 min |
-| `python3 tools/remote_test.py --slow` | adds the modules that cost minutes (`eoc_programs`: 462 s and 587 s) | ~11 min |
+| `python3 tools/remote_test.py --all` | the whole workspace's suite and clippy, docs, oracle patch, formatting | ~4 min |
+| `python3 tools/remote_test.py --slow` | adds the modules that cost minutes (`eoc_programs`: 30 s and 138 s) | ~3 min |
 | `python3 tools/remote_test.py --docs` | every doc link, anchor and `file:line` citation | 4 s |
 | `python3 oracle/apply_harness_patches.py --verify` | the oracle's patches still apply byte for byte | 12 s |
 | `./tools/oracle_sync.sh --dump-<name>` | rebuilds the reference and dumps new ground truth | minutes |

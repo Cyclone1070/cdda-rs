@@ -126,6 +126,8 @@ fn a_craft_can_be_finished_without_a_caller_supplying_the_item_table() {
         id: "tie_a_rope".to_owned(),
         result: "rope".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![cdda_content::recipes::Component {
@@ -380,6 +382,8 @@ fn the_turn_loop_finishes_what_it_started() {
         id: "tie_a_rope".to_owned(),
         result: "rope".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: vec![vec![cdda_content::recipes::Component {

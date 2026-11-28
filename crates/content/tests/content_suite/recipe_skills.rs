@@ -12,6 +12,8 @@ fn recipe(skill: &str, difficulty: i32) -> Recipe {
         id: "test".to_owned(),
         result: "thing".to_owned(),
         blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
         never_learn: false,
         practice: None,
         components: Vec::new(),

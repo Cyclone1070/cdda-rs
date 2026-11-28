@@ -42107,3 +42107,27 @@ Two details the rule turns on, both pinned:
   not chop planks, which is the reference's own distinction and the case the test pins after the good axe is taken away.
 
 Both terms are mutation-checked: dropping the level to zero finds no spot with a level-zero axe, and dropping the log test walks to the empty square.
+
+## Uncraft recipes, and the three rules that make a dictionary (round 389)
+
+The reference's uncraft dictionary is **bigger than its `uncraft` objects**, and getting that right is the rule, not the arithmetic (`recipe_dictionary.cpp:715-770`):
+
+- 2,925 entries in the reference's dictionary after loading.
+- 1,338 uncraft objects in the data, 1,337 of them with a result (one is an abstract).
+- **1,596 entries come from two derivation rules** the port has not built yet: `finalize` copies every reversible craft recipe into the dictionary (`:738-752`, 1,031 reversible
+  recipes in the data) and makes a pulp recipe for every book with volume (`:754-770`, `time = pages * 10`, `pages = volume / 12.5 ml`).
+
+What the port does now, and the test pins entry for entry over **1,329** of them:
+
+- **inheritance**: thirteen objects take `"copy-from": "uncraft_bionic"`, which is where their soldering requirement lives; a member is read through the chain, the first object
+  that states it being the answer.
+- **`using`**: bionic disassemblies name `soldering_standard` in `using` rather than listing an iron, and that group is merged - scaled by the multiplier beside it
+  (`requirement_data::operator*`, `requirements.cpp:332-347`) - **before** the entry's own groups, which is the order the reference reports.
+- **inlining**: a group's name is replaced by its alternatives (`inline_requirements`, `requirements.cpp:647-720`), recursively, with the cheaper count kept when an item appears twice.
+
+Three things were wrong on the way and are worth recording because each was invisible until the dump was compared: reading `using` with the **component** reader turned a group
+name into an alternative with a count of minus one; reading objects as written dropped every inherited requirement; and keeping group names would have asked an inventory for an
+item called `pickaxe_list`.
+
+**One entry is known to differ and is named**: `rake` asks for `wire`, which the reference **migrates** to `lc_wire` (`migration_items.json:1956-1958`). Item migrations are a data
+type the port has not loaded (631 of them), and the test asserts the exact mismatched set, so the day they land the assertion fails and this note comes out.

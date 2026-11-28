@@ -70,6 +70,12 @@ pub struct Recipe {
     /// The data uses it for practice recipes and the companions alike - **1,114 of the 6,291 recipes in the reference's own dump** carry it, so a loader that dropped the field would leave more than a
     /// thousand recipes learnable that the reference refuses to teach.
     pub never_learn: bool,
+    /// Whether the recipe can be run backwards, which is how the reference **derives** most of its uncraft recipes: `finalize` copies the recipe itself into the uncraft
+    /// dictionary when it is reversible and no explicit uncraft entry exists (`recipe_dictionary.cpp:738-752`).
+    pub reversible: bool,
+    /// The time the derived uncraft recipe takes, when the data states one (`"reversible": { "time": "10 m" }`, `recipe.cpp:362-368`), in moves. Zero means "use the
+    /// recipe's own time", which is what the reference does when the member is absent.
+    pub uncraft_time: i64,
     /// What the recipe needs, as groups of alternatives.
     ///
     /// The nesting is the meaning: each inner list is a set of items *any one of which*
@@ -357,6 +363,18 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
             result: string_of(object, "result")?,
             blacklisted: matches!(member(object, "blacklisted"), Some(Value::Bool(true))),
             never_learn: matches!(member(object, "never_learn"), Some(Value::Bool(true))),
+            reversible: matches!(
+                member(object, "reversible"),
+                Some(Value::Bool(true) | Value::Object(_))
+            ),
+            // **A duration, not a flag**, when the member is an object (`recipe.cpp:362-368`): the reference reads its `time` with the same duration reader a
+            // construction's time uses, and zero is the "not stated" answer rather than a real time.
+            uncraft_time: match member(object, "reversible") {
+                Some(Value::Object(reversible)) => reversible
+                    .get("time")
+                    .map_or(0, crate::constructions::duration_in_moves),
+                _ => 0,
+            },
             practice: practice_of(object),
             components: components_of(object)?,
             tools: tools_of(object)?,

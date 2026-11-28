@@ -71,6 +71,7 @@ pub mod spells;
 pub mod starting_kit;
 pub mod terrain;
 pub mod traps;
+pub mod uncraft;
 pub mod use_actions;
 pub mod vehicle_groups;
 pub mod vehicles;
