@@ -971,6 +971,23 @@ fn install_constructions(world: &mut World) {
     }
 }
 
+/// **Puts the vehicles in the world**, which the binary had never done: the store, its parts and its prototypes were reachable in tests and nowhere in a running game.
+///
+/// The vehicle data comes from the dump, because that is where the port's vehicle content has always come from: `--dump-vehicles` records what the reference's own registries hold
+/// (`vehicles::parts::get_all`, `vehicles::get_all_prototypes`, `veh_type.h:45-52`), and there is no second reader of the JSON that would have to agree with it. **The appliance parts
+/// come with it** - 79 of the 701 are appliances, which the reference recognises by the `APPLIANCE` flag on the part.
+///
+/// Answers `None` when the dump is not in the checkout, like the other corpus joins: a machine without it skips rather than pretending the game has no vehicles.
+pub fn install_vehicle_data(world: &mut World) -> Option<usize> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/vehicles.json");
+    let bytes = std::fs::read(path).ok()?;
+    let value = cdda_json::parse(&bytes).ok()?;
+    let vehicles = cdda_content::vehicles::from_dump(&value).ok()?;
+    let count = vehicles.parts.len() + vehicles.prototypes.len();
+    cdda_sim::vehicles::set_store(world, vehicles);
+    Some(count)
+}
+
 /// Installs the game's item data into a world: the type table, and the joins that read it.
 ///
 /// Returns how many kinds were installed, or `None` when the data is not where a scenario expects it - the scenario reports that as a failure rather than
@@ -1689,6 +1706,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
         None => outcome
             .failures
             .push("the game's effect data is not where the scenario expects it".to_owned()),
+    }
+    // **The vehicles too**, because a scenario that walks to a car, a bike or an appliance needs the parts and prototypes in the world the walk happens in.
+    match install_vehicle_data(world) {
+        Some(count) => parts.push(format!("{count} vehicle parts and prototypes")),
+        None => outcome
+            .failures
+            .push("the game's vehicle dump is not where the scenario expects it".to_owned()),
     }
     if !parts.is_empty() {
         outcome.lines.push(format!("data: {}", parts.join(", ")));
@@ -3945,4 +3969,56 @@ fn butcher_a_step(world: &mut World, outcome: &mut Outcome, quick: bool, dissect
     ));
     // Kept for `expect work`: **the clock is the only thing a tool changes**, so it is the only thing a scenario about one can assert.
     outcome.last_work = Some(moves);
+}
+
+#[cfg(test)]
+mod vehicle_install_tests {
+    #![allow(clippy::expect_used)]
+
+    use bevy_ecs::prelude::World;
+
+    /// **The binary's world knows the vehicles**, which it did not: the store existed for tests only.
+    ///
+    /// Reference: `vehicles::parts::get_all` and `vehicles::get_all_prototypes` (`src/veh_type.h:45-52`), recorded by `--dump-vehicles`. The counts keep the join from passing by
+    /// installing nothing, and the appliance parts are asked about by name because they are what 70 of the data's constructions build.
+    #[test]
+    fn the_binary_s_world_knows_the_vehicles() {
+        let mut world = World::new();
+        let Some(count) = super::install_vehicle_data(&mut world) else {
+            eprintln!("skipped: the vehicles dump is not in this checkout");
+            return;
+        };
+        assert!(
+            count > 900,
+            "the dump holds {count} parts and prototypes, which is too few"
+        );
+        let holder = cdda_sim::singletons::holder::<cdda_sim::vehicles::TheVehicleStore>(&world)
+            .expect("the store is installed");
+        let store = world
+            .get::<cdda_sim::vehicles::VehicleStore>(holder)
+            .expect("the store is there");
+        assert!(
+            store.prototypes.len() > 200,
+            "{} prototypes is too few",
+            store.prototypes.len()
+        );
+        // **A known prototype and a known part**: the two-seater is in the data, and a wheel has a rolling resistance and a durability.
+        assert!(
+            store.prototypes.contains_key("2seater2"),
+            "the two-seater is a prototype"
+        );
+        let wheel = store.parts.get("wheel").expect("a wheel is a part");
+        assert!(wheel.durability > 0, "a wheel has a durability");
+        // **And the appliance parts came with the rest**: a standing lamp is an appliance whose base item is the lamp.
+        let lamp = store
+            .parts
+            .get("ap_standing_lamp")
+            .expect("the standing lamp is a part");
+        assert!(
+            lamp.flags.contains("APPLIANCE"),
+            "the standing lamp is an appliance: {:?}",
+            lamp.flags
+        );
+        assert_eq!(lamp.item, "standing_lamp", "and it is made of one");
+    }
 }

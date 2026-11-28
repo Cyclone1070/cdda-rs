@@ -42401,3 +42401,15 @@ removal splitting the hull in two (`:1451-1468`). "Nobody checked whether this s
 The **nearby lifting assist** (`best_nearby_lifting_assist`) is declared too: the port lifts with the worker's own strength only, which can make fewer squares work, never more.
 
 Three mutations: no skill asked, `can_unmount` skipped, and a structure part always allowed to come off.
+
+## Vehicles in the binary's world (round 407)
+
+The gap this closes is embarrassing to state plainly: the port had a vehicle store, 701 parts, 249 prototypes, 79 appliance parts, and **a running game had none of it**. The store was
+reachable from tests and from no game path.
+
+`install_vehicle_data` reads the dump (`--dump-vehicles`, `veh_type.h:45-52`) - the same source the port's vehicle content has always come from - and `Step::Data` in the scenario engine
+installs it, so a headless playtest that walks to a car has a world with a car in it. The test keeps the join honest by counting (more than 900 parts and prototypes, more than 200
+prototypes) and by naming a known prototype and the standing lamp, which is one of the 79 appliances and is what 70 of the data's constructions build.
+
+This is the prerequisite for the appliance post-special: `done_appliance` (`construction.cpp:1774-1796`) takes the partial's single component, maps the base item to an appliance part
+(`vpart_appliance_from_item`, `veh_appliance.cpp:72-81`), and places it. The mapping needs the store, and the store is now in the world.
