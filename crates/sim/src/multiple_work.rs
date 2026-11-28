@@ -249,16 +249,28 @@ fn building_attention(
     let Some(building) = crate::constructions::of(world, index).cloned() else {
         return false;
     };
-    // **The tile must be ground the construction names**, and must not already be what it makes. The ids the data gives are resolved against the terrain table the squares are
-    // numbered by, so a blueprint names a name and the square answers a code.
-    let terrain = crate::square::terrain_at(world, square);
-    let names = |name: &String| crate::terrain_types::code_of(world, name) == terrain;
-    if !building.pre_terrain.is_empty() && !building.pre_terrain.iter().any(names) {
+    // **A tile already holding what the blueprint makes is done**, which is the reference's first answer (`:884-886`).
+    if already_done(world, &building, square) {
         return false;
     }
-    if building.post_terrain.as_ref().is_some_and(names) {
-        return false;
+    // **If the blueprint's own construction cannot be built, try a variant, then a prerequisite** (`:888-903`). Both routes end with the same questions: skill, the tile's
+    // half-built record, and the materials.
+    let partial = crate::constructions::partial_at(world, square);
+    let mut build = index;
+    if !can_construct(world, &building, square) {
+        if let Some(variant) = alternative_for(world, index, square, partial) {
+            build = variant;
+        } else if let Some(prerequisite) =
+            prerequisite_for(world, index, square, partial, &mut Vec::new())
+        {
+            build = prerequisite;
+        } else {
+            return false;
+        }
     }
+    let Some(building) = crate::constructions::of(world, build).cloned() else {
+        return false;
+    };
     // **The skill is asked before the tile's progress** (`:938-940`).
     if !building
         .required_skills
@@ -268,11 +280,129 @@ fn building_attention(
         return false;
     }
     // **A half-built thing decides the rest**: the same construction continues, another blocks the tile.
-    if let Some(partial) = crate::constructions::partial_at(world, square) {
-        return partial.construction == index;
+    if let Some(partial) = partial {
+        return partial.construction == build;
     }
     let carried = crate::creature::carried_items(world, npc);
     groups_met(world, &carried, &building)
+}
+
+/// Whether a construction can be built where it is (`can_construct`, `construction.cpp:1171-1197`).
+///
+/// The reference also runs the construction's **pre-specials** here; the port has none of them yet (they are C function pointers, `construction.h:82-88`), so a construction that names
+/// one is declared unported rather than guessed at.
+fn can_construct(
+    world: &bevy_ecs::prelude::World,
+    building: &crate::constructions::Building,
+    square: (i32, i32, i32),
+) -> bool {
+    let terrain = crate::square::terrain_at(world, square);
+    let names = |name: &String| crate::terrain_types::code_of(world, name) == terrain;
+    if !building.pre_terrain.is_empty() && !building.pre_terrain.iter().any(names) {
+        return false;
+    }
+    // "make sure the construction would actually do something": a tile already holding what it makes cannot be built on.
+    !building.post_terrain.as_ref().is_some_and(names)
+}
+
+/// Whether the tile already holds what the construction makes (`already_done`, `construction.cpp:870-877`).
+fn already_done(
+    world: &bevy_ecs::prelude::World,
+    building: &crate::constructions::Building,
+    square: (i32, i32, i32),
+) -> bool {
+    let terrain = crate::square::terrain_at(world, square);
+    building
+        .post_terrain
+        .as_ref()
+        .is_some_and(|post| crate::terrain_types::code_of(world, post) == terrain)
+}
+
+/// Whether a candidate is one this site may build instead of the named construction (`_can_construct`, `:797-804`).
+///
+/// Two ways: the tile's half-built thing **is** the candidate, or the candidate can be built here.
+///
+/// The reference states a third clause - the candidate's `pre_terrain` must not already include what the named construction would leave - which cannot fire in the port: a tile
+/// holding the named construction's result is answered **done** before either search runs (`:884-886`), and a tile has one terrain. Keeping it would be a rule no test could kill.
+fn may_build_instead(
+    world: &bevy_ecs::prelude::World,
+    named: &crate::constructions::Building,
+    candidate_index: usize,
+    candidate: &crate::constructions::Building,
+    square: (i32, i32, i32),
+    partial: Option<crate::constructions::PartialConstruction>,
+) -> bool {
+    if partial.is_some_and(|started| started.construction == candidate_index) {
+        return true;
+    }
+    let _ = named;
+    can_construct(world, candidate, square)
+}
+
+/// **A construction from the same group that can be built here instead** (`_find_alt_construction`, `:806-820`).
+fn alternative_for(
+    world: &bevy_ecs::prelude::World,
+    index: usize,
+    square: (i32, i32, i32),
+    partial: Option<crate::constructions::PartialConstruction>,
+) -> Option<usize> {
+    let named = crate::constructions::of(world, index)?.clone();
+    let all = crate::constructions::all(world).to_vec();
+    for (candidate_index, candidate) in all.iter().enumerate() {
+        if candidate_index == index || candidate.group != named.group {
+            continue;
+        }
+        if may_build_instead(world, &named, candidate_index, candidate, square, partial) {
+            return Some(candidate_index);
+        }
+    }
+    None
+}
+
+/// **A construction from another group whose result is the ground the named one wants** (`_find_prereq`, `:826-870`).
+///
+/// The `seen` list is the reference's `checked_cache`: a deep chain of constructions could otherwise be walked for ever. The reference's last filter clause asks whether the
+/// candidate's `pre_flags` are *not* already satisfied by the named construction's result; the port has no `pre_flags` yet, so that clause has nothing to answer.
+fn prerequisite_for(
+    world: &bevy_ecs::prelude::World,
+    index: usize,
+    square: (i32, i32, i32),
+    partial: Option<crate::constructions::PartialConstruction>,
+    seen: &mut Vec<usize>,
+) -> Option<usize> {
+    let named = crate::constructions::of(world, index)?.clone();
+    let all = crate::constructions::all(world).to_vec();
+    for (candidate_index, candidate) in all.iter().enumerate() {
+        if candidate.group == named.group {
+            continue;
+        }
+        let Some(post) = candidate.post_terrain.as_ref() else {
+            continue;
+        };
+        // **Its result must be ground the named construction wants**, and it must not want what the named one leaves - that pair would build and undo each other for ever.
+        if !named.pre_terrain.iter().any(|pre| pre == post) {
+            continue;
+        }
+        if let Some(top) = named.post_terrain.as_ref()
+            && candidate.pre_terrain.iter().any(|pre| pre == top)
+        {
+            continue;
+        }
+        if seen.contains(&candidate_index) {
+            continue;
+        }
+        seen.push(candidate_index);
+        if may_build_instead(world, &named, candidate_index, candidate, square, partial) {
+            return Some(candidate_index);
+        }
+        // **A prerequisite of a prerequisite**: the candidate itself may need ground that something else makes.
+        if (!candidate.pre_terrain.is_empty())
+            && let Some(deeper) = prerequisite_for(world, candidate_index, square, partial, seen)
+        {
+            return Some(deeper);
+        }
+    }
+    None
 }
 
 /// Whether what a worker carries satisfies a construction's components, tools and qualities.

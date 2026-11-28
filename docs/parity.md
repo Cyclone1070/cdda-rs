@@ -42285,3 +42285,17 @@ Four mutations, one per term: the ground check, the already-done check, the half
 
 Not ported, and named: the pre-requisite search (`_find_alt_construction`, `_find_prereq`), the specials - which are C function pointers in the reference (`construction.h:82-88`) and would be
 named rules here - and the tiles and furniture a construction may name instead of writing terrain.
+
+## Variants and prerequisites (round 399)
+
+`find_base_construction` has its two fallbacks now (`activity_item_handling.cpp:888-903`). When the blueprint's own construction cannot be built on the tile:
+
+- **A variant from the same group** (`_find_alt_construction`, `:806-820`) is built instead, if one can be built here.
+- **A pre-requisite from another group** (`_find_prereq`, `:826-870`) whose `post_terrain` is ground the named construction wants, **searched recursively** and with the reference's
+  `checked_cache` so a chain of constructions cannot be walked twice - and `may_build_instead` (`_can_construct`, `:797-804`) answers that a tile whose half-built thing **is** the
+  candidate counts without any further check.
+
+One clause of the reference's filter is **not** ported and the code says why: the candidate's `pre_terrain` must not already include what the named construction leaves. A tile holding
+that result is answered *done* before either search runs, and a tile has one terrain, so the clause cannot fire - a rule no test could kill is not a rule to keep.
+
+Two mutations pin the routes: removing the variant search loses the wooden wall, and removing the pre-requisite search loses the plank wall that needed a floor first.

@@ -55,6 +55,17 @@ pub fn id_of(world: &World, name: &str) -> Option<usize> {
     table.0.iter().position(|building| building.id == name)
 }
 
+/// Every construction, in the order the data defines them - which is the reference's `constructions::get_all`, the list a variant or pre-requisite search walks.
+#[must_use]
+pub fn all(world: &World) -> &[Building] {
+    let Some(holder) = crate::singletons::holder::<TheConstructions>(world) else {
+        return &[];
+    };
+    world
+        .get::<Constructions>(holder)
+        .map_or(&[], |table| table.0.as_slice())
+}
+
 /// A construction's record, by its number.
 #[must_use]
 pub fn of(world: &World, construction: usize) -> Option<&Building> {

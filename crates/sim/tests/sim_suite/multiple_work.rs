@@ -2423,3 +2423,130 @@ fn a_building_site_wants_the_blueprint_the_ground_and_the_materials() {
         "**and a different half-built thing blocks it**"
     );
 }
+
+/// A site where the named construction cannot be built here, but two other routes exist: a variant in its own group, and a construction in another group that makes the ground it
+/// wants.
+fn a_layered_site(extra: bool) -> (World, bevy_ecs::prelude::Entity) {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(
+        &mut world,
+        [
+            ("t_soil".to_owned(), 3),
+            ("t_rock".to_owned(), 4),
+            ("t_wood".to_owned(), 5),
+            ("t_wall_stone".to_owned(), 10),
+            ("t_wall_wood".to_owned(), 11),
+            ("t_wall_plank".to_owned(), 12),
+        ],
+    );
+    let soil = cdda_sim::terrain_types::code_of(&world, "t_soil").expect("the soil");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), soil);
+    let plain =
+        |id: &str, group: &str, pre: Vec<&str>, post: &str| cdda_sim::constructions::Building {
+            id: id.to_owned(),
+            group: group.to_owned(),
+            time: 10_000,
+            pre_terrain: pre.into_iter().map(str::to_owned).collect(),
+            post_terrain: Some(post.to_owned()),
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+        };
+    let mut buildings = vec![
+        // **The named one**: a stone wall, which needs rock under it - and this tile is soil.
+        plain("wall_stone", "build_wall", vec!["t_rock"], "t_wall_stone"),
+        // **A variant of the same group**: a wooden wall, which is happy on soil.
+        plain("wall_wood", "build_wall", vec!["t_soil"], "t_wall_wood"),
+        // **Another group's construction**: boards a floor of wood, which is what the plank wall wants.
+        plain("lay_wood", "build_floor", vec!["t_soil"], "t_wood"),
+        // **The one that is named in the second phase**: a plank wall, which wants wood.
+        plain(
+            "wall_plank",
+            "build_plank_wall",
+            vec!["t_wood"],
+            "t_wall_plank",
+        ),
+    ];
+    if !extra {
+        buildings.remove(1);
+    }
+    cdda_sim::constructions::set_constructions(&mut world, &buildings);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    let zone = cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "CONSTRUCTION_BLUEPRINT",
+        "your_followers",
+        "the site",
+        "",
+    );
+    cdda_sim::zones::set_blueprint(&mut world, zone, "wall_stone");
+    (world, vlad)
+}
+
+/// **When the named construction cannot be built, a variant or a prerequisite is.**
+///
+/// Reference: `find_base_construction` (`activity_item_handling.cpp:884-903`). When `can_construct` fails for the blueprint's own construction, the reference first looks for a
+/// **variant from the same group** (`_find_alt_construction`, `:806-820`) and then, unless the blueprint is `strict`, for a **pre-requisite from another group** whose
+/// `post_terrain` is the ground the named one wants (`_find_prereq`, `:826-870`) - recursively, with a cache so a loop of constructions cannot run for ever.
+#[test]
+fn a_site_builds_a_variant_or_a_prerequisite_when_the_named_one_cannot() {
+    let (mut world, vlad) = a_layered_site(false);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a stone wall with no variant and no way to make rock is not work**"
+    );
+    let (mut world, vlad) = a_layered_site(true);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**with a wooden variant of the same group the site is work**"
+    );
+    // **A construction in another group that lays the ground the named one wants** is the third route: the plank wall wants wood, and `lay_wood` boards it from the soil.
+    let site = {
+        let mut query = world.query::<(bevy_ecs::prelude::Entity, &cdda_sim::zones::Zone)>();
+        query
+            .iter(&world)
+            .find(|(_, zone)| zone.kind == "CONSTRUCTION_BLUEPRINT")
+            .map(|(entity, _)| entity)
+            .expect("the building site")
+    };
+    cdda_sim::zones::set_blueprint(&mut world, site, "wall_plank");
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**and a prerequisite in another group counts too**"
+    );
+    // **With nothing that makes wood, the plank wall cannot be started**: no variant shares its group and no construction boards a floor from soil.
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "wall_plank".to_owned(),
+            group: "build_plank_wall".to_owned(),
+            time: 10_000,
+            pre_terrain: vec!["t_wood".to_owned()],
+            post_terrain: Some("t_wall_plank".to_owned()),
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+        }],
+    );
+    // The zone still names the construction the store no longer has, which is the same as naming nothing.
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**and without either route it is not work**"
+    );
+}
