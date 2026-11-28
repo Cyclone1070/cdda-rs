@@ -780,3 +780,120 @@ fn furniture_comes_apart_before_the_floor() {
         "**with nothing left standing**"
     );
 }
+
+/// **Boarding a window leaves the curtains and the rod behind.**
+///
+/// Reference: `construct::done_window_curtains` (`construction.cpp:2008-2018`) spawns four nails, two sheets, a stick and a string where the worker stands. The worker stands on the
+/// square it works, which is where the port puts them.
+#[test]
+fn boarding_a_window_hands_back_the_curtains() {
+    let mut world = World::new();
+    let kinds = ["nail", "sheet", "stick", "string_36"];
+    let mut registry = Vec::new();
+    for id in kinds {
+        registry.push(cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: 100,
+            weight_g: 50,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 1.0,
+            to_hit: 0,
+        });
+    }
+    cdda_sim::item_registry::set_item_types(&mut world, &registry);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_board_up".to_owned(),
+            group: "board_up".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_window_curtains".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let board_up = cdda_sim::constructions::id_of(&world, "constr_board_up").expect("the boarding");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, board_up),
+        "**boarding up needs nothing in hand**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**and the window is boarded**"
+    );
+    // **Four nails, two sheets, a stick and a string**, by kind, all on the square.
+    let mut found: Vec<(String, i32)> = Vec::new();
+    for id in kinds {
+        let kind = cdda_sim::item_registry::id_of(&mut world, id).expect("the kind");
+        let mut query = world.query::<(&cdda_sim::GroundItem, &cdda_sim::Position)>();
+        let charges: i32 = query
+            .iter(&world)
+            .filter(|(item, at)| item.kind == kind && (at.x, at.y, at.z) == (6, 0, 0))
+            .map(|(item, _)| item.charges)
+            .sum();
+        found.push((id.to_owned(), charges));
+    }
+    assert_eq!(
+        found,
+        vec![
+            ("nail".to_owned(), 4),
+            ("sheet".to_owned(), 2),
+            ("stick".to_owned(), 1),
+            ("string_36".to_owned(), 1),
+        ],
+        "**the curtains and the rod, in the numbers the reference gives**"
+    );
+}
+
+/// **A dug grave is a closed coffin**, which is the whole of what the no-spawn rule writes.
+///
+/// Reference: `construct::done_dig_grave_nospawn` (`construction.cpp:1953-1958`): the furniture becomes `f_coffin_c`, and the reference sends an `exhumes_grave` event - the port has
+/// no event bus, so that half is declared rather than imitated.
+#[test]
+fn a_dug_grave_is_a_closed_coffin() {
+    let mut world = World::new();
+    cdda_sim::furniture_types::set_types(&mut world, [("f_coffin_c".to_owned(), 11)]);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_dig_grave".to_owned(),
+            group: "dig_grave".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_dig_grave_nospawn".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let dig = cdda_sim::constructions::id_of(&world, "constr_dig_grave").expect("the grave");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, dig),
+        "**digging needs nothing in hand**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**and the grave is dug**"
+    );
+    let coffin = cdda_sim::furniture_types::code_of(&world, "f_coffin_c").expect("the coffin");
+    assert_eq!(
+        cdda_sim::square::furniture_at(&world, (6, 0, 0)),
+        Some(coffin),
+        "**a closed coffin stands where the grave was dug**"
+    );
+}

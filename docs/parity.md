@@ -42487,3 +42487,18 @@ Two mutations: the furniture branch disabled (the floor is taken apart instead, 
 
 **Correction to the first attempt**: an assertion expected `set` to be `None` for a bookcase, and the data writes `"furn_set": "f_null"` - the field is present and names the null
 furniture. The test now asserts the data's answer and, separately, that the store has no code for it, which is what makes the square bare.
+
+## Curtains and coffins (round 413)
+
+Two more `post_special` names are real, and both are single writes:
+
+- **`done_window_curtains`** (`construction.cpp:2008-2018`): four nails, two sheets, a stick and a string, spawned where the worker stands. The worker stands on the square it works, which
+  is where the port puts them - a difference from the reference only for a worker that spawns while reaching, which the port has no rule for.
+- **`done_dig_grave_nospawn`** (`:1953-1958`): the furniture becomes `f_coffin_c`. The reference also sends an `exhumes_grave` event, and the port has no event bus, so that half is
+  declared rather than imitated.
+
+Both mutations were caught: dropping the string from the drop list, and skipping the coffin write.
+
+**What is left in the tail, and each one's blocker**: `done_grave` and `done_dig_grave` need **item-group placement** with the reference's probabilities plus corpse morale and monster
+spawning; `done_trunk_plank` needs `cut_log_into_planks`, a use action; `done_extract_maybe_revert_to_dirt` needs a dice roll inside completion, which means threading the RNG into
+`work`; and the stair, roof, ramp and vehicle names wait on z-levels and vehicles.

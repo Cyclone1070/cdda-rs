@@ -262,6 +262,28 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
 fn run_post_specials(world: &mut World, square: (i32, i32, i32), building: &Building) {
     // **`done_deconstruct` turns the ground into what it comes apart into** (`:1798-1856`): the terrain's own `deconstruct` gives the tile it becomes and the items it drops. Only the
     // terrain half is ported - the furniture half needs a furniture record of its own - and the practice it grants is left for the practice system to ask about.
+    // **The grave's furniture** (`:1953-1958`): digging the grave itself leaves a closed coffin, and the reference sends an event about it, which the port has no bus for.
+    if building
+        .post_specials
+        .iter()
+        .any(|name| name == "done_dig_grave_nospawn")
+        && let Some(coffin) = crate::furniture_types::code_of(world, "f_coffin_c")
+    {
+        crate::square::set_furniture(world, square, coffin);
+    }
+    // **What boarding a window leaves over** (`:2008-2018`): four nails, two sheets, a stick and a string, spawned where the worker is standing - which is the square it is working
+    // on, because that is where a worker stands while it works.
+    if building
+        .post_specials
+        .iter()
+        .any(|name| name == "done_window_curtains")
+    {
+        for (item, count) in [("nail", 4), ("sheet", 2), ("stick", 1), ("string_36", 1)] {
+            if let Some(kind) = crate::item_registry::id_of(world, item) {
+                crate::drop_item(world, (square.0, square.1), kind, count);
+            }
+        }
+    }
     // **Furniture comes first**, as it does in the reference: `done_deconstruct` takes the furniture when one stands there and only looks at the ground when none does
     // (`construction.cpp:1816-1818`), because a cupboard is what is being taken apart, not the floor under it.
     if building
