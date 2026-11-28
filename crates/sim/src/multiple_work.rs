@@ -196,6 +196,11 @@ pub fn can_work_at(
             ground_has_liquid_item(world, square)
                 && crate::creature::carried_has_flag(world, npc, "MOP")
         }
+        // **Repairing a vehicle wants a damaged part under the worker and the skill to fix it.** Reference: `:1037-1057` refuses a square with no vehicle, one that is moving or one
+        // somebody is already working on; `:1128-1160` then takes a **repairable part** at the square and asks the worker for that part's own `repair_skills`. The appliance refusal, the
+        // "somebody is already working on this part" bookkeeping and the flyability guard are declared unported: the port has no appliance flag on a live hull, no per-worker part claim,
+        // and no flight model, and none of the three can turn a "no" into a "yes".
+        "ACT_VEHICLE_REPAIR" => repair_attention(world, npc, square),
         // **Reading wants a book the worker can still learn from.** Reference: `:1263-1275` accepts any carried item whose read condition is `SUCCESS` or `TOO_DARK`; the condition's own
         // rule is `Character::check_read_condition` (`character.cpp:12256-12300`), and its mastery half (`book_mastery`) is what the port answers: a book already mastered, or one whose
         // requirement the reader has not met, is not something to read. The darkness, morale, glasses and literacy limbs of the condition are declared unported - none of them can turn a
@@ -240,6 +245,63 @@ fn carried_digging_tool(
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
         })
+}
+
+/// Whether a vehicle part under the worker is damaged and the worker has the skill to fix it.
+///
+/// Reference: `vehicle::is_repairable` (`vehicle.h`), which is "damaged and not destroyed", and `Character::meets_skill_requirements( vpinfo.repair_skills )` (`:1160`). A part is repairable
+/// while its hit points are under its own durability and it has not been taken to zero, which is the reference's `degradation` test.
+fn repair_attention(
+    world: &mut bevy_ecs::prelude::World,
+    npc: bevy_ecs::prelude::Entity,
+    square: (i32, i32, i32),
+) -> bool {
+    let Some(vehicle) = crate::vehicles::at(world, square) else {
+        return false;
+    };
+    // **A rolling vehicle is nobody's work site**: the reference refuses anything over a hundred, in either direction.
+    if world
+        .get::<crate::vehicles::Vehicle>(vehicle)
+        .is_none_or(|hull| hull.velocity > 100 || hull.velocity < -100)
+    {
+        return false;
+    }
+    let Some((x, y, _)) = world
+        .get::<crate::Position>(vehicle)
+        .map(|at| (at.x, at.y, at.z))
+    else {
+        return false;
+    };
+    for index in crate::vehicles::parts_at(world, vehicle, square.0 - x, square.1 - y) {
+        let Some(part) = crate::vehicles::part_spec(world, vehicle, index) else {
+            continue;
+        };
+        let Some(installed) = world
+            .get::<crate::vehicles::Vehicle>(vehicle)
+            .and_then(|hull| hull.parts.get(index))
+        else {
+            continue;
+        };
+        // `is_repairable`: something has to be wrong with it, and it has to be repairable at all.
+        if installed.broken || installed.hp >= part.durability {
+            continue;
+        }
+        if skills_met(world, npc, &part.repair_skills) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether a creature meets a list of `(skill, level)` requirements, which the reference asks with `meets_skill_requirements`.
+fn skills_met(
+    world: &bevy_ecs::prelude::World,
+    npc: bevy_ecs::prelude::Entity,
+    wanted: &[(String, i32)],
+) -> bool {
+    wanted
+        .iter()
+        .all(|(skill, level)| crate::creature::skill_level(world, npc, skill) >= *level)
 }
 
 /// Whether the worker has a book it can still learn from.

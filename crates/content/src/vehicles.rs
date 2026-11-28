@@ -114,6 +114,15 @@ pub struct PartSpec {
     pub flags: std::collections::BTreeSet<String>,
     /// Flat damage it shaves off each kind, by damage type id.
     pub damage_reduction: std::collections::BTreeMap<String, f32>,
+    /// **The skills fitting or removing it asks for**, from its `install` and `removal` blocks.
+    ///
+    /// Reference: `parse_vp_reqs` (`veh_type.cpp:172-192`) reads each of `install`, `removal` and `repair` as an object with `skills`, `requirements` and `moves`, and stores the skills
+    /// as a map from skill to level. The port keeps the two the work gate asks about; the requirement ids and the move counts are for the work itself, which is not ported.
+    pub install_skills: Vec<(String, i32)>,
+    /// The skills removing it asks for.
+    pub removal_skills: Vec<(String, i32)>,
+    /// The skills repairing it asks for.
+    pub repair_skills: Vec<(String, i32)>,
     /// The fuel a part that burns fuel needs, as the dump writes it - `null` for everything that does not burn fuel. This is an **engine's** fuel, not a tank's contents.
     pub fuel_type: String,
     /// Whether the part can hold fuel or ammunition at all - the reference's `is_fuel_store`, which asks the base item whether it is a watertight container or a magazine.
@@ -319,6 +328,9 @@ fn part_of(entry: &Value) -> Result<PartSpec, String> {
         _ => return Err("a part has no damage_reduction".to_owned()),
     }
     Ok(PartSpec {
+        install_skills: vp_skills(object.get("install")),
+        removal_skills: vp_skills(object.get("removal")),
+        repair_skills: vp_skills(object.get("repair")),
         id: text("id")?,
         name: text("name")?,
         durability: i32::try_from(number("durability")?).unwrap_or(0),
@@ -414,4 +426,25 @@ pub fn from_dump(value: &Value) -> Result<Vehicles, String> {
     count_of(root, "part_count", parts.len())?;
     count_of(root, "prototype_count", prototypes.len())?;
     Ok(Vehicles { parts, prototypes })
+}
+
+/// Reads the `skills` of one `install`, `removal` or `repair` block, which is a list of `[skill, level]` pairs (`veh_type.cpp:182-191`).
+fn vp_skills(block: Option<&Value>) -> Vec<(String, i32)> {
+    let Some(Value::Object(block)) = block else {
+        return Vec::new();
+    };
+    let Some(Value::Array(skills)) = block.get("skills") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for row in skills {
+        let Value::Array(pair) = row else {
+            continue;
+        };
+        let (Some(Value::Str(skill)), Some(Value::Int(level))) = (pair.first(), pair.get(1)) else {
+            continue;
+        };
+        out.push((skill.clone(), i32::try_from(*level).unwrap_or(0)));
+    }
+    out
 }

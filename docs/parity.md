@@ -42371,3 +42371,19 @@ the gate accepts `TOO_DARK` outright, and the rest are reasons not to read - so 
 systems are asked about a reader.
 
 Three mutations: any book counts, the requirement ignored, and mastery ignored.
+
+## Repairing a vehicle (round 405)
+
+The first of the vehicle branches answers (`activity_item_handling.cpp:1037-1057` and `:1128-1160`): `ACT_VEHICLE_REPAIR` is work when a vehicle stands on the square, it is **not moving**
+(the reference refuses anything over a hundred in either direction), and a part under the worker is **repairable** - damaged but not destroyed - and its own `repair_skills` are met.
+
+That needed the part data's skill blocks: `install`, `removal` and `repair` are each an object with `skills`, `requirements` and `moves` (`veh_type.cpp:172-192`), and the port loaded
+none of them. `PartSpec` now carries the three skill lists, read by `vp_skills`. The requirement ids and the move counts are for the work itself, which is not ported.
+
+**Declared, and each one named**: the appliance refusal (no appliance flag on a live hull), the "somebody is already working on this part" bookkeeping (no per-worker part claim), and the
+flyability guard (no flight model). None of them can turn a "no" into a "yes".
+
+Three mutations: no skill asked, a broken part counted as repairable, and the velocity guard dropped. The test also needed the **index rebuild**: a hull spawned by hand is not in the derived
+index, and `vehicles::at` asks it exactly as the reference asks its vehicle cache.
+
+**The deconstruction branch is not ported** and is named: it needs `can_unmount` (the attachment rules), the lifting assist and a part-removal requirement check, none of which the port has.

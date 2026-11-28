@@ -2788,3 +2788,122 @@ fn reading_wants_a_book_it_can_learn_from() {
         "**and a book that is over his head is not work**"
     );
 }
+
+/// **Repairing a vehicle wants a damaged part under the worker and the skill to fix it.**
+///
+/// Reference: `activity_item_handling.cpp:1037-1057` and `:1128-1160` - `ACT_VEHICLE_REPAIR` refuses a square with no vehicle or an appliance, one that is moving (`|velocity| > 100`)
+/// and one somebody is already working on; then it looks for a **repairable part** under the square and asks whether the worker meets that part's `repair_skills`.
+#[test]
+fn repairing_wants_a_damaged_part_and_the_skill_to_fix_it() {
+    let mut world = World::new();
+    let mut vehicle = cdda_sim::vehicles::Vehicle {
+        parts: vec![
+            cdda_sim::vehicles::VehiclePart {
+                part: "frame".to_owned(),
+                x: 0,
+                y: 0,
+                hp: 100,
+                ..cdda_sim::vehicles::VehiclePart::default()
+            },
+            cdda_sim::vehicles::VehiclePart {
+                part: "engine".to_owned(),
+                x: 1,
+                y: 0,
+                hp: 40,
+                ..cdda_sim::vehicles::VehiclePart::default()
+            },
+        ],
+        ..cdda_sim::vehicles::Vehicle::default()
+    };
+    if let Some(engine) = vehicle.parts.get_mut(1) {
+        engine.hp = 40;
+    }
+    let hull = world
+        .spawn((vehicle, cdda_sim::Position { x: 0, y: 0, z: 0 }))
+        .id();
+    // **The parts' own data**: a frame that repairs with no skill, and an engine whose repair wants mechanics, which is what the data states.
+    let mut store = cdda_sim::vehicles::VehicleStore::default();
+    for (id, durability, repair) in [
+        ("frame", 100, Vec::new()),
+        ("engine", 100, vec![("mechanics".to_owned(), 2)]),
+    ] {
+        store.parts.insert(
+            id.to_owned(),
+            cdda_content::vehicles::PartSpec {
+                id: id.to_owned(),
+                durability,
+                repair_skills: repair,
+                ..cdda_content::vehicles::PartSpec::default()
+            },
+        );
+    }
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::vehicles::VehicleStore,
+        cdda_sim::vehicles::TheVehicleStore,
+    >(&mut world);
+    world.entity_mut(holder).insert(store);
+    // **The index is derived, so a hull spawned by hand is not in it yet**: `vehicles::at` asks the index, exactly as the reference asks its own vehicle cache.
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        std::collections::BTreeMap::default(),
+    ));
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_VEHICLE_REPAIR".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    // **A sound part is not work**: the frame under the worker is at full health.
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_REPAIR",
+            (0, 0, 0)
+        ),
+        "**nothing to repair under the frame**"
+    );
+    // **A damaged engine is, once the worker has the skill it asks for.**
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_REPAIR",
+            (1, 0, 0)
+        ),
+        "**but a mechanic is what an engine asks for**"
+    );
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        [("mechanics".to_owned(), 2)].into_iter().collect(),
+    ));
+    assert!(
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_REPAIR",
+            (1, 0, 0)
+        ),
+        "**with mechanics two, the engine is work**"
+    );
+    // **And a moving vehicle is nobody's work**: the reference refuses anything above a hundred.
+    world
+        .get_mut::<cdda_sim::vehicles::Vehicle>(hull)
+        .expect("the hull")
+        .velocity = 200;
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_VEHICLE_REPAIR",
+            (1, 0, 0)
+        ),
+        "**a rolling vehicle is not a work site**"
+    );
+}
