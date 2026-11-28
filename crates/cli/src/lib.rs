@@ -828,6 +828,37 @@ fn item_types() -> Option<&'static [cdda_content::items::ItemType]> {
         .as_deref()
 }
 
+/// The **uncraft dictionary**, built once per process: the data's `uncraft` objects, the recipes from the reference's own dump, and the requirement groups they name.
+///
+/// Reference: `recipe_dictionary::finalize` (`recipe_dictionary.cpp:715-770`), which adds a reversible craft recipe to the dictionary under what it makes and a pulp recipe for every
+/// book with volume. Cached because the three loads together walk the data directory three times and every scenario would pay for them again.
+fn uncraft_dictionary() -> Option<std::collections::BTreeMap<String, cdda_content::uncraft::Uncraft>>
+{
+    static DICTIONARY: std::sync::OnceLock<
+        Option<std::collections::BTreeMap<String, cdda_content::uncraft::Uncraft>>,
+    > = std::sync::OnceLock::new();
+    DICTIONARY
+        .get_or_init(|| {
+            let data =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json");
+            if !data.is_dir() {
+                return None;
+            }
+            let explicit = cdda_content::uncraft::load_paths(&[&data]).ok()?;
+            let groups = cdda_content::requirements::load_paths(&[&data]).ok()?;
+            let dump =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/recipes.json");
+            let text = std::fs::read_to_string(dump).ok()?;
+            let value = cdda_json::parse(text.as_bytes()).ok()?;
+            let (recipes, _) = cdda_content::recipes::from_dump(&value)?;
+            let items = item_types()?;
+            Some(cdda_content::uncraft::build(
+                &explicit, &recipes, items, &groups,
+            ))
+        })
+        .clone()
+}
+
 /// Installs the game's item data into a world: the type table, and the joins that read it.
 ///
 /// Returns how many kinds were installed, or `None` when the data is not where a scenario expects it - the scenario reports that as a failure rather than
@@ -878,6 +909,43 @@ pub fn install_item_data(world: &mut World) -> Option<usize> {
         .map(|(kind, held)| (*kind, held.as_slice()))
         .collect();
     cdda_sim::item_registry::set_item_qualities(world, &rows);
+    // **The disassembly dictionary**: without it `item::is_disassemblable` answers nothing and no worker can take anything apart, whatever the zone says.
+    if let Some(dictionary) = uncraft_dictionary() {
+        let entries: Vec<(cdda_sim::ItemTypeId, cdda_sim::item_registry::Uncrafting)> = dictionary
+            .iter()
+            .filter_map(|(result, entry)| {
+                let kind = cdda_sim::item_registry::id_of(world, result)?;
+                let tools = entry
+                    .tools
+                    .iter()
+                    .map(|group| {
+                        cdda_sim::item_registry::Alternatives(
+                            group
+                                .iter()
+                                .filter_map(|(id, count)| {
+                                    Some((cdda_sim::item_registry::id_of(world, id)?, *count))
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let qualities = entry
+                    .qualities
+                    .iter()
+                    .map(|group| cdda_sim::item_registry::Alternatives(group.clone()))
+                    .collect();
+                Some((
+                    kind,
+                    cdda_sim::item_registry::Uncrafting {
+                        time: entry.time,
+                        tools,
+                        qualities,
+                    },
+                ))
+            })
+            .collect();
+        cdda_sim::item_registry::set_uncraft(world, &entries);
+    }
     // The category table and the proficiency bonuses, from the same data directory and the corpus: the swing's third input is what the swinger knows, and the second is these two tables.
     let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json");
     if let Ok(text) = std::fs::read_to_string(data.join("weapon_categories.json"))
@@ -2552,6 +2620,53 @@ mod tests {
 mod item_data_tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use bevy_ecs::prelude::*;
+
+    /// **A playtest world knows what comes apart, and what taking it apart needs.**
+    ///
+    /// Reference: the dictionary `recipe_dictionary::finalize` builds (`recipe_dictionary.cpp:715-770`) and `item::is_disassemblable` asks (`item.cpp:10519-10522`). Without this join
+    /// the disassembly gate answers nothing in every scenario, which reads as "nothing to do here" rather than as a missing loader.
+    #[test]
+    fn the_binary_s_world_knows_what_comes_apart() {
+        if !crate::game_data_present() {
+            eprintln!("skipped: the game's data is not in this checkout");
+            return;
+        }
+        let mut world = World::new();
+        super::install_item_data(&mut world).expect("the game data is in the repository");
+        // A pair of socks comes apart in ten minutes, yielding thread, and wants `CUT_FINE` at level one - all four from the data's own uncraft object.
+        let socks =
+            cdda_sim::item_registry::id_of(&mut world, "socks_ankle").expect("the data has a sock");
+        let entry =
+            cdda_sim::item_registry::uncraft_of(&world, socks).expect("a sock can be taken apart");
+        assert_eq!(entry.time, 60_000, "ten minutes is sixty thousand moves");
+        assert_eq!(
+            entry.qualities,
+            vec![cdda_sim::item_registry::Alternatives(vec![(
+                "CUT_FINE".to_owned(),
+                1,
+                1
+            )])],
+            "and it wants a fine cut"
+        );
+        // **A reversible recipe is in the dictionary too**, which is the rule the data does not state: `boots` are made by a reversible recipe and the craft's own
+        // state is copied in, with the disassembly time the `reversible` object gives.
+        let boots =
+            cdda_sim::item_registry::id_of(&mut world, "boots").expect("the data has boots");
+        let boots_entry = cdda_sim::item_registry::uncraft_of(&world, boots)
+            .expect("boots come apart because their recipe is reversible");
+        assert_eq!(
+            boots_entry.time, 18_000,
+            "three minutes, not the craft's ten hours"
+        );
+        // And something nobody takes apart answers nothing.
+        let water = cdda_sim::item_registry::id_of(&mut world, "water_clean");
+        if let Some(water) = water {
+            assert!(
+                cdda_sim::item_registry::uncraft_of(&world, water).is_none(),
+                "water is not disassembled"
+            );
+        }
+    }
 
     /// A playtest world knows what things are, because it loaded the game's own data.
     ///

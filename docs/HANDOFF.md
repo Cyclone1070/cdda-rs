@@ -26,8 +26,8 @@ Ported and gated in rounds 373-387:
 2. **The remaining P6 branches**: farm (plot options, seeds, growth flags), construction (blueprints), and the reading and crafting errands (`do_read`, `do_eread`, `do_craft`).
    Disassembly's data is complete: the uncraft dictionary is the reference's 2,925 entries - the 1,337 objects with their inheritance, `using` and group inlining, plus the two
    derivation rules (reversible craft recipes with their stated uncraft times, and a pulp recipe for every book with volume) - all verified entry for entry against a new oracle
-   dump. The gate itself is ported and tested: an item on the square with an uncraft entry, and that entry's tools and qualities met from what the worker carries. **Next**: join the
-   dictionary to `install_item_data` (a dump plus the data's requirement groups), and the item claim (`activity_var`) when more than one worker matters.
+   dump. The gate itself is ported and tested, and the dictionary is now **installed into a played world**: `install_item_data` builds it from the same three sources and maps the ids
+   to the registry's numbers, once per process. **Next**: the item claim (`activity_var`, which needs an item variable component) and the remaining P6 branches - farm and construction.
 3. **P3's behaviour model**: container contents exist (`pockets::Contents`, `Inside`), but repair, wear and tool charges as *rules* are still open.
 4. **P4's named limits**: encumbrance is not modelled; the buffs' `bonus_container` numbers and an aim's damage weight are not loaded.
 

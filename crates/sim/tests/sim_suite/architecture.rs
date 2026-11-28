@@ -662,6 +662,11 @@ const PROCESS_STATE: &[(&str, &str, &str)] = &[
     ),
     (
         "crates/cli/src/lib.rs",
+        "DICTIONARY",
+        "the uncraft dictionary, built once for the process from three loads that each walk the data directory: every scenario would otherwise pay for them again",
+    ),
+    (
+        "crates/cli/src/lib.rs",
         "MONSTER_PARSES",
         "a parse counter a test reads, to prove the monster dump is read once",
     ),

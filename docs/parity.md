@@ -42169,3 +42169,17 @@ Two things are declared rather than guessed:
   requirement groups - is the next slice, and the gate cannot fire in a played world until it lands.
 
 Both terms are mutation-checked: treating any uncraftable item as a spot finds the radio without the screwdriver, and dropping the quality group finds it without the quality.
+
+## The dictionary reaches the world (round 392)
+
+The disassembly gate could answer, but nothing installed the dictionary, so in a played world every item answered "not disassemblable". That join is in:
+
+- **`install_item_data`** now builds the dictionary from the three sources the rules use - the data's `uncraft` objects, the reference's recipe dump (a reversible recipe is its own uncraft
+  recipe), and the requirement groups both name - maps the item ids to the registry's numbers, and installs it.
+- It is **built once per process** (`OnceLock`): the three loads walk the data directory three times, and every scenario would otherwise pay for them again. The install test still costs the
+  same five seconds it did before the join.
+
+The test names what the join proved: `socks_ankle` comes apart in 60,000 moves and wants `CUT_FINE` at level one, `boots` comes apart in 18,000 because a reversible recipe says so and not
+because the craft takes ten hours, and a liquid is not disassembled at all.
+
+The mutation is the join itself: dropping the install leaves the gate able to fire only in tests that install the table by hand, which is exactly the state this slice ended.
