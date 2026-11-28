@@ -2561,3 +2561,66 @@ fn a_site_builds_a_variant_or_a_prerequisite_when_the_named_one_cannot() {
         "**and without either route it is not work**"
     );
 }
+
+/// **Tidying up is work when there is somewhere to tidy towards.**
+///
+/// Reference: `activity_item_handling.cpp:1286-1294` - `ACT_TIDY_UP` answers "can do fetch" when a `LOOT_UNSORTED` or `CAMP_STORAGE` zone is **near** the spot, and "no zone" otherwise.
+/// The question is about the zones around the square, not about the square itself, which is why it is asked with the zone manager's own range rather than the spot's contents.
+#[test]
+fn tidying_wants_a_zone_to_tidy_towards() {
+    let mut world = World::new();
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_TIDY_UP",
+            (6, 0, 0)
+        ),
+        "**with no zone near it there is nothing to tidy**"
+    );
+    cdda_sim::zones::place(
+        &mut world,
+        (8, 0, 0),
+        (8, 0),
+        "LOOT_UNSORTED",
+        "your_followers",
+        "the mess",
+        "",
+    );
+    assert!(
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_TIDY_UP",
+            (6, 0, 0)
+        ),
+        "**and with an unsorted pile two squares away it is**"
+    );
+    // **The zone has to be somebody's**: a zone belonging to another faction is not a place this worker tidies towards.
+    let mut other = World::new();
+    let igor = cdda_sim::creature::spawn_creature(&mut other, "Igor", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut other, igor, "igor");
+    cdda_sim::zones::place(
+        &mut other,
+        (8, 0, 0),
+        (8, 0),
+        "LOOT_UNSORTED",
+        "somebody_else",
+        "their mess",
+        "",
+    );
+    assert!(
+        !cdda_sim::multiple_work::can_work_at(
+            &mut other,
+            igor,
+            "your_followers",
+            "ACT_TIDY_UP",
+            (6, 0, 0)
+        ),
+        "**another faction's zone is not this worker's to tidy**"
+    );
+}

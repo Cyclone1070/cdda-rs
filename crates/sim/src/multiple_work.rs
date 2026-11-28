@@ -196,6 +196,20 @@ pub fn can_work_at(
             ground_has_liquid_item(world, square)
                 && crate::creature::carried_has_flag(world, npc, "MOP")
         }
+        // **Tidying wants somewhere to tidy towards.** Reference: `:1286-1294` asks `mgr.has_near( LOOT_UNSORTED | CAMP_STORAGE )` around the spot - the question is about the zones
+        // nearby, not about the square's own contents.
+        "ACT_TIDY_UP" => {
+            !crate::zones::zones_near(world, "LOOT_UNSORTED", faction, square, MAX_VIEW_DISTANCE)
+                .is_empty()
+                || !crate::zones::zones_near(
+                    world,
+                    "CAMP_STORAGE",
+                    faction,
+                    square,
+                    MAX_VIEW_DISTANCE,
+                )
+                .is_empty()
+        }
         // **An activity the port has no rule for is not work at a spot.** Reference: the end of `can_do_activity_there` (`:1423-1425`) answers
         // `fail( do_activity_reason::NO_ZONE )` for anything it did not match, which is the same "no" this is. The two activities that reach here in the reference -
         // reading (`ACT_MULTIPLE_READ`) and crafting (`ACT_MULTIPLE_CRAFT`) - are told where to work rather than zoned, so a spot is not where they are answered.

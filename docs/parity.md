@@ -42335,8 +42335,12 @@ Three mutations: items ignored, flat ground ignored, and an unknown check treate
 ## The gate's last line, and what the construction tail needs (round 402)
 
 `can_work_at`'s fallthrough answered **true** - a placeholder from the first day of the branch work - and it now answers **false**, which is the reference's own last line
-(`activity_item_handling.cpp:1423-1425`, `fail( do_activity_reason::NO_ZONE )`). The two activities that could reach it, reading and crafting, are **told where to work rather than zoned**,
-so a spot is not where they are answered; the test pins both that and an activity nobody defined.
+(`activity_item_handling.cpp:1423-1425`, `fail( do_activity_reason::NO_ZONE )`). The test pins that with an activity nobody defined.
+
+**Correction to the first version of this note.** It said reading and crafting reach the fallthrough because they are told where to work rather than zoned. That is true of crafting, and it
+is **wrong about reading**: `ACT_MULTIPLE_READ` has its own branch (`:1263-1275`) and answers from the **books the worker carries** - a read condition that is `SUCCESS` or `TOO_DARK`. The
+port has no book data (no `book_data` reader and no `check_read_condition`), so reading is a branch the port cannot answer yet, and it is named as such rather than being folded into the
+fallthrough.
 
 **The post-specials are declared, as a group.** Their 70 `done_appliance` entries, the wiring, the ramps and stairs, `add_roof`/`remove_above` and `done_vehicle` are all statements about
 things the port does not have yet: an appliance **is** a vehicle, a roof is a z-level above, and a stair is a z-level below. Porting them against a store with no vehicles and no multi-level
@@ -42344,3 +42348,10 @@ map would be inventing the rules, so they are named here as the construction tai
 
 The gate is therefore complete for the construction branch: every question `find_base_construction` asks has an answer, the ones that need absent systems are declared, and the last
 placeholder in the branch is gone.
+
+## Tidying (round 403)
+
+`ACT_TIDY_UP` answers with the reference's own rule (`activity_item_handling.cpp:1286-1294`): a worker tidies a spot when a **`LOOT_UNSORTED` or `CAMP_STORAGE` zone is near it**, and its
+faction's zones at that. The question is about the neighbourhood, not about the square, which is why it is asked with the zone manager's own range.
+
+Two mutations: a branch that always says yes, and one that reads somebody else's zones.
