@@ -25,6 +25,8 @@ fn two_constructions(world: &mut World) -> (u32, u32) {
                 components: Vec::new(),
                 tools: Vec::new(),
                 qualities: Vec::new(),
+                pre_specials: Vec::new(),
+                post_specials: Vec::new(),
             },
             cdda_sim::constructions::Building {
                 id: "constr_floor".to_owned(),
@@ -36,6 +38,8 @@ fn two_constructions(world: &mut World) -> (u32, u32) {
                 components: Vec::new(),
                 tools: Vec::new(),
                 qualities: Vec::new(),
+                pre_specials: Vec::new(),
+                post_specials: Vec::new(),
             },
         ],
     );
@@ -156,6 +160,8 @@ fn a_wall_to_build() -> (World, bevy_ecs::prelude::Entity, u32) {
             components: vec![cdda_sim::item_registry::Alternatives(vec![(plank, 4)])],
             tools: vec![cdda_sim::item_registry::Alternatives(vec![(hammer, -1)])],
             qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: Vec::new(),
         }],
     );
     let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
@@ -278,4 +284,111 @@ fn a_charged_tool_spends_its_charges() {
         .map(|(_, charges)| charges)
         .sum();
     assert_eq!(charges, 3, "**five charges less the two it spent**");
+}
+
+/// A site where the blueprint insists the tile be empty: flat ground with nothing standing on it.
+fn an_empty_tile_site(pre_special: &str) -> (World, bevy_ecs::prelude::Entity) {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(
+        &mut world,
+        [("t_floor".to_owned(), 9), ("t_rubble".to_owned(), 10)],
+    );
+    cdda_sim::terrain_types::set_flags(
+        &mut world,
+        [("t_floor".to_owned(), vec!["FLAT".to_owned()])],
+    );
+    let floor = cdda_sim::terrain_types::code_of(&world, "t_floor").expect("the floor");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), floor);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_bench".to_owned(),
+            group: "build_bench".to_owned(),
+            time: 10_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: vec![pre_special.to_owned()],
+            post_specials: Vec::new(),
+        }],
+    );
+    let builder = cdda_sim::creature::spawn_creature(&mut world, "Builder", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, builder, "builder");
+    world.entity_mut(builder).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    let zone = cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "CONSTRUCTION_BLUEPRINT",
+        "your_followers",
+        "the bench",
+        "",
+    );
+    cdda_sim::zones::set_blueprint(&mut world, zone, "constr_bench");
+    (world, builder)
+}
+
+/// **A blueprint that insists the tile be empty is not work on a tile with something on it.**
+///
+/// Reference: `construct::check_empty` (`construction.cpp:1471-1479`), the `pre_special` the data names on 226 of its constructions: **flat ground**, no furniture, nobody standing
+/// there, no trap and nothing on the floor. The reference runs every named check before `has_pre_terrain` (`:1176-1184`).
+#[test]
+fn an_empty_tile_check_refuses_a_tile_with_something_on_it() {
+    let (mut world, builder) = an_empty_tile_site("check_empty");
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, builder, "your_followers"),
+        Some((6, 0, 0)),
+        "**an empty flat tile is work**"
+    );
+    // **Something lying on the floor stops it**: a bench is not built in a heap of rubble.
+    let rubble = cdda_sim::terrain_types::code_of(&world, "t_rubble").expect("the rubble");
+    let stone = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: cdda_sim::ItemTypeId::default(),
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::Position { x: 6, y: 0, z: 0 },
+        ))
+        .id();
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, builder, "your_followers"),
+        None,
+        "**a rock on the tile is not an empty tile**"
+    );
+    world.despawn(stone);
+    // **And the ground has to be flat**: the reference's first question in `check_empty`.
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), rubble);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, builder, "your_followers"),
+        None,
+        "**rough ground is not flat ground**"
+    );
+}
+
+/// **A check the port has no rule for answers no**, which is what an unknown check must do.
+///
+/// Reference: the rest of the `construct::` family (`check_support`, `check_unblocked`, `check_up_OK`, the stair and wiring checks). They are declared unported, and the alternative -
+/// treating an unknown name as passed - would walk a worker to a site nobody has checked.
+#[test]
+fn a_check_without_a_rule_answers_no() {
+    let (mut world, builder) = an_empty_tile_site("check_support");
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, builder, "your_followers"),
+        None,
+        "**a check nobody can run is not a check that passed**"
+    );
 }

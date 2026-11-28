@@ -29,6 +29,11 @@ pub struct Building {
     pub tools: Vec<crate::item_registry::Alternatives<(ItemTypeId, i32)>>,
     /// The tool qualities it needs, as groups of `(quality, level, count)`.
     pub qualities: Vec<crate::item_registry::Alternatives<(String, i32, i32)>>,
+    /// **The named checks the tile must pass** (`pre_special`), all of them; a name the port has no rule for is answered "no", because a check nobody can run is not a check that
+    /// passed.
+    pub pre_specials: Vec<String>,
+    /// The named effects that happen when it is finished (`post_special`).
+    pub post_specials: Vec<String>,
 }
 
 /// The constructions, in the order the data defines them: an index is a construction's identity.
@@ -64,6 +69,54 @@ pub fn all(world: &World) -> &[Building] {
     world
         .get::<Constructions>(holder)
         .map_or(&[], |table| table.0.as_slice())
+}
+
+/// **The named checks a blueprint can ask of a tile**, and whether the tile passes.
+///
+/// Reference: the `construct::` functions the data names in `pre_special` (`construction.cpp:1160-1650`), held there as C function pointers (`construction.h:82-88`). The port keeps the
+/// **name** and answers it here: a rule is a question about the square, not a thing a construction carries.
+///
+/// Only the names whose rule the store can answer are here. The rest - `check_support`, `check_unblocked`, `check_up_OK` and the stair and wiring checks - are **declared unported** and
+/// answer `false`, which is the honest answer for "a check nobody can run": walking a worker to a site that may not be buildable is worse than skipping it.
+#[must_use]
+pub fn check_passes(world: &mut World, square: (i32, i32, i32), name: &str) -> bool {
+    match name {
+        // `check_empty` (`construction.cpp:1471-1479`): flat ground, no furniture, nobody standing there, no trap, nothing on the floor, no vehicle.
+        "check_empty" => {
+            crate::square::terrain_at(world, square)
+                .is_some_and(|code| crate::terrain_types::has_flag(world, code, "FLAT"))
+                && crate::square::furniture_at(world, square).is_none()
+                && !somebody_stands_there(world, square)
+                && crate::square::trap_at(world, square).is_none()
+                && nothing_on(world, square)
+        }
+        // `check_empty_lite` (`:1464-1469`): the same without the flat-ground question.
+        "check_empty_lite" => {
+            crate::square::furniture_at(world, square).is_none()
+                && !somebody_stands_there(world, square)
+                && crate::square::trap_at(world, square).is_none()
+                && nothing_on(world, square)
+        }
+        // `check_no_trap` (`:1602-1605`): a trap is what stops it, and nothing else.
+        "check_no_trap" => crate::square::trap_at(world, square).is_none(),
+        _ => false,
+    }
+}
+
+/// Whether any creature is standing on a square, which is the reference's `g->is_empty` half of the empty-tile checks.
+fn somebody_stands_there(world: &mut World, square: (i32, i32, i32)) -> bool {
+    let mut query = world.query::<(&crate::Position, &crate::creature::Creature)>();
+    query
+        .iter(world)
+        .any(|(at, _)| (at.x, at.y, at.z) == square)
+}
+
+/// Whether anything lies on the ground of a square (`map::i_at( p ).empty()`).
+fn nothing_on(world: &mut World, square: (i32, i32, i32)) -> bool {
+    let mut query = world.query::<(&crate::Position, &crate::GroundItem)>();
+    !query
+        .iter(world)
+        .any(|(at, _)| (at.x, at.y, at.z) == square)
 }
 
 /// A construction's record, by its number.

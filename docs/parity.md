@@ -42315,3 +42315,19 @@ count of `-1` (held) and one with a positive count (spent) are different questio
 
 Not carried yet, and named: the consumed items the reference keeps **inside** the partial record (`pc.components`), which are what a cancelled build hands back. Nothing cancels a build
 yet, so nothing needs them.
+
+## The named checks (round 401)
+
+A construction can insist on things about its tile that are not terrain: the data's `pre_special` (`check_empty`, `check_support`, `check_up_OK`, ...). The reference holds them as C function
+pointers (`construction.h:82-88`); the port holds the **names** and answers them with rules on the square, because a rule is a question about a square and not a thing a construction carries.
+
+Ported, because their rules are questions the store can answer:
+
+- **`check_empty`** (`construction.cpp:1471-1479`), on 226 of the data's 756 constructions: flat ground, no furniture, nobody standing on the tile, no trap, nothing on the floor.
+- **`check_empty_lite`** (`:1464-1469`): the same without the flat-ground question.
+- **`check_no_trap`** (`:1602-1605`).
+
+**The rest answer no and are declared unported** - `check_support`, `check_unblocked`, `check_up_OK`, the stair, wiring and stability checks. A check nobody can run has not passed, and
+walking a worker to a site whose ground was never verified is worse than skipping it. That is 60 constructions the port refuses for now, and the ledger is the parity note here.
+
+Three mutations: items ignored, flat ground ignored, and an unknown check treated as passed.

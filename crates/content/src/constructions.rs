@@ -46,6 +46,13 @@ pub struct Construction {
     pub pre_note: String,
     /// Whether its requirements are generated during finalisation, which is true only of starting a vehicle.
     pub vehicle_start: bool,
+    /// **The named checks that decide whether it may be built here** (`pre_special`).
+    ///
+    /// The reference holds these as C function pointers (`construction.h:82-88`); the data names them as strings, and the port's rule table answers by the same names. Two or more are
+    /// one entry each, and all of them must hold (`construction.cpp:1176-1184`).
+    pub pre_specials: Vec<String>,
+    /// **The named effects that happen when it is finished** (`post_special`), in the reference's own order.
+    pub post_specials: Vec<String>,
 }
 
 /// What a construction takes, with the groups it names in `using` merged in.
@@ -166,6 +173,8 @@ fn read(object: &Object, id: &str) -> Construction {
             tiles
         },
         post_terrain: string(object, "post_terrain").unwrap_or_default(),
+        pre_specials: names(object.get("pre_special")),
+        post_specials: names(object.get("post_special")),
         // **Two shapes for the same thing.** The reference reads `required_skills` as a list of pairs and, when that is absent, falls back to the legacy `skill` and
         // `difficulty` members with fabrication as the default skill (`construction.cpp:2203-2211`), so a construction with neither still wants fabrication at zero.
         required_skills: if object.get("required_skills").is_some() {
@@ -290,4 +299,19 @@ pub fn parse_duration(text: &str) -> i64 {
         total = total.saturating_add(count.unwrap_or(0).saturating_mul(unit_turns));
     }
     total
+}
+
+/// Reads a member that is either one name or a list of them, which is how the data states `pre_special` and `post_special`.
+fn names(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Str(single)) => vec![single.clone()],
+        Some(Value::Array(list)) => list
+            .iter()
+            .filter_map(|entry| match entry {
+                Value::Str(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }

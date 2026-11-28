@@ -292,10 +292,18 @@ fn building_attention(
 /// The reference also runs the construction's **pre-specials** here; the port has none of them yet (they are C function pointers, `construction.h:82-88`), so a construction that names
 /// one is declared unported rather than guessed at.
 fn can_construct(
-    world: &bevy_ecs::prelude::World,
+    world: &mut bevy_ecs::prelude::World,
     building: &crate::constructions::Building,
     square: (i32, i32, i32),
 ) -> bool {
+    // **The named checks come first**, as they do in the reference (`construction.cpp:1176-1184`): a construction that wants an empty tile is not buildable on one with a rock on it.
+    if !building
+        .pre_specials
+        .iter()
+        .all(|name| crate::constructions::check_passes(world, square, name))
+    {
+        return false;
+    }
     let terrain = crate::square::terrain_at(world, square);
     let names = |name: &String| crate::terrain_types::code_of(world, name) == terrain;
     if !building.pre_terrain.is_empty() && !building.pre_terrain.iter().any(names) {
@@ -325,7 +333,7 @@ fn already_done(
 /// The reference states a third clause - the candidate's `pre_terrain` must not already include what the named construction would leave - which cannot fire in the port: a tile
 /// holding the named construction's result is answered **done** before either search runs (`:884-886`), and a tile has one terrain. Keeping it would be a rule no test could kill.
 fn may_build_instead(
-    world: &bevy_ecs::prelude::World,
+    world: &mut bevy_ecs::prelude::World,
     named: &crate::constructions::Building,
     candidate_index: usize,
     candidate: &crate::constructions::Building,
@@ -341,7 +349,7 @@ fn may_build_instead(
 
 /// **A construction from the same group that can be built here instead** (`_find_alt_construction`, `:806-820`).
 fn alternative_for(
-    world: &bevy_ecs::prelude::World,
+    world: &mut bevy_ecs::prelude::World,
     index: usize,
     square: (i32, i32, i32),
     partial: Option<crate::constructions::PartialConstruction>,
@@ -364,7 +372,7 @@ fn alternative_for(
 /// The `seen` list is the reference's `checked_cache`: a deep chain of constructions could otherwise be walked for ever. The reference's last filter clause asks whether the
 /// candidate's `pre_flags` are *not* already satisfied by the named construction's result; the port has no `pre_flags` yet, so that clause has nothing to answer.
 fn prerequisite_for(
-    world: &bevy_ecs::prelude::World,
+    world: &mut bevy_ecs::prelude::World,
     index: usize,
     square: (i32, i32, i32),
     partial: Option<crate::constructions::PartialConstruction>,

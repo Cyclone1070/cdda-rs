@@ -963,6 +963,8 @@ fn install_constructions(world: &mut World) {
                         )
                     })
                     .collect(),
+                pre_specials: construction.pre_specials.clone(),
+                post_specials: construction.post_specials.clone(),
             })
             .collect();
         cdda_sim::constructions::set_constructions(world, &buildings);

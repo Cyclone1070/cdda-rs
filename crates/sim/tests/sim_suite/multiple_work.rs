@@ -2282,6 +2282,8 @@ fn a_building_site() -> (World, bevy_ecs::prelude::Entity, u32, u32) {
                     2,
                     1,
                 )])],
+                pre_specials: Vec::new(),
+                post_specials: Vec::new(),
             },
             cdda_sim::constructions::Building {
                 // **A floor wants nothing**: no ground of its own, no skill, no materials - so a tile it can go on is work with empty hands.
@@ -2294,6 +2296,8 @@ fn a_building_site() -> (World, bevy_ecs::prelude::Entity, u32, u32) {
                 components: Vec::new(),
                 tools: Vec::new(),
                 qualities: Vec::new(),
+                pre_specials: Vec::new(),
+                post_specials: Vec::new(),
             },
         ],
     );
@@ -2452,6 +2456,8 @@ fn a_layered_site(extra: bool) -> (World, bevy_ecs::prelude::Entity) {
             components: Vec::new(),
             tools: Vec::new(),
             qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: Vec::new(),
         };
     let mut buildings = vec![
         // **The named one**: a stone wall, which needs rock under it - and this tile is soil.
@@ -2541,6 +2547,8 @@ fn a_site_builds_a_variant_or_a_prerequisite_when_the_named_one_cannot() {
             components: Vec::new(),
             tools: Vec::new(),
             qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: Vec::new(),
         }],
     );
     // The zone still names the construction the store no longer has, which is the same as naming nothing.
