@@ -828,6 +828,50 @@ fn item_types() -> Option<&'static [cdda_content::items::ItemType]> {
         .as_deref()
 }
 
+/// The data's **constructions**, built once per process with their requirement groups folded in.
+///
+/// Reference: `construction::load` (`construction.cpp:2180-2260`) and `finalize_construction`, which merges each construction's `using` groups into its own. Cached because the load
+/// walks the data directory and folds every requirement group, which no scenario should pay for twice.
+fn constructions_table() -> Option<Vec<cdda_content::constructions::Construction>> {
+    static TABLE: std::sync::OnceLock<Option<Vec<cdda_content::constructions::Construction>>> =
+        std::sync::OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            let data =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json");
+            if !data.is_dir() {
+                return None;
+            }
+            let loaded = cdda_content::constructions::load_paths(&[&data]).ok()?;
+            let groups = cdda_content::requirements::load_paths(&[&data]).ok()?;
+            let items = item_types()?;
+            let mut subtypes: std::collections::BTreeMap<String, Vec<String>> =
+                std::collections::BTreeMap::new();
+            for kind in items {
+                for parent in &kind.subtypes {
+                    subtypes
+                        .entry(parent.clone())
+                        .or_default()
+                        .push(kind.id.clone());
+                }
+            }
+            let mut out = Vec::new();
+            for construction in loaded {
+                // **The needs are folded in here**, where the groups and the item table are both in hand: a construction whose requirements name another group keeps the fold
+                // rather than the name, which is what `needs_of` answers.
+                let mut building = construction.clone();
+                let needs =
+                    cdda_content::constructions::needs_of(&construction, &groups, &subtypes);
+                building.components = needs.components;
+                building.tools = needs.tools;
+                building.qualities = needs.qualities;
+                out.push(building);
+            }
+            Some(out)
+        })
+        .clone()
+}
+
 /// The **uncraft dictionary**, built once per process: the data's `uncraft` objects, the recipes from the reference's own dump, and the requirement groups they name.
 ///
 /// Reference: `recipe_dictionary::finalize` (`recipe_dictionary.cpp:715-770`), which adds a reversible craft recipe to the dictionary under what it makes and a pulp recipe for every
@@ -857,6 +901,72 @@ fn uncraft_dictionary() -> Option<std::collections::BTreeMap<String, cdda_conten
             ))
         })
         .clone()
+}
+
+/// Installs the data's constructions: their ids, times, skills, terrains and needs, with the ids mapped to the store's numbers.
+///
+/// Kept out of [`install_item_data`] so each installer reads as one thing; the table itself is cached (see `constructions_table`).
+fn install_constructions(world: &mut World) {
+    // A blueprint zone names a construction; the builder is told what it takes. An id the store does not know is dropped rather than guessed at.
+    if let Some(constructions) = constructions_table() {
+        let buildings: Vec<cdda_sim::constructions::Building> = constructions
+            .iter()
+            .map(|construction| cdda_sim::constructions::Building {
+                id: construction.id.clone(),
+                group: construction.group.clone(),
+                time: construction.time,
+                pre_terrain: construction.pre_terrain.clone(),
+                post_terrain: Some(construction.post_terrain.clone())
+                    .filter(|terrain| !terrain.is_empty()),
+                required_skills: construction
+                    .required_skills
+                    .iter()
+                    .map(|(skill, level)| (skill.clone(), *level))
+                    .collect(),
+                components: construction
+                    .components
+                    .iter()
+                    .map(|group| {
+                        cdda_sim::item_registry::Alternatives(
+                            group
+                                .iter()
+                                .filter_map(|(id, count, _)| {
+                                    Some((cdda_sim::item_registry::id_of(world, id)?, *count))
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect(),
+                tools: construction
+                    .tools
+                    .iter()
+                    .map(|group| {
+                        cdda_sim::item_registry::Alternatives(
+                            group
+                                .iter()
+                                .filter_map(|(id, count, _)| {
+                                    Some((cdda_sim::item_registry::id_of(world, id)?, *count))
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect(),
+                qualities: construction
+                    .qualities
+                    .iter()
+                    .map(|group| {
+                        cdda_sim::item_registry::Alternatives(
+                            group
+                                .iter()
+                                .map(|(quality, level, count)| (quality.clone(), *level, *count))
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect(),
+            })
+            .collect();
+        cdda_sim::constructions::set_constructions(world, &buildings);
+    }
 }
 
 /// Installs the game's item data into a world: the type table, and the joins that read it.
@@ -909,6 +1019,7 @@ pub fn install_item_data(world: &mut World) -> Option<usize> {
         .map(|(kind, held)| (*kind, held.as_slice()))
         .collect();
     cdda_sim::item_registry::set_item_qualities(world, &rows);
+    install_constructions(world);
     // **The disassembly dictionary**: without it `item::is_disassemblable` answers nothing and no worker can take anything apart, whatever the zone says.
     if let Some(dictionary) = uncraft_dictionary() {
         let entries: Vec<(cdda_sim::ItemTypeId, cdda_sim::item_registry::Uncrafting)> = dictionary
@@ -2620,6 +2731,41 @@ mod tests {
 mod item_data_tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use bevy_ecs::prelude::*;
+
+    /// **A playtest world knows the data's constructions**, because a blueprint zone names one by id.
+    ///
+    /// Reference: `construction::load` (`construction.cpp:2180-2260`) and its finalisation; the port's loader is replayed against the reference's own kit answers in `build_check`, so
+    /// this test is the join: the table reaches the store, the terrains become codes, and the needs become items.
+    #[test]
+    fn the_binary_s_world_knows_the_constructions() {
+        if !crate::game_data_present() {
+            eprintln!("skipped: the game's data is not in this checkout");
+            return;
+        }
+        let mut world = World::new();
+        super::install_item_data(&mut world).expect("the game data is in the repository");
+        let beaded = cdda_sim::constructions::id_of(&world, "constr_beaded_door")
+            .expect("the data has a beaded door");
+        let building = cdda_sim::constructions::of(&world, beaded).expect("its record");
+        assert_eq!(building.time, 360_000, "an hour of work");
+        assert_eq!(
+            building.required_skills,
+            vec![("fabrication".to_owned(), 1)],
+            "a fabricator's work"
+        );
+        // **The terrains came through as the data names them**, the ground it wants and the tile it leaves.
+        assert_eq!(
+            building.pre_terrain,
+            vec!["t_door_frame".to_owned()],
+            "it wants a frame"
+        );
+        assert!(building.post_terrain.is_some(), "and leaves a door behind");
+        // **And the requirements came with it**: beads, sticks and string.
+        assert!(
+            !building.components.is_empty(),
+            "a beaded door is made of something"
+        );
+    }
 
     /// **A playtest world knows which things are seeds**, because a ripe plant is harvested by finding one on the square.
     ///

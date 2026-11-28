@@ -42265,3 +42265,23 @@ Two mutations pin it: removing the lookup loses the record, and a `partial_at` t
 
 Still to come, and named rather than guessed: installing the table into a played world (`install_item_data` joins it next round, with the zone's blueprint option), and the gate
 itself - `can_construct`, `already_done`, skill requirements, the pre-requisite search and the specials, which are function pointers in the reference and become named rules here.
+
+## Construction answers its gate (round 398)
+
+The construction branch (`activity_item_handling.cpp:1297-1321` -> `find_base_construction`, `:874-930`) is in, and its questions are asked in the reference's order:
+
+1. **The blueprint zone names a construction** (`blueprint_options::get_index`) - `Zone::blueprint` now carries it, empty when the zone names none.
+2. **The tile is ground the construction names** - `has_pre_terrain` and `can_construct` (`construction.cpp:1171-1197`), compared **by name**: the data's terrain ids resolve through
+   the same table the squares are numbered by, so a world that installs its terrains after its constructions still answers.
+3. **The tile is not already what the construction makes** - the last question of `can_construct`, which is also `already_done`'s answer.
+4. **The builder knows the skill** (`:938-940`), asked **before** anything about the tile's progress, which is the reference's order and not an accident.
+5. **A half-built thing on the tile decides the rest without an inventory** (`:945-950`): the same construction continues, another blocks the tile.
+6. **Otherwise the materials**, from the worker's hands: one alternative per group, components in their counts, tools held or spent, qualities counted at that level or better.
+
+The data reaches the store too: `install_item_data` now installs all 756 constructions with their requirement groups folded in (`constructions::needs_of`), cached once per process. The test
+names one: a beaded door is an hour of a fabricator's work, wants a door frame and leaves a door.
+
+Four mutations, one per term: the ground check, the already-done check, the half-built tile, and the materials.
+
+Not ported, and named: the pre-requisite search (`_find_alt_construction`, `_find_prereq`), the specials - which are C function pointers in the reference (`construction.h:82-88`) and would be
+named rules here - and the tiles and furniture a construction may name instead of writing terrain.

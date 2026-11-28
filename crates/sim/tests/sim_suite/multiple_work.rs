@@ -771,36 +771,29 @@ fn an_unported_jobs_spots_are_not_gated_on_corpses() {
     let mut world = World::new();
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    // **Reading has no zone of its own** (`zone_for_activity` answers `None`, as the reference's `get_zone_type_for_activity` does), and its gate is not ported yet, so any
+    // spot it is given is a spot.
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
-        activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
+        activity: "ACT_MULTIPLE_READ".to_owned(),
         moves_left: 0,
         basis: cdda_sim::creature::Basis::Neither,
         moves_total: 0,
         subject: None,
     });
-    cdda_sim::zones::place(
-        &mut world,
-        (3, 0, 0),
-        (3, 0),
-        "CONSTRUCTION_BLUEPRINT",
-        "your_followers",
-        "a blueprint",
-        "",
-    );
     assert_eq!(
-        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
-        Some((3, 0, 0)),
-        "**a construction spot needs no corpse**"
+        cdda_sim::multiple_work::zone_for_activity("ACT_MULTIPLE_READ"),
+        None,
+        "**reading is told where to work, not zoned**"
     );
     assert!(
         cdda_sim::multiple_work::can_work_at(
             &mut world,
             vlad,
             "your_followers",
-            "ACT_MULTIPLE_CONSTRUCTION",
+            "ACT_MULTIPLE_READ",
             (3, 0, 0)
         ),
-        "**and the spot itself is workable, because its real gate is not ported yet**"
+        "**and its gate is not ported, so the spot is workable**"
     );
 }
 
@@ -2227,5 +2220,206 @@ fn planting_wants_the_plot_s_seed_and_the_ground_for_it() {
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         None,
         "**a block on the tile stops the planting**"
+    );
+}
+
+/// A building site: a wall that wants soil under it, a floor to leave behind, and a blueprint zone naming it.
+fn a_building_site() -> (World, bevy_ecs::prelude::Entity, u32, u32) {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(
+        &mut world,
+        [
+            ("t_soil".to_owned(), 3),
+            ("t_floor".to_owned(), 9),
+            ("t_gravel".to_owned(), 4),
+        ],
+    );
+    let soil = cdda_sim::terrain_types::code_of(&world, "t_soil").expect("the soil");
+    let gravel = cdda_sim::terrain_types::code_of(&world, "t_gravel").expect("the gravel");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), soil);
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "plank",
+                volume_ml: 1_000,
+                weight_g: 500,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "hammer",
+                volume_ml: 500,
+                weight_g: 600,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 8.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 1,
+            },
+        ],
+    );
+    let plank = cdda_sim::item_registry::id_of(&mut world, "plank").expect("the plank");
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[
+            cdda_sim::constructions::Building {
+                id: "constr_wall".to_owned(),
+                group: "build_wall".to_owned(),
+                time: 60_000,
+                pre_terrain: vec!["t_soil".to_owned()],
+                post_terrain: Some("t_floor".to_owned()),
+                required_skills: vec![("fabrication".to_owned(), 1)],
+                components: vec![cdda_sim::item_registry::Alternatives(vec![(plank, 4)])],
+                tools: Vec::new(),
+                qualities: vec![cdda_sim::item_registry::Alternatives(vec![(
+                    "HAMMER".to_owned(),
+                    2,
+                    1,
+                )])],
+            },
+            cdda_sim::constructions::Building {
+                // **A floor wants nothing**: no ground of its own, no skill, no materials - so a tile it can go on is work with empty hands.
+                id: "constr_floor".to_owned(),
+                group: "build_floor".to_owned(),
+                time: 30_000,
+                pre_terrain: Vec::new(),
+                post_terrain: Some("t_floor".to_owned()),
+                required_skills: Vec::new(),
+                components: Vec::new(),
+                tools: Vec::new(),
+                qualities: Vec::new(),
+            },
+        ],
+    );
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    // **He knows the trade and has nothing in his hands**: the two are separate questions and the test asks them separately.
+    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
+        [("fabrication".to_owned(), 1)].into_iter().collect(),
+    ));
+    world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
+        activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
+        moves_left: 0,
+        basis: cdda_sim::creature::Basis::Neither,
+        moves_total: 0,
+        subject: None,
+    });
+    let zone = cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "CONSTRUCTION_BLUEPRINT",
+        "your_followers",
+        "the site",
+        "",
+    );
+    cdda_sim::zones::set_blueprint(&mut world, zone, "constr_wall");
+    (world, vlad, soil, gravel)
+}
+
+/// A worker who can build and has the materials: the skill, four planks and a hammer with the quality.
+fn give_the_materials(world: &mut World, npc: bevy_ecs::prelude::Entity) {
+    for (name, count) in [("plank", 4), ("hammer", 1)] {
+        let kind = cdda_sim::item_registry::id_of(world, name).expect("the kind");
+        for _ in 0..count {
+            world.spawn((
+                cdda_sim::GroundItem {
+                    kind,
+                    charges: 1,
+                    age: 0,
+                    burnt: 0,
+                    damage: 0,
+                    burn: None,
+                },
+                cdda_sim::creature::Carried(npc),
+            ));
+        }
+    }
+    let hammer = cdda_sim::item_registry::id_of(world, "hammer").expect("the hammer");
+    cdda_sim::item_registry::set_item_qualities(world, &[(hammer, &[("HAMMER".to_owned(), 2)])]);
+}
+
+/// **A building site is work when the blueprint is there and the builder can build it.**
+///
+/// Reference: `activity_item_handling.cpp:1297-1321` - the construction branch reads the blueprint zone's index and hands it to `find_base_construction` (`:874-930`), which asks
+/// `already_done`, `can_construct` (`construction.cpp:1171-1197`), the skill requirements, whether a partial construction is already on the tile, and finally the inventory.
+#[test]
+fn a_building_site_wants_the_blueprint_the_ground_and_the_materials() {
+    let (mut world, vlad, soil, gravel) = a_building_site();
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a builder who knows the skill but has no planks is not work**"
+    );
+    give_the_materials(&mut world, vlad);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**with the planks and the hammer it is**"
+    );
+    // **The ground has to be the ground the blueprint names** (`has_pre_terrain`): gravel is not soil.
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), gravel);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a wall cannot be built on gravel**"
+    );
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), soil);
+    // **A blueprint with no materials at all is work when the tile is not already done**: the floor wants nothing and can go on any ground.
+    let floor_building = cdda_sim::constructions::id_of(&world, "constr_floor").expect("the floor");
+    let site = {
+        let mut query = world.query::<(bevy_ecs::prelude::Entity, &cdda_sim::zones::Zone)>();
+        query
+            .iter(&world)
+            .find(|(_, zone)| zone.kind == "CONSTRUCTION_BLUEPRINT")
+            .map(|(entity, _)| entity)
+            .expect("the building site")
+    };
+    cdda_sim::zones::set_blueprint(&mut world, site, "constr_floor");
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**a floor is laid with nothing in hand**"
+    );
+    // **A tile already holding what the construction makes is done** (`can_construct`'s last question, `:1189-1195`).
+    let floor = cdda_sim::terrain_types::code_of(&world, "t_floor").expect("the floor terrain");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), floor);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a floor is not laid where the floor already is**"
+    );
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), soil);
+    cdda_sim::zones::set_blueprint(&mut world, site, "constr_wall");
+    // **A half-built wall is worked on without anything in hand** (`:945-950`): the materials were consumed when it was started.
+    cdda_sim::constructions::start(&mut world, (6, 0, 0), 0, 0);
+    let carried: Vec<bevy_ecs::prelude::Entity> = {
+        let mut query = world.query::<(bevy_ecs::prelude::Entity, &cdda_sim::creature::Carried)>();
+        query
+            .iter(&world)
+            .filter(|(_, holder)| holder.0 == vlad)
+            .map(|(entity, _)| entity)
+            .collect()
+    };
+    for entity in carried {
+        world.despawn(entity);
+    }
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**a started wall is work for a builder with empty hands**"
+    );
+    // **A half-built thing that is something else blocks the tile** (`:946-949`).
+    cdda_sim::constructions::start(&mut world, (6, 0, 0), floor_building, 0);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**and a different half-built thing blocks it**"
     );
 }

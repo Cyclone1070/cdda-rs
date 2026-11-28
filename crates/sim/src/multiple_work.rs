@@ -172,6 +172,9 @@ pub fn can_work_at(
                 );
             has_tree && crate::creature::carried_has_quality(world, npc, "AXE", 0)
         }
+        // **A building site asks the blueprint's own questions** (`activity_item_handling.cpp:1297-1321` -> `find_base_construction`, `:874-930`): the tile it is built on, whether it is
+        // already done, the builder's skill, a half-built thing already on the tile, and finally the materials.
+        "ACT_MULTIPLE_CONSTRUCTION" => building_attention(world, square, npc, faction),
         // **Disassembly wants something to take apart and the tools to do it.** Reference: `:1415-1460` walks the square's items, takes the first whose type has an uncraft entry
         // (`item::is_disassemblable`, `item.cpp:10519-10522`), and answers that the work is available only when the entry's own qualities and tools can be met from the worker's
         // crafting inventory. The claim the reference writes on the item (`activity_var`, so two workers do not pick the same one) is **declared unported**: it needs an item
@@ -215,6 +218,108 @@ fn carried_digging_tool(
                 crate::item_registry::kind_has_flag(world, kind, "DIG_TOOL")
             }
         })
+}
+
+/// Whether a building site wants this worker's attention.
+///
+/// Reference: `find_base_construction` (`:874-930`), whose questions are asked in this order:
+///
+/// 1. **The tile may hold the blueprint** - `can_construct` (`construction.cpp:1171-1197`): the construction's `pre_terrain` names this ground, and the tile is not already what the
+///    construction makes (the last question, `:1189-1195`, is `already_done`'s answer too).
+/// 2. **The builder knows the skill** (`:938-940`), which is asked **before** anything about the tile's progress.
+/// 3. **A half-built thing on the tile** decides the rest without an inventory (`:945-950`): the same construction means the work continues, another means the tile is blocked.
+/// 4. **Otherwise the materials**, from the worker's hands.
+///
+/// Not ported, and named: the pre-requisite search (`_find_alt_construction`, `_find_prereq`) and the specials, which are C function pointers in the reference (`construction.h:82-88`)
+/// and would be named rules here.
+fn building_attention(
+    world: &mut bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+    npc: bevy_ecs::prelude::Entity,
+    faction: &str,
+) -> bool {
+    let Some(name) = crate::zones::blueprint_at(world, "CONSTRUCTION_BLUEPRINT", faction, square)
+    else {
+        return false;
+    };
+    let Some(index) = crate::constructions::id_of(world, &name) else {
+        // Naming a construction the data does not have is the same as naming none.
+        return false;
+    };
+    let Some(building) = crate::constructions::of(world, index).cloned() else {
+        return false;
+    };
+    // **The tile must be ground the construction names**, and must not already be what it makes. The ids the data gives are resolved against the terrain table the squares are
+    // numbered by, so a blueprint names a name and the square answers a code.
+    let terrain = crate::square::terrain_at(world, square);
+    let names = |name: &String| crate::terrain_types::code_of(world, name) == terrain;
+    if !building.pre_terrain.is_empty() && !building.pre_terrain.iter().any(names) {
+        return false;
+    }
+    if building.post_terrain.as_ref().is_some_and(names) {
+        return false;
+    }
+    // **The skill is asked before the tile's progress** (`:938-940`).
+    if !building
+        .required_skills
+        .iter()
+        .all(|(skill, level)| crate::creature::skill_level(world, npc, skill) >= *level)
+    {
+        return false;
+    }
+    // **A half-built thing decides the rest**: the same construction continues, another blocks the tile.
+    if let Some(partial) = crate::constructions::partial_at(world, square) {
+        return partial.construction == index;
+    }
+    let carried = crate::creature::carried_items(world, npc);
+    groups_met(world, &carried, &building)
+}
+
+/// Whether what a worker carries satisfies a construction's components, tools and qualities.
+///
+/// Reference: `player_can_build` (`construction.cpp`) over `requirement_data::can_make_with_inventory`: one alternative per group, a component in its stated count, a tool held
+/// (a count below one is "held, not spent") or spending charges, and a quality counted at that level or better.
+fn groups_met(
+    world: &bevy_ecs::prelude::World,
+    carried: &[(crate::ItemTypeId, i32)],
+    building: &crate::constructions::Building,
+) -> bool {
+    let components_met = building.components.iter().all(|alternatives| {
+        alternatives.0.iter().any(|(wanted, count)| {
+            let held: i32 = carried
+                .iter()
+                .filter(|(kind, _)| kind == wanted)
+                .map(|(_, held)| (*held).max(1))
+                .sum();
+            held >= *count
+        })
+    });
+    if !components_met {
+        return false;
+    }
+    let tools_met = building.tools.iter().all(|alternatives| {
+        alternatives.0.iter().any(|(wanted, count)| {
+            carried.iter().any(|(kind, charges)| {
+                kind == wanted && if *count <= 0 { true } else { charges >= count }
+            })
+        })
+    });
+    if !tools_met {
+        return false;
+    }
+    building.qualities.iter().all(|alternatives| {
+        alternatives.0.iter().any(|(quality, level, count)| {
+            carried
+                .iter()
+                .filter(|(kind, _)| {
+                    crate::item_registry::qualities_of(world, *kind)
+                        .get(quality)
+                        .is_some_and(|have| have >= level)
+                })
+                .count()
+                >= usize::try_from(*count).unwrap_or(1)
+        })
+    })
 }
 
 /// Whether a farm plot wants this worker's attention.

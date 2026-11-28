@@ -662,6 +662,11 @@ const PROCESS_STATE: &[(&str, &str, &str)] = &[
     ),
     (
         "crates/cli/src/lib.rs",
+        "TABLE",
+        "the constructions, loaded once for the process with every requirement group folded in: the load walks the data directory and no scenario should pay for it twice",
+    ),
+    (
+        "crates/cli/src/lib.rs",
         "DICTIONARY",
         "the uncraft dictionary, built once for the process from three loads that each walk the data directory: every scenario would otherwise pay for them again",
     ),

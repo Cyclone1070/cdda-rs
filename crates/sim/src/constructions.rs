@@ -16,10 +16,11 @@ pub struct Building {
     pub group: String,
     /// How long it takes, in moves.
     pub time: i64,
-    /// The terrain codes it may be built on; empty means any ground at all.
-    pub pre_terrain: Vec<u32>,
-    /// The terrain it leaves behind, when it changes the tile.
-    pub post_terrain: Option<u32>,
+    /// The **terrain ids** it may be built on; empty means any ground at all. Ids and not codes, because the data's names are what a blueprint names and a square's terrain is
+    /// asked by id (`terrain_id_at`), so a world that installs its terrains after its constructions still answers.
+    pub pre_terrain: Vec<String>,
+    /// The terrain id it leaves behind, when it changes the tile.
+    pub post_terrain: Option<String>,
     /// The skills it requires, and at what level.
     pub required_skills: Vec<(String, i32)>,
     /// What it consumes, as groups of alternatives - one of each group, in the quantity given.

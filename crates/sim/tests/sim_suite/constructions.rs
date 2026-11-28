@@ -19,8 +19,8 @@ fn two_constructions(world: &mut World) -> (u32, u32) {
                 group: "build_wall".to_owned(),
                 time: 60_000,
                 // **The tiles it may be built on**, as the store numbers them; empty means anywhere.
-                pre_terrain: vec![soil],
-                post_terrain: Some(floor),
+                pre_terrain: vec!["t_soil".to_owned()],
+                post_terrain: Some("t_floor".to_owned()),
                 required_skills: vec![("fabrication".to_owned(), 1)],
                 components: Vec::new(),
                 tools: Vec::new(),
@@ -31,7 +31,7 @@ fn two_constructions(world: &mut World) -> (u32, u32) {
                 group: "build_floor".to_owned(),
                 time: 30_000,
                 pre_terrain: Vec::new(),
-                post_terrain: Some(floor),
+                post_terrain: Some("t_floor".to_owned()),
                 required_skills: Vec::new(),
                 components: Vec::new(),
                 tools: Vec::new(),
@@ -49,12 +49,20 @@ fn two_constructions(world: &mut World) -> (u32, u32) {
 #[test]
 fn a_construction_is_found_by_its_name_and_knows_its_ground() {
     let mut world = World::new();
-    let (soil, floor) = two_constructions(&mut world);
+    let (_soil, _floor) = two_constructions(&mut world);
     let wall = cdda_sim::constructions::id_of(&world, "constr_wall").expect("the wall");
     let found = cdda_sim::constructions::of(&world, wall).expect("the wall's record");
     assert_eq!(found.time, 60_000, "an hour of work");
-    assert_eq!(found.pre_terrain, vec![soil], "it stands on soil");
-    assert_eq!(found.post_terrain, Some(floor), "and leaves a floor");
+    assert_eq!(
+        found.pre_terrain,
+        vec!["t_soil".to_owned()],
+        "it stands on soil"
+    );
+    assert_eq!(
+        found.post_terrain,
+        Some("t_floor".to_owned()),
+        "and leaves a floor"
+    );
     assert_eq!(
         found.required_skills,
         vec![("fabrication".to_owned(), 1)],

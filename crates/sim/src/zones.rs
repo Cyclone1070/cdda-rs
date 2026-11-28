@@ -26,6 +26,11 @@ pub struct Zone {
     /// Reference: `plot_options::get_seed()` (`zone_data`'s options object), which the farm activity asks before it can say anything about planting
     /// (`activity_item_handling.cpp:1325-1327`).
     pub seed: String,
+    /// **The construction a blueprint zone is to build**, empty when the zone names none.
+    ///
+    /// Reference: `blueprint_options::get_index()`, which is the construction's index in the factory - the same number a half-built square carries
+    /// (`activity_item_handling.cpp:1315-1318`).
+    pub blueprint: String,
 }
 
 /// Records a zone over a rectangle, its first corner being where the entity stands.
@@ -52,6 +57,7 @@ pub fn place(
                 filter: filter.to_owned(),
                 // **No seed unless a caller says so**: a plot with no seed is planted by nobody, which is what the reference's empty seed answers.
                 seed: String::new(),
+                blueprint: String::new(),
             },
             FarCorner { x: far.0, y: far.1 },
             ZoneEnabled(true),
@@ -75,6 +81,26 @@ pub fn set_seed(world: &mut World, zone: Entity, seed: &str) {
     if let Some(mut record) = world.get_mut::<Zone>(zone) {
         seed.clone_into(&mut record.seed);
     }
+}
+
+/// **Sets the construction a blueprint zone is to build** (`blueprint_options::set_index`).
+pub fn set_blueprint(world: &mut World, zone: Entity, blueprint: &str) {
+    if let Some(mut record) = world.get_mut::<Zone>(zone) {
+        blueprint.clone_into(&mut record.blueprint);
+    }
+}
+
+/// The construction a blueprint zone covering a square names, if one does.
+#[must_use]
+pub fn blueprint_at(
+    world: &mut World,
+    kind: &str,
+    faction: &str,
+    point: (i32, i32, i32),
+) -> Option<String> {
+    zone_at(world, kind, faction, point)
+        .map(|zone| zone.blueprint)
+        .filter(|blueprint| !blueprint.is_empty())
 }
 
 /// The seed the plot covering a square is to be planted with, if a plot covers it and names one.
