@@ -85,6 +85,76 @@ pub struct PartialConstruction {
     pub counter: i32,
 }
 
+/// **Starts a construction**: spends the components, keeps the tools, and leaves a half-built record.
+///
+/// Reference: `place_construction` (`construction.cpp:1300-1330`): one item of each component group is consumed (`consume_items`), the tools are used (`consume_tools`, which spends
+/// charges only for a tool with a positive count), and the tile gets a `partial_con` carrying the construction's id. Returns whether the work could start at all, which is false when
+/// the materials are not in hand.
+pub fn begin(world: &mut World, square: (i32, i32, i32), npc: Entity, construction: usize) -> bool {
+    let Some(building) = of(world, construction).cloned() else {
+        return false;
+    };
+    // **Every component group must be payable**, and the choice of which alternative to spend is made only after that, so a half-paid start cannot happen.
+    let mut payments: Vec<(ItemTypeId, i32)> = Vec::new();
+    for group in &building.components {
+        let Some((kind, count)) = group
+            .0
+            .iter()
+            .find(|(kind, count)| held_pieces(world, npc, *kind) >= *count)
+        else {
+            return false;
+        };
+        payments.push((*kind, *count));
+    }
+    let mut charges: Vec<(ItemTypeId, i32)> = Vec::new();
+    for group in &building.tools {
+        let Some((kind, count)) = group
+            .0
+            .iter()
+            .find(|(kind, count)| tool_available(world, npc, *kind, *count))
+        else {
+            return false;
+        };
+        if *count > 0 {
+            charges.push((*kind, *count));
+        }
+    }
+    for (kind, count) in payments {
+        spend_pieces(world, npc, kind, count);
+    }
+    for (kind, count) in charges {
+        spend_charges(world, npc, kind, count);
+    }
+    start(world, square, construction, 0);
+    true
+}
+
+/// **Puts the construction's time into a square's half-built thing**, completing it when the time is spent.
+///
+/// Reference: `ACT_BUILD`'s own turn adds the moves it worked to `partial_con::counter` and calls `complete_construction` when the construction's own `time` is reached
+/// (`construction.cpp:1334-1380`), which writes the `post_terrain` and erases the record. Returns whether the construction was completed by this work.
+pub fn work(world: &mut World, square: (i32, i32, i32), moves: i32) -> bool {
+    let Some(partial) = partial_at(world, square) else {
+        return false;
+    };
+    let Some(building) = of(world, partial.construction).cloned() else {
+        return false;
+    };
+    let counter = partial.counter.saturating_add(moves);
+    if i64::from(counter) < building.time {
+        set_counter(world, square, counter);
+        return false;
+    }
+    // **The work is done**: the tile becomes what the construction makes, and the record goes.
+    if let Some(post) = building.post_terrain.clone()
+        && let Some(code) = crate::terrain_types::code_of(world, &post)
+    {
+        crate::square::set_terrain(world, square, code);
+    }
+    clear(world, square);
+    true
+}
+
 /// Records that a square is being built on, creating its ground if it has none.
 pub fn start(world: &mut World, square: (i32, i32, i32), construction: usize, counter: i32) {
     // **The half-built thing lives on the square's own entity**, the one the terrain is on: the reference keeps `partial_con` on the tile, so a square has one place to look
@@ -117,4 +187,102 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
         .iter(world)
         .find(|(at, _)| (at.x, at.y, at.z) == square)
         .map(|(_, partial)| *partial)
+}
+
+/// How many pieces of a kind a creature carries, counting a stack's charges as pieces when the kind counts by charges.
+fn held_pieces(world: &mut World, npc: Entity, kind: ItemTypeId) -> i32 {
+    crate::creature::carried_items(world, npc)
+        .into_iter()
+        .filter(|(held, _)| *held == kind)
+        .map(|(_, count)| count.max(1))
+        .sum()
+}
+
+/// Whether a tool is in hand: a positive count spends that many charges, anything else is the tool itself.
+fn tool_available(world: &mut World, npc: Entity, kind: ItemTypeId, count: i32) -> bool {
+    crate::creature::carried_items(world, npc)
+        .into_iter()
+        .any(|(held, charges)| held == kind && (count <= 0 || charges >= count))
+}
+
+/// Spends pieces of a kind from a creature's hands, taking whole items and charge stacks in whatever order the store lists them.
+fn spend_pieces(world: &mut World, npc: Entity, kind: ItemTypeId, mut count: i32) {
+    let held: Vec<(Entity, i32)> = carried_entities(world, npc)
+        .into_iter()
+        .filter(|(_, held_kind, _)| *held_kind == kind)
+        .map(|(entity, _, charges)| (entity, charges))
+        .collect();
+    for (entity, charges) in held {
+        if count <= 0 {
+            break;
+        }
+        let pieces = charges.max(1);
+        if pieces <= count {
+            world.despawn(entity);
+            count -= pieces;
+        } else {
+            if let Some(mut item) = world.get_mut::<crate::GroundItem>(entity) {
+                item.charges = pieces - count;
+            }
+            count = 0;
+        }
+    }
+}
+
+/// Spends charges of a kind from a creature's hands, which is what a tool with a positive count costs.
+fn spend_charges(world: &mut World, npc: Entity, kind: ItemTypeId, count: i32) {
+    let held: Vec<(Entity, i32)> = carried_entities(world, npc)
+        .into_iter()
+        .filter(|(_, held_kind, _)| *held_kind == kind)
+        .map(|(entity, _, charges)| (entity, charges))
+        .collect();
+    let mut left = count;
+    for (entity, charges) in held {
+        if left <= 0 {
+            break;
+        }
+        if charges <= left {
+            world.despawn(entity);
+            left -= charges;
+        } else if let Some(mut item) = world.get_mut::<crate::GroundItem>(entity) {
+            item.charges = charges - left;
+            left = 0;
+        }
+    }
+}
+
+/// What a creature carries: each item entity with its kind and charge count.
+fn carried_entities(world: &mut World, npc: Entity) -> Vec<(Entity, ItemTypeId, i32)> {
+    let mut query = world.query::<(Entity, &crate::GroundItem, &crate::creature::Carried)>();
+    query
+        .iter(world)
+        .filter(|(_, _, holder)| holder.0 == npc)
+        .map(|(entity, item, _)| (entity, item.kind, item.charges))
+        .collect()
+}
+
+/// Moves a square's half-built record to a new count.
+fn set_counter(world: &mut World, square: (i32, i32, i32), counter: i32) {
+    let entity = ground_of(world, square);
+    if let Some(entity) = entity
+        && let Some(mut partial) = world.get_mut::<PartialConstruction>(entity)
+    {
+        partial.counter = counter;
+    }
+}
+
+/// Takes the half-built record off a square.
+fn clear(world: &mut World, square: (i32, i32, i32)) {
+    if let Some(entity) = ground_of(world, square) {
+        world.entity_mut(entity).remove::<PartialConstruction>();
+    }
+}
+
+/// The square's own entity: the one carrying `Terrain`.
+fn ground_of(world: &mut World, square: (i32, i32, i32)) -> Option<Entity> {
+    let mut query = world.query::<(Entity, &crate::Position, &crate::square::Terrain)>();
+    query
+        .iter(world)
+        .find(|(_, at, _)| (at.x, at.y, at.z) == square)
+        .map(|(entity, _, _)| entity)
 }

@@ -42299,3 +42299,19 @@ One clause of the reference's filter is **not** ported and the code says why: th
 that result is answered *done* before either search runs, and a tile has one terrain, so the clause cannot fire - a rule no test could kill is not a rule to keep.
 
 Two mutations pin the routes: removing the variant search loses the wooden wall, and removing the pre-requisite search loses the plank wall that needed a floor first.
+
+## Building takes and leaves (round 400)
+
+The construction's own two halves, after the gate:
+
+- **`begin`** - `place_construction` (`construction.cpp:1300-1330`): every component group is checked **before** anything is spent, so a start cannot half-pay; then one item of each
+  group is consumed and the tools are used, a tool with a positive count paying that many charges and a tool merely held paying nothing. What it leaves is the half-built record with the
+  construction's number and a count of zero.
+- **`work`** - `ACT_BUILD`'s turn and `complete_construction` (`:1334-1380`): the moves worked are added to the record, the construction is complete when its own **time** is reached, and
+  completing it writes the `post_terrain` and erases the record.
+
+Four mutations: components not spent, tools not charged, time ignored (any work completes at once), and no result written. The charged-tool case has its own test, because a tool with a
+count of `-1` (held) and one with a positive count (spent) are different questions and the same hammer answers both.
+
+Not carried yet, and named: the consumed items the reference keeps **inside** the partial record (`pc.components`), which are what a cancelled build hands back. Nothing cancels a build
+yet, so nothing needs them.
