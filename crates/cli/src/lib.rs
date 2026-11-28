@@ -986,7 +986,16 @@ pub fn install_terrain_deconstructs(world: &mut World) -> Option<usize> {
         .collect();
     let count = deconstructs.len();
     cdda_sim::terrain_types::set_deconstructs(world, deconstructs);
-    Some(count)
+    // **And the furniture**, which the same dump records: 393 of the 660 pieces come apart, and a cupboard taken apart is the case the rule meets first.
+    let furniture: Vec<(String, cdda_content::terrain::Deconstruct)> =
+        cdda_content::terrain::from_dump_by_kind(&value, "furniture")
+            .ok()?
+            .into_iter()
+            .filter_map(|piece| Some((piece.id.clone(), piece.deconstruct?)))
+            .collect();
+    let pieces = furniture.len();
+    cdda_sim::furniture_types::set_deconstructs(world, furniture);
+    Some(count + pieces)
 }
 
 /// **Puts the vehicles in the world**, which the binary had never done: the store, its parts and its prototypes were reachable in tests and nowhere in a running game.
@@ -4056,8 +4065,8 @@ mod terrain_install_tests {
 
     /// **The binary's world knows what its ground comes apart into**, which is what `done_deconstruct` reads.
     ///
-    /// Reference: `ter_t::deconstruct` (`src/mapdata.h:665`) via `--dump-terrain`. The count keeps the join from passing by installing nothing: 276 of the dump's 1,109 terrains
-    /// carry a block, and the dock carries the one this test names.
+    /// Reference: `ter_t::deconstruct` and `furn_t::deconstruct` (`src/mapdata.h:665,712`) via `--dump-terrain`. The count keeps the join from passing by installing nothing: 276 of the
+    /// dump's 1,109 terrains carry a block and so do 393 of its 660 pieces of furniture, and the dock and the cupboard are the two this test names.
     #[test]
     fn the_binary_s_world_knows_what_the_ground_comes_apart_into() {
         let mut world = World::new();
@@ -4065,11 +4074,15 @@ mod terrain_install_tests {
             &mut world,
             [("t_dock".to_owned(), 4u32), ("t_floor".to_owned(), 9u32)],
         );
+        cdda_sim::furniture_types::set_types(&mut world, [("f_bookcase".to_owned(), 7u32)]);
         let Some(count) = super::install_terrain_deconstructs(&mut world) else {
             eprintln!("skipped: the terrain dump is not in this checkout");
             return;
         };
-        assert!(count > 200, "the dump has {count} deconstructible terrains");
+        assert!(
+            count > 600,
+            "the dump has {count} deconstructible terrains and pieces of furniture"
+        );
         let dock = cdda_sim::terrain_types::code_of(&world, "t_dock").expect("the dock");
         let apart =
             cdda_sim::terrain_types::deconstruct_of(&world, dock).expect("a dock comes apart");
@@ -4084,6 +4097,27 @@ mod terrain_install_tests {
         assert!(
             cdda_sim::terrain_types::deconstruct_of(&world, floor).is_none(),
             "a floor is not taken apart"
+        );
+        // **The furniture came with it**: a bookcase comes apart into boards and leaves nothing standing.
+        let bookcase =
+            cdda_sim::furniture_types::code_of(&world, "f_bookcase").expect("the bookcase");
+        let apart = cdda_sim::furniture_types::deconstruct_of(&world, bookcase)
+            .expect("a bookcase comes apart");
+        // **`f_null` is nothing standing**: the reference writes the null furniture id rather than omitting the field, and a code the store does not know is the same "no furniture"
+        // the port's zero means.
+        assert_eq!(
+            apart.set.as_deref(),
+            Some("f_null"),
+            "**and leaves nothing standing where it was**"
+        );
+        assert!(
+            cdda_sim::furniture_types::code_of(&world, "f_null").is_none(),
+            "**which the store has no code for, so the square ends up bare**"
+        );
+        assert!(
+            !apart.drop.is_empty(),
+            "**dropping what it was made of**: {:?}",
+            apart.drop
         );
     }
 }

@@ -42473,3 +42473,17 @@ system's question, not this rule's).
 Three mutations: the drop not merged (the corpus test fails), the rule filtered to only run when there is no drop (the sim test fails), and the install skipped. A first assertion
 also had to be corrected: it expected `t_wall` to come apart, and the data says it does not - the plain wall is one of the 833 that cannot, which is the answer the rule must have for
 most of the map.
+
+## Furniture comes apart first (round 412)
+
+`done_deconstruct`'s **furniture half** (`construction.cpp:1816-1823`): when furniture stands on the square it is what is taken apart, and the ground is only looked at when none does.
+The furniture's own record names what it becomes and what it drops; `f_null` is the null furniture id the data writes where the reference says `furn_str_id::NULL_ID()`, and since the
+store has no code for it the square ends up bare - which is the same answer, reached by the same sentence.
+
+The join is the twin of the terrain one: `furniture_types` holds the blocks by code, and the binary's install reads the dump's **furniture** entries with the same reader
+(`from_dump_by_kind`), for 393 of the 660 pieces.
+
+Two mutations: the furniture branch disabled (the floor is taken apart instead, and the cupboard stays), and the `furn_set` write dropped (the cupboard never becomes the bookcase).
+
+**Correction to the first attempt**: an assertion expected `set` to be `None` for a bookcase, and the data writes `"furn_set": "f_null"` - the field is present and names the null
+furniture. The test now asserts the data's answer and, separately, that the store has no code for it, which is what makes the square bare.

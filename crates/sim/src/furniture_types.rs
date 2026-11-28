@@ -19,6 +19,8 @@ pub struct FurnitureTypes {
     /// The move cost each code carries, which is what makes furniture an obstacle: the reference treats a **negative** cost as impassable (`map::supports_above`,
     /// `map.cpp:2670-2676`, and `map::move_cost`, which refuses to walk onto it) and a zero cost as furniture nothing will walk through either.
     pub move_costs: BTreeMap<u32, i32>,
+    /// **What taking each piece apart leaves** (`furn_t::deconstruct`, `mapdata.h:712`), by code.
+    pub deconstructs: BTreeMap<u32, cdda_content::terrain::Deconstruct>,
 }
 
 /// Marks the entity holding [`FurnitureTypes`].
@@ -106,4 +108,32 @@ pub fn name_of(world: &World, code: u32) -> Option<String> {
     world
         .get::<FurnitureTypes>(element)
         .and_then(|types| types.names.get(&code).cloned())
+}
+
+/// Gives furniture the deconstruction the data defines for it, by name.
+///
+/// Reference: `furn_t::deconstruct` (`mapdata.h:712`), the twin of the terrain record and read by the same rule (`construction.cpp:1798-1816`).
+pub fn set_deconstructs(
+    world: &mut World,
+    furniture: impl IntoIterator<Item = (String, cdda_content::terrain::Deconstruct)>,
+) {
+    let Some(holder) = holder(world) else {
+        return;
+    };
+    if let Some(mut table) = world.get_mut::<FurnitureTypes>(holder) {
+        for (name, deconstruct) in furniture {
+            let Some(code) = table.codes.get(&name).copied() else {
+                continue;
+            };
+            table.deconstructs.insert(code, deconstruct);
+        }
+    }
+}
+
+/// **What a piece of furniture comes apart into**, and `None` when it cannot be taken apart.
+#[must_use]
+pub fn deconstruct_of(world: &World, code: u32) -> Option<cdda_content::terrain::Deconstruct> {
+    holder(world)
+        .and_then(|holder| world.get::<FurnitureTypes>(holder))
+        .and_then(|table| table.deconstructs.get(&code).cloned())
 }

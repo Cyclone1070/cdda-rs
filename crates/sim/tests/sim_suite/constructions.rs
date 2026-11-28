@@ -648,3 +648,135 @@ fn taking_a_tile_apart_leaves_its_drop_and_its_new_ground() {
         "**two 2x4s, as the tile's own block says**"
     );
 }
+
+/// **A cupboard comes apart before the floor it stands on does.**
+///
+/// Reference: `construct::done_deconstruct` (`construction.cpp:1816-1823`) takes the **furniture** when one stands on the square and only falls through to the terrain when none
+/// does. The furniture's own record names what it becomes - an empty `furn_set` leaves nothing standing, which the port writes as code zero - and what it drops.
+#[test]
+fn furniture_comes_apart_before_the_floor() {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(&mut world, [("t_floor".to_owned(), 9)]);
+    cdda_sim::furniture_types::set_types(
+        &mut world,
+        [("f_cupboard".to_owned(), 4), ("f_bookcase".to_owned(), 5)],
+    );
+    cdda_sim::furniture_types::set_deconstructs(
+        &mut world,
+        [
+            (
+                "f_cupboard".to_owned(),
+                cdda_content::terrain::Deconstruct {
+                    set: Some("f_bookcase".to_owned()),
+                    drop: vec![("2x4".to_owned(), 3)],
+                    above: false,
+                    skill: None,
+                },
+            ),
+            (
+                "f_bookcase".to_owned(),
+                cdda_content::terrain::Deconstruct {
+                    // **Nothing left standing**: the reference's empty `furn_set` is `furn_str_id::NULL_ID()`, which the port writes as code zero.
+                    set: None,
+                    drop: vec![("nail".to_owned(), 7)],
+                    above: false,
+                    skill: None,
+                },
+            ),
+        ],
+    );
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "2x4",
+                volume_ml: 1_000,
+                weight_g: 500,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "nail",
+                volume_ml: 10,
+                weight_g: 5,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 1.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let floor = cdda_sim::terrain_types::code_of(&world, "t_floor").expect("the floor");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), floor);
+    let cupboard = cdda_sim::furniture_types::code_of(&world, "f_cupboard").expect("the cupboard");
+    cdda_sim::square::set_furniture(&mut world, (6, 0, 0), cupboard);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_take_apart".to_owned(),
+            group: "take_apart".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_deconstruct".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let take_apart =
+        cdda_sim::constructions::id_of(&world, "constr_take_apart").expect("the takedown");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, take_apart),
+        "**the cupboard is what is being taken apart**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**and the work finishes**"
+    );
+    // **The cupboard is the bookcase the record names**, and the floor is untouched.
+    let bookcase = cdda_sim::furniture_types::code_of(&world, "f_bookcase").expect("the bookcase");
+    assert_eq!(
+        cdda_sim::square::furniture_at(&world, (6, 0, 0)),
+        Some(bookcase),
+        "**a cupboard becomes the bookcase its record names**"
+    );
+    assert_eq!(
+        cdda_sim::square::terrain_at(&world, (6, 0, 0)),
+        Some(floor),
+        "**and the floor it stood on is still there**"
+    );
+    // **And what it dropped is on the ground**: three 2x4s.
+    let plank = cdda_sim::item_registry::id_of(&mut world, "2x4").expect("the 2x4");
+    let mut query = world.query::<(&cdda_sim::GroundItem, &cdda_sim::Position)>();
+    let dropped: Vec<(cdda_sim::ItemTypeId, i32)> = query
+        .iter(&world)
+        .filter(|(_, at)| (at.x, at.y, at.z) == (6, 0, 0))
+        .map(|(item, _)| (item.kind, item.charges))
+        .collect();
+    assert_eq!(dropped, vec![(plank, 3)], "**three 2x4s and nothing else**");
+    // **Taking the bookcase apart leaves nothing standing**, which is the empty `furn_set`'s meaning.
+    let bookcase_build = cdda_sim::constructions::id_of(&world, "constr_take_apart").expect("it");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, bookcase_build),
+        "**the bookcase is next**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**and it comes apart**"
+    );
+    assert!(
+        cdda_sim::square::furniture_at(&world, (6, 0, 0)).is_none(),
+        "**with nothing left standing**"
+    );
+}

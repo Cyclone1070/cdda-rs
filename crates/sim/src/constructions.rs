@@ -262,6 +262,29 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
 fn run_post_specials(world: &mut World, square: (i32, i32, i32), building: &Building) {
     // **`done_deconstruct` turns the ground into what it comes apart into** (`:1798-1856`): the terrain's own `deconstruct` gives the tile it becomes and the items it drops. Only the
     // terrain half is ported - the furniture half needs a furniture record of its own - and the practice it grants is left for the practice system to ask about.
+    // **Furniture comes first**, as it does in the reference: `done_deconstruct` takes the furniture when one stands there and only looks at the ground when none does
+    // (`construction.cpp:1816-1818`), because a cupboard is what is being taken apart, not the floor under it.
+    if building
+        .post_specials
+        .iter()
+        .any(|name| name == "done_deconstruct")
+        && let Some(deconstruct) = crate::square::furniture_at(world, square)
+            .and_then(|code| crate::furniture_types::deconstruct_of(world, code))
+    {
+        for (item, count) in &deconstruct.drop {
+            if let Some(kind) = crate::item_registry::id_of(world, item) {
+                crate::drop_item(world, (square.0, square.1), kind, *count);
+            }
+        }
+        // **An empty `furn_set` means nothing is left standing**, which is the reference's `furn_str_id::NULL_ID()` branch (`:1819-1823`); the port's own "no furniture" is code zero.
+        let standing = deconstruct
+            .set
+            .clone()
+            .and_then(|set| crate::furniture_types::code_of(world, &set))
+            .unwrap_or(0);
+        crate::square::set_furniture(world, square, standing);
+        return;
+    }
     if building
         .post_specials
         .iter()
