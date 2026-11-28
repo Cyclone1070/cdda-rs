@@ -369,11 +369,16 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
             ),
             // **A duration, not a flag**, when the member is an object (`recipe.cpp:362-368`): the reference reads its `time` with the same duration reader a
             // construction's time uses, and zero is the "not stated" answer rather than a real time.
-            uncraft_time: match member(object, "reversible") {
-                Some(Value::Object(reversible)) => reversible
-                    .get("time")
-                    .map_or(0, crate::constructions::duration_in_moves),
-                _ => 0,
+            // **From the dump first**: the reference keeps the effective time of the derived uncraft entry (`uncraft_time_moves`), which is the number the rule needs and
+            // the one member the reference does not expose. Fallen back on, the JSON forms are a flag and a duration.
+            uncraft_time: match member(object, "uncraft_time_moves") {
+                Some(Value::Int(moves)) => *moves,
+                _ => match member(object, "reversible") {
+                    Some(Value::Object(reversible)) => reversible
+                        .get("time")
+                        .map_or(0, crate::constructions::duration_in_moves),
+                    _ => 0,
+                },
             },
             practice: practice_of(object),
             components: components_of(object)?,

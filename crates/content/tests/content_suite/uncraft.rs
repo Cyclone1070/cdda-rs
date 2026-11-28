@@ -184,3 +184,58 @@ fn every_explicit_uncraft_recipe_loads_with_the_time_and_requirements_the_refere
         "and the dictionary's remaining entries are the two derivation rules the port has not built"
     );
 }
+
+/// **The dictionary, not just its objects.**
+///
+/// Reference: `recipe_dictionary::finalize` (`recipe_dictionary.cpp:715-770`) adds two kinds of entry the data does not state - a reversible craft recipe copied in under what
+/// it makes, and a pulp recipe for every book with volume. The dump is asked the way the game asks it (`get_uncraft` per item type), so this is the dictionary a disassembly
+/// would actually look in.
+#[test]
+fn the_dictionary_holds_the_derived_entries_the_reference_derives() {
+    let dirs = crate::corpus::dirs();
+    let args: Vec<&std::path::Path> = dirs.iter().map(std::path::PathBuf::as_path).collect();
+    let explicit = uncraft::load_paths(&args).expect("uncraft loads");
+    let items = crate::corpus::items_loaded();
+    let groups = cdda_content::requirements::load_paths(&args).expect("requirement groups load");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join("corpus/recipes.json")).expect("the recipes dump");
+    let value = cdda_json::parse(&bytes).expect("valid JSON");
+    let (recipes, _) = cdda_content::recipes::from_dump(&value).expect("the dump is a recipe dump");
+    let dictionary = uncraft::build(&explicit, &recipes, &items, &groups);
+    let recorded = recorded();
+    assert_eq!(
+        recorded.len(),
+        2_925,
+        "the reference's dictionary holds 2,925 entries"
+    );
+    // **The port's dictionary is eight entries larger**, and they are the same eight the explicit test names: objects whose item lives in a mod.
+    assert_eq!(
+        dictionary.len(),
+        recorded.len() + 8,
+        "the port keeps the eight unreachable objects"
+    );
+    let mut missing = Vec::new();
+    let mut mismatched = Vec::new();
+    for (result, expected) in &recorded {
+        let Some(entry) = dictionary.get(result) else {
+            missing.push(result.clone());
+            continue;
+        };
+        let actual = (
+            entry.time,
+            entry.components.clone(),
+            entry.tools.clone(),
+            entry.qualities.clone(),
+        );
+        if &actual != expected {
+            mismatched.push(result.clone());
+        }
+    }
+    assert!(missing.is_empty(), "{} missing: {missing:?}", missing.len());
+    // **The one entry a migration rewrites**, exactly as in the explicit half.
+    assert_eq!(
+        mismatched,
+        vec!["rake".to_owned()],
+        "the only entries that differ are the ones a migration rewrites"
+    );
+}

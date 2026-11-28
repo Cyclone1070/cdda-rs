@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-11-28 22:42:09
-@@ -0,0 +1,9948 @@
++++ oracle/src/src/harness.cpp	2026-11-28 23:33:15
+@@ -0,0 +1,9957 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3627,8 +3627,17 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        // The **item** the rule produces, which is the container for a `contained` recipe (`create_result`, `recipe.cpp:768-771`) - the field cannot be read directly
 +        // because the members are private, and asking the rule is the same discipline the rest of this dump follows.
 +        const std::string made_item = one_made.empty() ? std::string() : one_made.begin()->first;
-+        std::fprintf( out, "],\"reversible\":%s,\"skill\":\"%s\",\"difficulty\":%d,\"time_moves\":%d,\"made_item\":\"%s\",\"made_per_batch\":%d,\"byproducts\":[",
-+                      r.is_reversible() ? "true" : "false",
++        // **The time the derived uncraft entry ends up with.** `uncraft_time` is private, but the dictionary is public: when the entry for this result **is** this recipe
++        // (`ident()` agrees), the entry is the derived one and its time is the answer. Zero means "not derived from this recipe", which the port reads as "use the
++        // recipe's own time" - exactly what the reference does when the `reversible` object states none.
++        const recipe &derived = recipe_dictionary::get_uncraft( r.result() );
++        int derived_time = 0;
++        if( !derived.is_null() && derived.ident() == r.ident() ) {
++            derived_time = static_cast<int>( derived.time_to_craft_moves(
++                                                    get_player_character(), recipe_time_flag::ignore_proficiencies ) );
++        }
++        std::fprintf( out, "],\"reversible\":%s,\"uncraft_time_moves\":%d,\"skill\":\"%s\",\"difficulty\":%d,\"time_moves\":%d,\"made_item\":\"%s\",\"made_per_batch\":%d,\"byproducts\":[",
++                      r.is_reversible() ? "true" : "false", derived_time,
 +                      harness_escape( r.skill_used.str() ).c_str(), r.difficulty,
 +                      // The moves one batch takes for an ordinary crafter: `time_to_craft_moves` returns `time`
 +                      // itself when proficiencies are ignored (`recipe.cpp:100-106`), and `time` is private.

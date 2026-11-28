@@ -42131,3 +42131,21 @@ item called `pickaxe_list`.
 
 **One entry is known to differ and is named**: `rake` asks for `wire`, which the reference **migrates** to `lc_wire` (`migration_items.json:1956-1958`). Item migrations are a data
 type the port has not loaded (631 of them), and the test asserts the exact mismatched set, so the day they land the assertion fails and this note comes out.
+
+## The whole uncraft dictionary, derived and checked (round 390)
+
+The two derivation rules are in, so the port's uncraft dictionary is the reference's **2,925 entries**, not the 1,337 objects the data states:
+
+1. **A reversible craft recipe is its own uncraft recipe** (`recipe_dictionary.cpp:738-752`). 1,188 recipes in the dump are reversible; when an explicit entry does not already own the
+   result, the recipe is copied in with its requirements and **its stated uncraft time when one is given** - `"reversible": { "time": "3 m" }` - and its own time otherwise. Boots are the
+   case that shows both halves: the craft takes 3,600,000 moves and the disassembly 18,000.
+2. **A book with volume can be pulped** (`:754-770`): `pages = volume / 12.5 ml`, truncated, requirements `uncraft_book * pages`, time `pages * 10`. A 662 ml paperback is 52 pages
+   and 520 moves; the divisor is 12.5 and not 12, which 662 shows (52 against 55).
+
+The dump had to grow for this, because **the reference does not expose `uncraft_time`**: the recipes dump now carries `uncraft_time_moves`, which the harness reads back out of the
+dictionary - when the entry for a result *is* the recipe (same `ident()`), its time is the derived time. Without that field every overridden recipe looks like a mismatch, which is
+exactly what the first run showed.
+
+The dictionary test is an equality over all 2,925 entries, with the same single named exception as the explicit half: `rake`, whose `wire` the reference migrates to `lc_wire`.
+
+Three mutations prove the rules: skipping reversible recipes loses hundreds of entries, skipping books loses the pulped ones, and dropping the stated time loses every override.

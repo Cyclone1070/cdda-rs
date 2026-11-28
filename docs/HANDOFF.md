@@ -24,8 +24,9 @@ Ported and gated in rounds 373-387:
 1. **The item predicate layer** - `is_tool`/`is_container` exist on the content's `ItemType`; the sim registry answers flags, qualities, charges and use actions, but nothing consumes
    the predicates yet. Disassembly, construction and the crafting errands all wait on it.
 2. **The remaining P6 branches**: farm (plot options, seeds, growth flags), construction (blueprints), and the reading and crafting errands (`do_read`, `do_eread`, `do_craft`).
-   Disassembly's data is in: the uncraft dictionary's explicit half (1,329 entries verified entry for entry against a new oracle dump) with its inheritance, `using` and group
-   inlining; the two derivation rules (reversible crafts, 1,031; book pulp recipes) are the next slice.
+   Disassembly's data is complete: the uncraft dictionary is the reference's 2,925 entries - the 1,337 objects with their inheritance, `using` and group inlining, plus the two
+   derivation rules (reversible craft recipes with their stated uncraft times, and a pulp recipe for every book with volume) - all verified entry for entry against a new oracle
+   dump. The gate itself (requirements against the inventory) is the next step.
 3. **P3's behaviour model**: container contents exist (`pockets::Contents`, `Inside`), but repair, wear and tool charges as *rules* are still open.
 4. **P4's named limits**: encumbrance is not modelled; the buffs' `bonus_container` numbers and an aim's damage weight are not loaded.
 

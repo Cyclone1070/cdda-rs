@@ -24,6 +24,124 @@ pub struct Uncraft {
     pub qualities: Vec<Vec<(String, i32, i32)>>,
 }
 
+/// **The dictionary a disassembly looks a type up in**: the explicit entries, plus the two rules the reference's `finalize` runs to add more
+/// (`recipe_dictionary.cpp:715-770`).
+///
+/// 1. **A reversible craft recipe is its own uncraft recipe** (`:738-752`): when the recipe says `"reversible": true` and no explicit entry exists for what it makes, the
+///    recipe itself is copied in, with the recipe's requirements and either the recipe's time or the time the `reversible` object states.
+/// 2. **A book with volume can be pulped** (`:754-770`): every book type with no entry gets one whose requirements are the `uncraft_book` group **scaled by its page
+///    count**, `pages = volume / 12.5 ml`, and whose time is `pages * 10` moves.
+///
+/// The pieces are passed in rather than loaded here, because the port's recipes come from the reference's own dump (`recipes::from_dump`) while its items and
+/// requirement groups come from the data: a loader that picked one source for both would be a second source of truth about what a recipe is.
+/// The dictionary's two derivation rules, over an already-loaded world.
+#[must_use]
+pub fn build(
+    explicit: &[Uncraft],
+    recipes: &[crate::recipes::Recipe],
+    items: &[crate::items::ItemType],
+    groups: &std::collections::BTreeMap<String, crate::requirements::RequirementData>,
+) -> std::collections::BTreeMap<String, Uncraft> {
+    let mut out: std::collections::BTreeMap<String, Uncraft> = std::collections::BTreeMap::new();
+    for entry in explicit {
+        out.insert(entry.result.clone(), entry.clone());
+    }
+    let subtypes = std::collections::BTreeMap::new();
+    // **Rule one: reversible recipes.** The order matters - an explicit entry always wins, which is the reference's `!recipe_dict.uncraft.count( uncraft_id )`.
+    for recipe in recipes {
+        if !recipe.reversible || out.contains_key(&recipe.result) {
+            continue;
+        }
+        let data = crate::requirements::RequirementData {
+            components: recipe
+                .components
+                .iter()
+                .map(|group| {
+                    group
+                        .iter()
+                        .map(|component| (component.item.clone(), component.count, false))
+                        .collect()
+                })
+                .collect(),
+            tools: recipe
+                .tools
+                .iter()
+                .map(|group| {
+                    group
+                        .iter()
+                        .map(|tool| (tool.item.clone(), tool.count, false))
+                        .collect()
+                })
+                .collect(),
+            qualities: recipe
+                .qualities
+                .iter()
+                .map(|group| {
+                    group
+                        .iter()
+                        .map(|quality| (quality.quality.clone(), quality.level, quality.count))
+                        .collect()
+                })
+                .collect(),
+        };
+        let expanded = data.expand_nested(groups, &subtypes);
+        out.insert(
+            recipe.result.clone(),
+            Uncraft {
+                result: recipe.result.clone(),
+                // The reference keeps the recipe's own time unless the `reversible` object stated one.
+                time: if recipe.uncraft_time > 0 {
+                    recipe.uncraft_time
+                } else {
+                    recipe.time_moves
+                },
+                components: plain(&expanded.components),
+                tools: plain(&expanded.tools),
+                qualities: expanded.qualities,
+            },
+        );
+    }
+    // **Rule two: a book can be pulped.** `pages = volume / 12.5 ml`, truncated, and the `uncraft_book` group supplies the paper.
+    if let Some(pulp) = groups.get("uncraft_book") {
+        for item in items {
+            if item.book.is_none() || item.volume <= 0 || out.contains_key(&item.id) {
+                continue;
+            }
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a page count, and the volume is already known positive"
+            )]
+            let pages = (f64::from(i32::try_from(item.volume).unwrap_or(i32::MAX)) / 12.5) as i32;
+            let scaled = pulp.scaled(pages);
+            out.insert(
+                item.id.clone(),
+                Uncraft {
+                    result: item.id.clone(),
+                    time: i64::from(pages) * 10,
+                    components: plain(&scaled.components),
+                    tools: plain(&scaled.tools),
+                    qualities: scaled.qualities,
+                },
+            );
+        }
+    }
+    out
+}
+
+/// Requirement groups in the dictionary's `(item, count)` shape.
+fn plain(groups: &[Vec<(String, i32, bool)>]) -> Vec<Vec<(String, i32)>> {
+    groups
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .map(|(id, count, _nested)| (id.clone(), *count))
+                .collect()
+        })
+        .collect()
+}
+
 /// Why the uncraft recipes could not be loaded.
 #[derive(Debug)]
 pub struct LoadError {
