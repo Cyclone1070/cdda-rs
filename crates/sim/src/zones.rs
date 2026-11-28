@@ -21,6 +21,11 @@ pub struct Zone {
     pub name: String,
     /// Its filter, empty when the data gives none.
     pub filter: String,
+    /// **The seed a farm plot is to be planted with**, empty when the zone names none.
+    ///
+    /// Reference: `plot_options::get_seed()` (`zone_data`'s options object), which the farm activity asks before it can say anything about planting
+    /// (`activity_item_handling.cpp:1325-1327`).
+    pub seed: String,
 }
 
 /// Records a zone over a rectangle, its first corner being where the entity stands.
@@ -45,6 +50,8 @@ pub fn place(
                 faction: faction.to_owned(),
                 name: name.to_owned(),
                 filter: filter.to_owned(),
+                // **No seed unless a caller says so**: a plot with no seed is planted by nobody, which is what the reference's empty seed answers.
+                seed: String::new(),
             },
             FarCorner { x: far.0, y: far.1 },
             ZoneEnabled(true),
@@ -59,6 +66,28 @@ pub struct FarCorner {
     pub x: i32,
     /// The row of the far corner.
     pub y: i32,
+}
+
+/// **Sets the seed a farm plot is to be planted with** (`plot_options::set_seed`).
+///
+/// A plot's options are what tells the farm activity *what* to plant; the zone's filter says what to sort, and the two are different questions.
+pub fn set_seed(world: &mut World, zone: Entity, seed: &str) {
+    if let Some(mut record) = world.get_mut::<Zone>(zone) {
+        seed.clone_into(&mut record.seed);
+    }
+}
+
+/// The seed the plot covering a square is to be planted with, if a plot covers it and names one.
+#[must_use]
+pub fn seed_at(
+    world: &mut World,
+    kind: &str,
+    faction: &str,
+    point: (i32, i32, i32),
+) -> Option<String> {
+    zone_at(world, kind, faction, point)
+        .map(|zone| zone.seed)
+        .filter(|seed| !seed.is_empty())
 }
 
 /// Every zone covering a square, in the order the store lists them.

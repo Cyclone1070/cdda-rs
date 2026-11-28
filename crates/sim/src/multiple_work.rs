@@ -90,7 +90,7 @@ pub fn next_work_square(
     // distance order and passes over every one the activity's own check fails, so the person's nearest *workable* square is the one it walks to.
     squares
         .into_iter()
-        .filter(|square| can_work_at(world, npc, &activity, *square))
+        .filter(|square| can_work_at(world, npc, faction, &activity, *square))
         .min_by_key(|square| (crate::zones::square_dist(*square, here), *square))
 }
 
@@ -116,6 +116,7 @@ pub fn next_work_square(
 pub fn can_work_at(
     world: &mut bevy_ecs::prelude::World,
     npc: bevy_ecs::prelude::Entity,
+    faction: &str,
     activity: &str,
     square: (i32, i32, i32),
 ) -> bool {
@@ -178,7 +179,7 @@ pub fn can_work_at(
         "ACT_MULTIPLE_DIS" => disassemblable_on(world, square, npc),
         // **A farm plot asks what its ground needs, in the reference's order** (`:1329-1372`): overgrowth first, then a ripe plant, then bare plowable ground, then planting. The port
         // has the first and the third; the ripe and planting branches are declared below rather than guessed at.
-        "ACT_MULTIPLE_FARM" => farm_attention(world, square, npc),
+        "ACT_MULTIPLE_FARM" => farm_attention(world, square, npc, faction),
         // **Chopping planks wants a log and an axe.** Reference: `:1276-1291` walks the square for `itype_log` and asks `has_quality( qual_AXE, 1 )` - the tree branch asks the same
         // quality at the default **zero**, and this one at one, so the two are not the same rule and the port keeps both levels as the reference states them.
         "ACT_MULTIPLE_CHOP_PLANKS" => {
@@ -233,6 +234,7 @@ fn farm_attention(
     world: &mut bevy_ecs::prelude::World,
     square: (i32, i32, i32),
     npc: bevy_ecs::prelude::Entity,
+    faction: &str,
 ) -> bool {
     if ground_or_furniture_has_flag(world, square, "GROWTH_OVERGROWN") {
         return true;
@@ -253,7 +255,40 @@ fn farm_attention(
     {
         return crate::creature::carried_has_quality(world, npc, "DIG", 1);
     }
-    false
+    // **Planting** (`:1363-1381`): the plot names a seed, the weather is warm enough for it, the ground carries the seed's own terrain flag, the tile has nothing on it, and the seed
+    // is in the worker's hands. Every one of those is a separate "no", and the reference answers each the same way: not this square.
+    let Some(seed_name) = crate::zones::seed_at(world, "FARM_PLOT", faction, square) else {
+        // **A plot with no seed cannot be planted**: the reference falls through to "can't plant, till or harvest".
+        return false;
+    };
+    let Some(seed) = crate::item_registry::id_of(world, &seed_name) else {
+        // Naming a seed the data does not have is the same as naming none.
+        return false;
+    };
+    let Some(terrain_flag) = crate::item_registry::seed_terrain_flag(world, seed) else {
+        // A plot seeded with something that is not a seed cannot be planted either.
+        return false;
+    };
+    let warm = crate::weather::temperature_at_now(world, square)
+        .is_some_and(crate::temperature::warm_enough_to_plant);
+    if !warm || !ground_or_furniture_has_flag(world, square, &terrain_flag) {
+        return false;
+    }
+    // **The tile must be empty** (`here.has_items`): a plant needs the ground it stands on.
+    if ground_has_item(world, square) {
+        return false;
+    }
+    crate::creature::carried_items(world, npc)
+        .iter()
+        .any(|(kind, _)| *kind == seed)
+}
+
+/// Whether a square has any item on the ground at all.
+fn ground_has_item(world: &mut bevy_ecs::prelude::World, square: (i32, i32, i32)) -> bool {
+    let mut query = world.query::<(&crate::GroundItem, &crate::Position)>();
+    query
+        .iter(world)
+        .any(|(_, at)| (at.x, at.y, at.z) == square)
 }
 
 /// The kind of the **seed lying on a square**, if there is one.

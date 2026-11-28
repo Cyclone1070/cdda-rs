@@ -219,20 +219,29 @@ pub fn can_use(world: &World, kind: ItemTypeId, method: &str) -> bool {
         .is_some_and(|names| names.contains(method))
 }
 
-/// The kinds that are **seeds**, by kind. A ripe plant is harvested by finding one of these on the square (`it.is_seed()`, `activity_item_handling.cpp:1335-1338`).
+/// The kinds that are **seeds**, with the terrain flag each must be planted in. A ripe plant is harvested by finding one of these on the square (`it.is_seed()`,
+/// `activity_item_handling.cpp:1335-1338`), and planting asks the flag (`islot_seed::required_terrain_flag`).
 #[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
-pub struct ItemSeeds(pub std::collections::BTreeSet<ItemTypeId>);
+pub struct ItemSeeds(pub std::collections::BTreeMap<ItemTypeId, String>);
 
 /// Marks the entity holding the seed set.
 #[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
 pub struct TheItemSeeds;
 
-/// Installs which kinds are seeds, replacing whatever was there.
-pub fn set_seeds(world: &mut World, seeds: &[ItemTypeId]) {
+/// Installs which kinds are seeds and what ground each wants, replacing whatever was there.
+pub fn set_seeds(world: &mut World, seeds: &[(ItemTypeId, String)]) {
     let holder = singletons::singleton::<ItemSeeds, TheItemSeeds>(world);
     world
         .entity_mut(holder)
-        .insert(ItemSeeds(seeds.iter().copied().collect()));
+        .insert(ItemSeeds(seeds.iter().cloned().collect()));
+}
+
+/// The terrain flag a seed must be planted in, if the kind is a seed at all.
+#[must_use]
+pub fn seed_terrain_flag(world: &World, kind: ItemTypeId) -> Option<String> {
+    singletons::holder::<TheItemSeeds>(world)
+        .and_then(|holder| world.get::<ItemSeeds>(holder))
+        .and_then(|seeds| seeds.0.get(&kind).cloned())
 }
 
 /// Whether a kind is a seed.
@@ -242,7 +251,7 @@ pub fn set_seeds(world: &mut World, seeds: &[ItemTypeId]) {
 pub fn is_seed(world: &World, kind: ItemTypeId) -> bool {
     singletons::holder::<TheItemSeeds>(world)
         .and_then(|holder| world.get::<ItemSeeds>(holder))
-        .is_some_and(|seeds| seeds.0.contains(&kind))
+        .is_some_and(|seeds| seeds.0.contains_key(&kind))
 }
 
 /// What an item kind comes apart into, and what taking it apart needs - the reference's uncraft entry, as the sim needs it.

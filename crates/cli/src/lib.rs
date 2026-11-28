@@ -2648,6 +2648,20 @@ mod item_data_tests {
             cdda_sim::item_registry::is_seed(&world, wheat),
             "a wheat seed is a seed"
         );
+        // **And what ground each wants**: wheat takes any plantable soil, a cattail wants shallow water. The default is the reference's own `TFLAG_PLANTABLE`
+        // (`itype.h:1204`), and the cattail's `"SHALLOW_WATER"` is the data's (`data/json/items/comestibles/seed.json:383`).
+        assert_eq!(
+            cdda_sim::item_registry::seed_terrain_flag(&world, wheat).as_deref(),
+            Some("PLANTABLE"),
+            "wheat is planted in soil"
+        );
+        let cattail = cdda_sim::item_registry::id_of(&mut world, "seed_cattail")
+            .expect("the data has cattail seeds");
+        assert_eq!(
+            cdda_sim::item_registry::seed_terrain_flag(&world, cattail).as_deref(),
+            Some("SHALLOW_WATER"),
+            "cattails are planted in shallow water"
+        );
         let plank = cdda_sim::item_registry::id_of(&mut world, "2x4").expect("the data has planks");
         assert!(
             !cdda_sim::item_registry::is_seed(&world, plank),

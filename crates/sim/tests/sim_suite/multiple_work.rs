@@ -796,6 +796,7 @@ fn an_unported_jobs_spots_are_not_gated_on_corpses() {
         cdda_sim::multiple_work::can_work_at(
             &mut world,
             vlad,
+            "your_followers",
             "ACT_MULTIPLE_CONSTRUCTION",
             (3, 0, 0)
         ),
@@ -838,7 +839,13 @@ fn two_people_do_not_take_the_same_corpse() {
     );
     // **Nobody is working on it yet**, so it is a spot.
     assert!(
-        cdda_sim::multiple_work::can_work_at(&mut world, first, "ACT_MULTIPLE_BUTCHER", (2, 2, 0)),
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            first,
+            "your_followers",
+            "ACT_MULTIPLE_BUTCHER",
+            (2, 2, 0)
+        ),
         "**an untouched corpse is work**"
     );
     // **The first person takes it.**
@@ -856,7 +863,13 @@ fn two_people_do_not_take_the_same_corpse() {
     );
     // **Now it is Vlad's**: Igor sees no spot here, and his job ends because none is left.
     assert!(
-        !cdda_sim::multiple_work::can_work_at(&mut world, first, "ACT_MULTIPLE_BUTCHER", (2, 2, 0)),
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            first,
+            "your_followers",
+            "ACT_MULTIPLE_BUTCHER",
+            (2, 2, 0)
+        ),
         "**a body somebody is butchering is not a work spot**"
     );
     // **But only that body is taken.** A second corpse beside it is still work for Igor, which is what makes the rule "this corpse", not "any corpse" - and what a check that
@@ -880,7 +893,13 @@ fn two_people_do_not_take_the_same_corpse() {
         "",
     );
     assert!(
-        cdda_sim::multiple_work::can_work_at(&mut world, second, "ACT_MULTIPLE_BUTCHER", (3, 3, 0)),
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            second,
+            "your_followers",
+            "ACT_MULTIPLE_BUTCHER",
+            (3, 3, 0)
+        ),
         "**an untouched body is work even while another one is being cut**"
     );
     world.entity_mut(second).insert(cdda_sim::creature::Doing {
@@ -907,7 +926,13 @@ fn two_people_do_not_take_the_same_corpse() {
         .entity_mut(first)
         .remove::<cdda_sim::creature::Doing>();
     assert!(
-        cdda_sim::multiple_work::can_work_at(&mut world, first, "ACT_MULTIPLE_BUTCHER", (2, 2, 0)),
+        cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            first,
+            "your_followers",
+            "ACT_MULTIPLE_BUTCHER",
+            (2, 2, 0)
+        ),
         "**with nobody on it, the corpse is a spot again**"
     );
     assert_eq!(
@@ -1188,7 +1213,13 @@ fn a_butcher_without_a_knife_finds_no_work() {
         "",
     );
     assert!(
-        !cdda_sim::multiple_work::can_work_at(&mut world, vlad, "ACT_MULTIPLE_BUTCHER", (3, 0, 0)),
+        !cdda_sim::multiple_work::can_work_at(
+            &mut world,
+            vlad,
+            "your_followers",
+            "ACT_MULTIPLE_BUTCHER",
+            (3, 0, 0)
+        ),
         "**bare hands are not a butchering tool**"
     );
     assert_eq!(
@@ -1817,8 +1848,10 @@ fn a_claimed_item_is_left_to_the_worker_who_claimed_it() {
     );
 }
 
-/// A farm plot whose ground the port can read: one square, one seedless plot zone, and whatever the caller says is growing on it.
-fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
+/// A farm plot whose ground the port can read: one square, one plot zone naming `seed`, and whatever the caller says is growing on it.
+///
+/// The climate is set to a warm day (300 K), because a plot is only planted in weather a plant will grow in; a test that wants winter says so.
+fn a_farm_plot(terrain_flags: &[&str], seed: &str) -> (World, bevy_ecs::prelude::Entity) {
     let mut world = World::new();
     cdda_sim::terrain_types::set_types(
         &mut world,
@@ -1873,6 +1906,17 @@ fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
                 to_hit: 0,
             },
             cdda_sim::item_registry::Kind {
+                id: "seed_cattail",
+                volume_ml: 2,
+                weight_g: 1,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
                 id: "scythe",
                 volume_ml: 2_000,
                 weight_g: 1_200,
@@ -1897,7 +1941,16 @@ fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
     // **The two seeds are seeds** (`subtypes: ["SEED"]`), and only the grain must be cut (`CUT_HARVEST`, an ordinary item flag).
     let wheat = cdda_sim::item_registry::id_of(&mut world, "seed_wheat").expect("the wheat seed");
     let grain = cdda_sim::item_registry::id_of(&mut world, "seed_grain").expect("the grain seed");
-    cdda_sim::item_registry::set_seeds(&mut world, &[wheat, grain]);
+    let cattail =
+        cdda_sim::item_registry::id_of(&mut world, "seed_cattail").expect("the cattail seed");
+    cdda_sim::item_registry::set_seeds(
+        &mut world,
+        &[
+            (wheat, "PLANTABLE".to_owned()),
+            (grain, "PLANTABLE".to_owned()),
+            (cattail, "SHALLOW_WATER".to_owned()),
+        ],
+    );
     cdda_sim::item_registry::set_item_flags(&mut world, &[(grain, &["CUT_HARVEST"])]);
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
@@ -1908,7 +1961,7 @@ fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
         moves_total: 0,
         subject: None,
     });
-    cdda_sim::zones::place(
+    let zone = cdda_sim::zones::place(
         &mut world,
         (6, 0, 0),
         (6, 0),
@@ -1917,6 +1970,18 @@ fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
         "plot",
         "",
     );
+    cdda_sim::zones::set_seed(&mut world, zone, seed);
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::weather::Climate,
+        cdda_sim::singletons::TheClimate,
+    >(&mut world);
+    if let Some(mut climate) = world.get_mut::<cdda_sim::weather::Climate>(holder) {
+        climate.set_point_for_reading(cdda_content::weather::Point {
+            turn: 0,
+            temperature: 300.0,
+            ..cdda_content::weather::Point::default()
+        });
+    }
     (world, vlad)
 }
 
@@ -1942,7 +2007,7 @@ fn give_a_hoe(world: &mut World, npc: bevy_ecs::prelude::Entity) {
 /// question about seeds or tools.
 #[test]
 fn an_overgrown_plot_is_a_spot_with_nothing_in_hand() {
-    let (mut world, vlad) = a_farm_plot(&["GROWTH_OVERGROWN"]);
+    let (mut world, vlad) = a_farm_plot(&["GROWTH_OVERGROWN"], "");
     assert_eq!(
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         Some((6, 0, 0)),
@@ -1956,7 +2021,7 @@ fn an_overgrown_plot_is_a_spot_with_nothing_in_hand() {
 /// same as one whose soil is overgrown. The port asks the terrain and the square's furniture and takes either.
 #[test]
 fn a_plot_growing_weeds_is_overgrown_too() {
-    let (mut world, vlad) = a_farm_plot(&[]);
+    let (mut world, vlad) = a_farm_plot(&[], "");
     cdda_sim::furniture_types::set_types(&mut world, [("f_weeds".to_owned(), 7)]);
     cdda_sim::furniture_types::set_flags(
         &mut world,
@@ -1981,7 +2046,7 @@ fn a_plot_growing_weeds_is_overgrown_too() {
 /// options yet, so a square that reaches the seed branch cannot be planted: the branch answers "already done", which is what a zone with no seed answers in the reference too.
 #[test]
 fn a_plowable_plot_wants_a_digging_tool() {
-    let (mut world, vlad) = a_farm_plot(&["PLOWABLE"]);
+    let (mut world, vlad) = a_farm_plot(&["PLOWABLE"], "");
     assert_eq!(
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         None,
@@ -2001,7 +2066,7 @@ fn a_plowable_plot_wants_a_digging_tool() {
 /// (the reference says so with a `debugmsg` and fails), a seed flagged `CUT_HARVEST` needs `GRASS_CUT` at level one, and any other seed is picked by hand.
 #[test]
 fn a_ripe_plot_is_harvested_by_the_seed_standing_on_it() {
-    let (mut world, vlad) = a_farm_plot(&["GROWTH_HARVEST"]);
+    let (mut world, vlad) = a_farm_plot(&["GROWTH_HARVEST"], "");
     assert_eq!(
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         None,
@@ -2063,5 +2128,104 @@ fn a_ripe_plot_is_harvested_by_the_seed_standing_on_it() {
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         Some((6, 0, 0)),
         "**and with one it is work**"
+    );
+}
+
+/// **Planting wants the plot's seed, the ground it asks for, and warm weather.**
+///
+/// Reference: `activity_item_handling.cpp:1363-1381` - a plot whose options name a seed is planted when `warm_enough_to_plant` (`weather.cpp:875-883`, fifty Fahrenheit),
+/// `has_flag_ter_or_furn( seed->seed->required_terrain_flag )` (`itype.h:1204`) and the tile has no items on it, and the seed itself is in the worker's hands
+/// (`cache_has_item_with( "is_seed", ... typeId() == seed )`). Each of the four is its own "no".
+#[test]
+fn planting_wants_the_plot_s_seed_and_the_ground_for_it() {
+    let (mut world, vlad) = a_farm_plot(&["PLANTABLE"], "seed_wheat");
+    let wheat = cdda_sim::item_registry::id_of(&mut world, "seed_wheat").expect("the wheat seed");
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a plot with no seed in hand cannot be planted**"
+    );
+    // **The seed in hand makes it work**, and the seed is still on the worker - planting a plot uses it, so it is carried, not dropped.
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: wheat,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(vlad),
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**with wheat in hand the plot is work**"
+    );
+    // **Cold weather stops it**: fifty Fahrenheit is the reference's own line for a plant.
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::weather::Climate,
+        cdda_sim::singletons::TheClimate,
+    >(&mut world);
+    if let Some(mut climate) = world.get_mut::<cdda_sim::weather::Climate>(holder) {
+        climate.set_point_for_reading(cdda_content::weather::Point {
+            turn: 0,
+            temperature: 250.0,
+            ..cdda_content::weather::Point::default()
+        });
+    }
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**nothing is planted in freezing weather**"
+    );
+    // **And the ground has to be the ground the seed asks for**: a cattail wants shallow water, and this is soil.
+    let (mut world, vlad) = a_farm_plot(&["PLANTABLE"], "seed_cattail");
+    let cattail =
+        cdda_sim::item_registry::id_of(&mut world, "seed_cattail").expect("the cattail seed");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: cattail,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(vlad),
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**cattails are not planted in dry soil**"
+    );
+    // **A tile with something on it is not planted either**: the plant needs the ground it stands on.
+    let (mut world, vlad) = a_farm_plot(&["PLANTABLE"], "seed_wheat");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: wheat,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(vlad),
+    ));
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: wheat,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::Position { x: 6, y: 0, z: 0 },
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**a block on the tile stops the planting**"
     );
 }

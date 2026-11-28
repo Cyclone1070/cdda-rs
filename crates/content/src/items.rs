@@ -69,6 +69,11 @@ pub struct ItemType {
     pub count_by_charges: bool,
     /// The default number of charges the type is created with, which is `"count"` in the data (`src/item_factory.cpp:2988`) and is the fallback for a stack size.
     pub default_charges: i32,
+    /// **The terrain flag a seed must be planted in**, `"PLANTABLE"` when the data does not say.
+    ///
+    /// Reference: `islot_seed::required_terrain_flag` (`itype.h:1204`), which defaults to `TFLAG_PLANTABLE`; a seed that must go in water states `"SHALLOW_WATER"`. The member sits
+    /// flat on the item (`data/json/items/comestibles/seed.json:383`) because the slot is loaded from the same object the type is (`item_factory.cpp:2914`).
+    pub required_terrain_flag: String,
     /// What the item takes up when its caller asks for the **integral** volume, in millilitres.
     ///
     /// Reference: `itype::integral_volume`, read by `item::volume( integral: true )` (`src/item.cpp:7540-7544`). Loaded with the same rule as the integral weight: the
@@ -1417,6 +1422,7 @@ fn resolve(
         stack_size: 0,
         count_by_charges: false,
         default_charges: 1,
+        required_terrain_flag: "PLANTABLE".to_owned(),
         // Unset until the data or the fallback says otherwise.
         integral_weight: -1,
         volume: 0,
@@ -1667,6 +1673,10 @@ fn apply_slots(
     // Kept as the data states it, **including zero**: zero is what tells the finalisation to use the default charge count, and clamping it here would hide that.
     if let Some(Value::Bool(charges)) = object.get("count_by_charges") {
         item.count_by_charges = *charges;
+    }
+    // **The seed's planting ground**, flat on the item like the reference's slot: absent means "any plantable soil", which is `TFLAG_PLANTABLE`.
+    if let Some(Value::Str(flag)) = object.get("required_terrain_flag") {
+        item.required_terrain_flag.clone_from(flag);
     }
     if let Some(Value::Int(size)) = object.get("stack_size") {
         item.stack_size = i32::try_from(*size).unwrap_or(0).max(0);

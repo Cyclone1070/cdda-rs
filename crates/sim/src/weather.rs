@@ -202,6 +202,20 @@ impl Climate {
         self.system.manager.point
     }
 
+    /// **The temperature a square is at right now**, in kelvin, if the weather has computed one.
+    ///
+    /// Reference: `weather_manager::get_temperature` (`weather.cpp:956-982`), whose surface answer is the weather's own temperature - what `warm_enough_to_plant`
+    /// (`weather.cpp:875-883`) compares against fifty Fahrenheit. A world that has run no weather has no temperature, which is not the same as cold and is answered as "no answer".
+    #[must_use]
+    pub fn temperature_at(&self, square: (i32, i32, i32)) -> Option<f32> {
+        // Below street level the reference answers the generator's year-round base temperature, which is not the weather's point: the port has no base here, so it declines to
+        // answer rather than answering the surface's number for a cellar.
+        if square.2 < 0 {
+            return None;
+        }
+        self.point().map(|point| narrow(point.temperature))
+    }
+
     /// The weather's id.
     #[must_use]
     pub fn weather(&self) -> Option<&str> {
@@ -271,6 +285,20 @@ pub fn wind_of(world: &bevy_ecs::prelude::World, fallback: i32) -> i32 {
     }
 }
 
+/// **The temperature a square is at now**, if the weather has computed one.
+///
+/// The reader for [`Climate::temperature_at`], which is what a rule outside the climate's own holder needs: the store keeps the climate on its own entity, and a caller asks
+/// the store rather than holding a second copy of the number.
+#[must_use]
+pub fn temperature_at_now(
+    world: &bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+) -> Option<f32> {
+    crate::singletons::holder::<crate::singletons::TheClimate>(world)
+        .and_then(|holder| world.get::<Climate>(holder))
+        .and_then(|climate| climate.temperature_at(square))
+}
+
 /// The name of the weather that is happening, which is what a dialogue asks about.
 ///
 /// Reference: `f_is_weather` (`condition.cpp:1812-1818`) compares `get_weather().weather_id` with the id the guard names. The port's
@@ -325,4 +353,13 @@ pub fn make_due(world: &mut bevy_ecs::prelude::World) -> bool {
 pub fn next_is_due(world: &bevy_ecs::prelude::World, turn: i64) -> bool {
     crate::singletons::climate_read(world)
         .is_some_and(|climate| climate.system.manager.needs_update(turn))
+}
+
+/// A weather temperature in kelvin as the port compares it - the reference's own numbers are `float`s, so this is the conversion it makes anyway.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a temperature in kelvin is a small number and f32 keeps seven digits, far more than the tenth of a degree the rules compare"
+)]
+fn narrow(kelvin: f64) -> f32 {
+    kelvin as f32
 }

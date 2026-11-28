@@ -42230,3 +42230,20 @@ The join is pinned at the data level too: the reference's own data marks more th
 fails the test.
 
 Two mutations: never finding a plant on a ripe square, and picking grain by hand.
+
+## Planting (round 396)
+
+The farm branch's last case (`activity_item_handling.cpp:1363-1381`) is in, and it is four separate "no"s, because the reference asks four questions:
+
+- **The plot names a seed** - `plot_options::get_seed()`. The zone keeps it (`Zone::seed`, empty when unnamed), and a plot with no seed falls through to "can't plant, till or harvest",
+  which is what the reference answers for an unseeded zone.
+- **The weather is warm enough** - `warm_enough_to_plant` is fifty Fahrenheit (`weather.cpp:875-883`). The port's answer comes from the climate singleton's own point
+  (`Climate::temperature_at`), not from a copy; a world that has run no weather has no temperature, and that is answered as "no answer", not as "cold".
+- **The ground is the ground the seed wants** - `islot_seed::required_terrain_flag` (`itype.h:1204`), default `PLANTABLE`, read flat from the item as the data states it
+  (`data/json/items/comestibles/seed.json:383`). The seed table now carries the flag with the kind.
+- **The tile is empty and the seed is in hand** - `here.has_items` and `cache_has_item_with`.
+
+Two things came with it: `can_work_at` now takes the **faction**, because a plot is the faction's (the reference passes `_fac_id(you)`), and the zone's seed is a field rather
+than a second lookup table.
+
+Four mutations, one per term: warm weather ignored, terrain flag ignored, a blocked tile planted anyway, and planting with no seed in hand.
