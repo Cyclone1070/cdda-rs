@@ -42247,3 +42247,21 @@ Two things came with it: `can_work_at` now takes the **faction**, because a plot
 than a second lookup table.
 
 Four mutations, one per term: warm weather ignored, terrain flag ignored, a blocked tile planted anyway, and planting with no seed in hand.
+
+## Constructions in the store (round 397)
+
+The construction **data** was already ported and verified: `crates/content/src/constructions.rs` reads the 756 constructions the data defines, with the requirement groups folded in,
+and `build_check` replays 5,292 rows of the reference's own answers for seven kits. What was missing was a place for them **in the store**.
+
+`crates/sim/src/constructions.rs` adds it:
+
+- **`Building`** - one construction: its id, its group, its time, the terrain it may be built on (as the store's codes), the terrain it leaves, the skills it wants and the needs it
+  carries. A construction's identity is its **index**, which is the reference's own scheme (`construction_id`), because both things that name one - a blueprint zone's option and a
+  square's half-built record - are that number.
+- **`PartialConstruction`** - the reference's `partial_con`, on the square's own entity: which construction and how many moves are in it. The reference also keeps the consumed
+  components there; nothing reads them until the construction's `do_turn` lands, so they are not carried yet.
+
+Two mutations pin it: removing the lookup loses the record, and a `partial_at` that cannot find anything loses the half-built wall.
+
+Still to come, and named rather than guessed: installing the table into a played world (`install_item_data` joins it next round, with the zone's blueprint option), and the gate
+itself - `can_construct`, `already_done`, skill requirements, the pre-requisite search and the specials, which are function pointers in the reference and become named rules here.
