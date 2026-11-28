@@ -222,19 +222,33 @@ fn disassemblable_on(
     square: (i32, i32, i32),
     npc: bevy_ecs::prelude::Entity,
 ) -> bool {
-    let present: Vec<crate::ItemTypeId> = {
-        let mut query = world.query::<(&crate::GroundItem, &crate::Position)>();
+    let present: Vec<(bevy_ecs::prelude::Entity, crate::ItemTypeId)> = {
+        let mut query = world.query::<(
+            bevy_ecs::prelude::Entity,
+            &crate::GroundItem,
+            &crate::Position,
+        )>();
         query
             .iter(world)
-            .filter(|(_, at)| (at.x, at.y, at.z) == square)
-            .map(|(item, _)| item.kind)
+            .filter(|(_, _, at)| (at.x, at.y, at.z) == square)
+            .map(|(entity, item, _)| (entity, item.kind))
             .collect()
     };
-    for kind in present {
+    for (entity, kind) in present {
+        // **A claim by someone else is skipped before anything else**, which is the reference's first `continue` (`:1421-1423`): the item is not even considered.
+        if world
+            .get::<crate::Claimed>(entity)
+            .is_some_and(|claimed| claimed.by != npc)
+        {
+            continue;
+        }
+        // **The mark is erased before the check** (`:1425`), so an item that stops qualifying loses its claim rather than staying marked for ever.
+        world.entity_mut(entity).remove::<crate::Claimed>();
         let Some(entry) = crate::item_registry::uncraft_of(world, kind) else {
             continue;
         };
         if carried_meets(world, npc, &entry) {
+            world.entity_mut(entity).insert(crate::Claimed { by: npc });
             return true;
         }
     }

@@ -42183,3 +42183,19 @@ The test names what the join proved: `socks_ankle` comes apart in 60,000 moves a
 because the craft takes ten hours, and a liquid is not disassembled at all.
 
 The mutation is the join itself: dropping the install leaves the gate able to fire only in tests that install the table by hand, which is exactly the state this slice ended.
+
+## The item claim (round 393)
+
+The disassembly gate now marks what it picks. Reference: the loop writes `activity_var` on the item it takes and skips any item whose mark is **someone else's**
+(`activity_item_handling.cpp:1421-1425`, `:1449`), and it **erases** the mark on every item it examines before deciding (`:1425`), so an item that stops qualifying is free again.
+
+The port keeps the mark as `Claimed { by }` on the item entity, holding the worker's **entity**: an entity is the store's own id, while the reference's string name is something two
+things can share by accident.
+
+Three behaviours are pinned in one world with two workers:
+
+- the first worker takes the radio and the second finds it claimed;
+- the claimant finds it again on the next ask, which is what lets a job resume across turns;
+- a worker who **stops qualifying** - his screwdriver is gone - loses the mark, and the other worker, who has one, takes it.
+
+Two mutations: ignoring claims lets both workers walk to the same radio, and never erasing a mark leaves the radio claimed for ever.

@@ -1641,3 +1641,178 @@ fn disassembly_wants_something_to_take_apart_and_the_tools_to_do_it() {
         "**and with the quality it does**"
     );
 }
+
+/// A radio in a disassembly zone, two workers, and a screwdriver in the first worker's hands.
+///
+/// The mark is only interesting when a worker can **stop** qualifying, so the radio needs a tool and the tool is a thing that can be taken away.
+fn a_radio_and_two_workers() -> (
+    World,
+    bevy_ecs::prelude::Entity,
+    bevy_ecs::prelude::Entity,
+    bevy_ecs::prelude::Entity,
+    bevy_ecs::prelude::Entity,
+) {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "radio",
+                volume_ml: 1_000,
+                weight_g: 800,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "screwdriver",
+                volume_ml: 100,
+                weight_g: 200,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 4.0,
+                to_hit: 1,
+            },
+        ],
+    );
+    let radio = cdda_sim::item_registry::id_of(&mut world, "radio").expect("the radio kind");
+    let screwdriver =
+        cdda_sim::item_registry::id_of(&mut world, "screwdriver").expect("the screwdriver kind");
+    cdda_sim::item_registry::set_uncraft(
+        &mut world,
+        &[(
+            radio,
+            cdda_sim::item_registry::Uncrafting {
+                time: 6_000,
+                tools: vec![cdda_sim::item_registry::Alternatives(vec![(
+                    screwdriver,
+                    1,
+                )])],
+                qualities: Vec::new(),
+            },
+        )],
+    );
+    let item = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: radio,
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::Position { x: 6, y: 0, z: 0 },
+        ))
+        .id();
+    let first = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, first, "vlad");
+    let second = cdda_sim::creature::spawn_creature(&mut world, "Igor", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, second, "igor");
+    for worker in [first, second] {
+        world.entity_mut(worker).insert(cdda_sim::creature::Doing {
+            activity: "ACT_MULTIPLE_DIS".to_owned(),
+            moves_left: 0,
+            basis: cdda_sim::creature::Basis::Neither,
+            moves_total: 0,
+            subject: None,
+        });
+    }
+    cdda_sim::zones::place(
+        &mut world,
+        (6, 0, 0),
+        (6, 0),
+        "DISASSEMBLE",
+        "your_followers",
+        "radio",
+        "",
+    );
+    let carried = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: screwdriver,
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::creature::Carried(first),
+        ))
+        .id();
+    (world, item, first, second, carried)
+}
+
+/// **A claimed item is left to the worker who claimed it.**
+///
+/// Reference: the disassembly loop marks the item it takes with `activity_var` set to the worker's name, and skips any item whose mark is **someone else's**
+/// (`activity_item_handling.cpp:1421-1425`, `:1449`). Two workers sharing a zone must not both walk to the same radio. The port keeps the mark as a component on the item, holding the
+/// worker's **entity** rather than a name, because an entity is an id in the store and a name is a string two things can share by accident.
+#[test]
+fn a_claimed_item_is_left_to_the_worker_who_claimed_it() {
+    let (mut world, item, first, second, carried) = a_radio_and_two_workers();
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, first, "your_followers"),
+        Some((6, 0, 0)),
+        "**the first worker takes the radio**"
+    );
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, second, "your_followers"),
+        None,
+        "**and the second finds it claimed**"
+    );
+    // **The claim is the worker's, not the item's**: asking again still works for the worker who made it, which is what lets a job resume across turns.
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, first, "your_followers"),
+        Some((6, 0, 0)),
+        "**the claimant still finds it**"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::Claimed>(item)
+            .map(|claimed| claimed.by),
+        Some(first),
+        "**the radio says who claimed it**"
+    );
+    // **A worker who stops qualifying lets go of it** (`:1425` erases the mark before the check), so the radio is free for the other worker.
+    world.despawn(carried);
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, first, "your_followers"),
+        None,
+        "**without the screwdriver he cannot take it**"
+    );
+    assert!(
+        world.get::<cdda_sim::Claimed>(item).is_none(),
+        "**and his mark is gone**"
+    );
+    let screwdriver = cdda_sim::item_registry::id_of(&mut world, "screwdriver")
+        .expect("the screwdriver kind is registered");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: screwdriver,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(second),
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, second, "your_followers"),
+        Some((6, 0, 0)),
+        "**so the other worker takes it**"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::Claimed>(item)
+            .map(|claimed| claimed.by),
+        Some(second),
+        "**and it says so**"
+    );
+}

@@ -4969,6 +4969,16 @@ impl ItemFacts {
 #[derive(Debug, Clone, Copy, Component)]
 pub struct Inside(pub Entity);
 
+/// **The worker who has taken this thing for a job.**
+///
+/// Reference: the `activity_var` item variable the multiple-activity handler writes with the worker's name (`activity_item_handling.cpp:1421-1425`, `:1449`), so two workers sharing a
+/// zone do not both walk to the same item. The port holds the worker's **entity**: an entity is the store's own id, while a name is a string two things can share by accident.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, bevy_ecs::component::Component)]
+pub struct Claimed {
+    /// Who has it.
+    pub by: Entity,
+}
+
 /// Which of the container's pockets took the item.
 ///
 /// The reference keeps the payload inside the pocket object itself; the port names the pocket by its index, so the room used in one pocket does not pay for another.
