@@ -42215,3 +42215,18 @@ The flags are **terrain or furniture** flags, which is what `has_flag_furn` mean
 own test - plain ground is not a spot, and the same ground with weeds on it is.
 
 Three mutations: reading terrain flags only loses the weeds, tilling without a tool finds an untillable plot, and skipping the overgrown check loses the clearing.
+
+## A ripe plant is harvested by the seed on it (round 395)
+
+`GROWTH_HARVEST` now answers with the reference's own rule (`activity_item_handling.cpp:1333-1352`): the square is harvested by finding **a seed item on the ground**, not by a flag on the
+terrain alone.
+
+- **`is_seed`** is the reference's `item::is_seed()` - the type's seed slot, which the factory creates for the `SEED` subtype (`item_factory.cpp:2914`). The loader already keeps the
+  subtype, so the port's answer is the subtype, installed as a set beside the other kind facts rather than a second table.
+- **A seed flagged `CUT_HARVEST`** needs `GRASS_CUT` at level one carried - the scythe - and any other seed is picked by hand. The flag is an ordinary item flag, already loaded.
+- **No seed, nothing to harvest**: the reference says so with a `debugmsg` and fails.
+
+The join is pinned at the data level too: the reference's own data marks more than a hundred seeds, a wheat seed answers yes and a two by four answers no, and not installing the set
+fails the test.
+
+Two mutations: never finding a plant on a ripe square, and picking grain by hand.

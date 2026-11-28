@@ -688,6 +688,15 @@ impl ItemType {
         is_container_with(&self.pockets)
     }
 
+    /// Whether the item is a seed, which is what a ripe plant is harvested *by*.
+    ///
+    /// Reference: `item::is_seed()` (`item.cpp`) is `type->seed.has_value()`, and the factory creates that slot only for a type whose subtype is `SEED`
+    /// (`item_factory.cpp:2914`). The loader already keeps the subtype, so the question is the subtype and not a second table.
+    #[must_use]
+    pub fn is_seed(&self) -> bool {
+        self.subtypes.contains("SEED")
+    }
+
     /// Whether the item is a tool, which is what makes it spend charges.
     ///
     /// Reference: `item::is_tool` (`item.cpp`), answering from the type's tool slot - which the loader keeps as the `TOOL` subtype.

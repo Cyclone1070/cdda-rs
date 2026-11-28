@@ -219,6 +219,32 @@ pub fn can_use(world: &World, kind: ItemTypeId, method: &str) -> bool {
         .is_some_and(|names| names.contains(method))
 }
 
+/// The kinds that are **seeds**, by kind. A ripe plant is harvested by finding one of these on the square (`it.is_seed()`, `activity_item_handling.cpp:1335-1338`).
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemSeeds(pub std::collections::BTreeSet<ItemTypeId>);
+
+/// Marks the entity holding the seed set.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheItemSeeds;
+
+/// Installs which kinds are seeds, replacing whatever was there.
+pub fn set_seeds(world: &mut World, seeds: &[ItemTypeId]) {
+    let holder = singletons::singleton::<ItemSeeds, TheItemSeeds>(world);
+    world
+        .entity_mut(holder)
+        .insert(ItemSeeds(seeds.iter().copied().collect()));
+}
+
+/// Whether a kind is a seed.
+///
+/// Reference: `item::is_seed()` (`item.cpp`), which is the type's seed slot - the loader's `SEED` subtype.
+#[must_use]
+pub fn is_seed(world: &World, kind: ItemTypeId) -> bool {
+    singletons::holder::<TheItemSeeds>(world)
+        .and_then(|holder| world.get::<ItemSeeds>(holder))
+        .is_some_and(|seeds| seeds.0.contains(&kind))
+}
+
 /// What an item kind comes apart into, and what taking it apart needs - the reference's uncraft entry, as the sim needs it.
 ///
 /// Reference: `recipe_dictionary::get_uncraft( typeId() )` (`recipe_dictionary.cpp:94-98`), whose recipe supplies the time, the tools and the qualities; `item::is_disassemblable`

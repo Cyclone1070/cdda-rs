@@ -1838,20 +1838,67 @@ fn a_farm_plot(terrain_flags: &[&str]) -> (World, bevy_ecs::prelude::Entity) {
     cdda_sim::square::set_terrain(&mut world, (6, 0, 0), plot);
     cdda_sim::item_registry::set_item_types(
         &mut world,
-        &[cdda_sim::item_registry::Kind {
-            id: "hoe",
-            volume_ml: 1_000,
-            weight_g: 1_500,
-            pockets: &[],
-            thrown_damage: 0.0,
-            melee_bash: 6.0,
-            melee_cut: 0.0,
-            melee_stab: 0.0,
-            to_hit: 0,
-        }],
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "hoe",
+                volume_ml: 1_000,
+                weight_g: 1_500,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 6.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "seed_wheat",
+                volume_ml: 2,
+                weight_g: 1,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "seed_grain",
+                volume_ml: 2,
+                weight_g: 1,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "scythe",
+                volume_ml: 2_000,
+                weight_g: 1_200,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 4.0,
+                melee_cut: 20.0,
+                melee_stab: 0.0,
+                to_hit: 2,
+            },
+        ],
     );
     let hoe = cdda_sim::item_registry::id_of(&mut world, "hoe").expect("the hoe kind");
-    cdda_sim::item_registry::set_item_qualities(&mut world, &[(hoe, &[("DIG".to_owned(), 1)])]);
+    let scythe = cdda_sim::item_registry::id_of(&mut world, "scythe").expect("the scythe kind");
+    cdda_sim::item_registry::set_item_qualities(
+        &mut world,
+        &[
+            (hoe, &[("DIG".to_owned(), 1)]),
+            (scythe, &[("GRASS_CUT".to_owned(), 1)]),
+        ],
+    );
+    // **The two seeds are seeds** (`subtypes: ["SEED"]`), and only the grain must be cut (`CUT_HARVEST`, an ordinary item flag).
+    let wheat = cdda_sim::item_registry::id_of(&mut world, "seed_wheat").expect("the wheat seed");
+    let grain = cdda_sim::item_registry::id_of(&mut world, "seed_grain").expect("the grain seed");
+    cdda_sim::item_registry::set_seeds(&mut world, &[wheat, grain]);
+    cdda_sim::item_registry::set_item_flags(&mut world, &[(grain, &["CUT_HARVEST"])]);
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
@@ -1948,17 +1995,73 @@ fn a_plowable_plot_wants_a_digging_tool() {
     );
 }
 
-/// **A ripe plot is declared unported, not guessed at.**
+/// **A ripe plot is harvested by the seed standing on it.**
 ///
-/// Reference: `:1333-1352` - a `GROWTH_HARVEST` square is harvested by finding a **seed item on the square** (`it.is_seed()`), and whether it needs a grass-cutting tool depends on
-/// that item's `CUT_HARVEST` flag. The port has no seed data on an item yet, so it cannot answer the question and answers "not a spot" rather than walking a worker to a square it
-/// cannot finish.
+/// Reference: `:1333-1352` - a `GROWTH_HARVEST` square is found by looking for **an item on the square that is a seed** (`it.is_seed()`); with no seed there is nothing to harvest
+/// (the reference says so with a `debugmsg` and fails), a seed flagged `CUT_HARVEST` needs `GRASS_CUT` at level one, and any other seed is picked by hand.
 #[test]
-fn a_ripe_plot_is_declared_unported() {
+fn a_ripe_plot_is_harvested_by_the_seed_standing_on_it() {
     let (mut world, vlad) = a_farm_plot(&["GROWTH_HARVEST"]);
     assert_eq!(
         cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
         None,
-        "**the harvest branch is not ported, so it is not a spot**"
+        "**a ripe square with no plant on it is nothing to harvest**"
+    );
+    // **A plant picked by hand**: the seed is on the square and asks for no tool.
+    let wheat_kind =
+        cdda_sim::item_registry::id_of(&mut world, "seed_wheat").expect("the wheat seed kind");
+    let wheat = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: wheat_kind,
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::Position { x: 6, y: 0, z: 0 },
+        ))
+        .id();
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**wheat is picked by hand**"
+    );
+    // **A plant that must be cut**: the same square, but the seed carries `CUT_HARVEST`, and now the worker needs a grass-cutting tool.
+    world.despawn(wheat);
+    let grain = cdda_sim::item_registry::id_of(&mut world, "seed_grain").expect("the grain kind");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: grain,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::Position { x: 6, y: 0, z: 0 },
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        None,
+        "**grain wants a scythe**"
+    );
+    let scythe = cdda_sim::item_registry::id_of(&mut world, "scythe").expect("the scythe kind");
+    world.spawn((
+        cdda_sim::GroundItem {
+            kind: scythe,
+            charges: 1,
+            age: 0,
+            burnt: 0,
+            damage: 0,
+            burn: None,
+        },
+        cdda_sim::creature::Carried(vlad),
+    ));
+    assert_eq!(
+        cdda_sim::multiple_work::next_work_square(&mut world, vlad, "your_followers"),
+        Some((6, 0, 0)),
+        "**and with one it is work**"
     );
 }

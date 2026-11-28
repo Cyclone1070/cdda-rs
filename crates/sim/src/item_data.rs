@@ -124,6 +124,13 @@ pub fn install(
         ));
     }
     item_registry::install_kind_facts(world, &facts);
+    // **Which kinds are seeds**, which is the question a ripe plant is harvested by: the reference's `is_seed` is the type's seed slot, and the loader keeps it as the `SEED` subtype.
+    let seeds: Vec<crate::ItemTypeId> = kinds
+        .iter()
+        .filter(|kind| kind.is_seed())
+        .filter_map(|kind| item_registry::id_of(world, &kind.id))
+        .collect();
+    item_registry::set_seeds(world, &seeds);
     // **And the use actions**, which are a name lookup rather than a fact about the kind's numbers: `can_use( "JACKHAMMER" )` is how the reference tells a powered digging tool from
     // a plain one, and a flag table cannot answer it.
     let mut actions: Vec<(crate::ItemTypeId, Vec<&str>)> = Vec::new();

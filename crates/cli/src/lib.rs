@@ -2621,6 +2621,40 @@ mod item_data_tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use bevy_ecs::prelude::*;
 
+    /// **A playtest world knows which things are seeds**, because a ripe plant is harvested by finding one on the square.
+    ///
+    /// Reference: `item::is_seed()` (`item.cpp`) is the type's seed slot, which the factory creates for the `SEED` subtype (`item_factory.cpp:2914`). The check on the data's own
+    /// count is here so the join cannot pass by installing nothing.
+    #[test]
+    fn the_binary_s_world_knows_which_things_are_seeds() {
+        if !crate::game_data_present() {
+            eprintln!("skipped: the game's data is not in this checkout");
+            return;
+        }
+        let seeds = super::item_types()
+            .expect("the game data is in the repository")
+            .iter()
+            .filter(|kind| kind.is_seed())
+            .count();
+        assert!(
+            seeds > 100,
+            "the data marks {seeds} seeds, which is too few"
+        );
+        let mut world = World::new();
+        super::install_item_data(&mut world).expect("the game data is in the repository");
+        let wheat =
+            cdda_sim::item_registry::id_of(&mut world, "seed_wheat").expect("the data has wheat");
+        assert!(
+            cdda_sim::item_registry::is_seed(&world, wheat),
+            "a wheat seed is a seed"
+        );
+        let plank = cdda_sim::item_registry::id_of(&mut world, "2x4").expect("the data has planks");
+        assert!(
+            !cdda_sim::item_registry::is_seed(&world, plank),
+            "a two by four is not"
+        );
+    }
+
     /// **A playtest world knows what comes apart, and what taking it apart needs.**
     ///
     /// Reference: the dictionary `recipe_dictionary::finalize` builds (`recipe_dictionary.cpp:715-770`) and `item::is_disassemblable` asks (`item.cpp:10519-10522`). Without this join

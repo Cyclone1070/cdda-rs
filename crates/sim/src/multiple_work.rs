@@ -238,7 +238,15 @@ fn farm_attention(
         return true;
     }
     if ground_or_furniture_has_flag(world, square, "GROWTH_HARVEST") {
-        return false;
+        // **A ripe plant is found by the seed standing on it** (`:1335-1338`): no seed item, nothing to harvest. The reference says so with a `debugmsg` and fails.
+        let Some(seed) = seed_on(world, square) else {
+            return false;
+        };
+        // **A plant that must be cut needs a grass-cutting tool** (`:1339-1346`); any other is picked by hand.
+        if crate::item_registry::kind_has_flag(world, seed, "CUT_HARVEST") {
+            return crate::creature::carried_has_quality(world, npc, "GRASS_CUT", 1);
+        }
+        return true;
     }
     if ground_has_flag(world, square, "PLOWABLE")
         && crate::square::furniture_at(world, square).is_none()
@@ -246,6 +254,22 @@ fn farm_attention(
         return crate::creature::carried_has_quality(world, npc, "DIG", 1);
     }
     false
+}
+
+/// The kind of the **seed lying on a square**, if there is one.
+///
+/// Reference: `std::find_if( items.begin(), items.end(), []( const item &it ) { return it.is_seed(); } )` (`activity_item_handling.cpp:1335-1338`) - the first seed item on the
+/// ground, whatever else is there with it.
+fn seed_on(
+    world: &mut bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+) -> Option<crate::ItemTypeId> {
+    let mut query = world.query::<(&crate::GroundItem, &crate::Position)>();
+    query
+        .iter(world)
+        .filter(|(_, at)| (at.x, at.y, at.z) == square)
+        .map(|(item, _)| item.kind)
+        .find(|kind| crate::item_registry::is_seed(world, *kind))
 }
 
 /// Whether the ground of a square carries a flag, or the furniture on it does.
