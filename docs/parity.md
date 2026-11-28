@@ -42457,3 +42457,19 @@ something the port can resolve to items, so the next step on this dump is to exp
 make a distribution drop arbitrary). Until then, `done_deconstruct` can have its tile change and not its drop.
 
 A bus error in the remote linker cost one build; the retry linked and dumped, so the machine, not the change, was at fault.
+
+## Deconstruction, both halves (round 411)
+
+The dump now **expands** a deconstruct block's drop to items instead of naming an auto-generated group (`oracle/src/src/mapdata.cpp`, `drop_fragment`): the data's 646 deconstruct
+blocks are all inline collections, so `items_from` on one is exact rather than a roll. The port merges the expansion back to one line per item, which is the shape a spawn asks for.
+
+`done_deconstruct`'s terrain half is in (`construction.cpp:1798-1856`): the tile's own block gives what it becomes and what it drops, the drop is spawned and the ground changed - the
+same two steps in the same order. Two new joins: `terrain_types` holds the blocks by code, and `install_terrain_deconstructs` puts them in the binary's world (276 terrains), with a
+scenario-data line so a playtest that takes a wall down gets the wall's own drop.
+
+**Declared**: the furniture half of `done_deconstruct` (a furniture record of its own), the `deconstruct_above` roof teardown (z-levels), and the practice the work grants (the practice
+system's question, not this rule's).
+
+Three mutations: the drop not merged (the corpus test fails), the rule filtered to only run when there is no drop (the sim test fails), and the install skipped. A first assertion
+also had to be corrected: it expected `t_wall` to come apart, and the data says it does not - the plain wall is one of the 833 that cannot, which is the answer the rule must have for
+most of the map.

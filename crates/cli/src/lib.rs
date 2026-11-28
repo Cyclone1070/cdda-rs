@@ -971,6 +971,24 @@ fn install_constructions(world: &mut World) {
     }
 }
 
+/// **Puts what the ground comes apart into into the world**, which is what `done_deconstruct` reads.
+///
+/// Reference: `ter_t::deconstruct` (`mapdata.h:665`), recorded by `--dump-terrain`. The join is by **name**, because the dump names terrains and the store numbers them; a terrain
+/// the store does not know is skipped there rather than landing on the wrong square.
+pub fn install_terrain_deconstructs(world: &mut World) -> Option<usize> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/terrain.json");
+    let bytes = std::fs::read(path).ok()?;
+    let value = cdda_json::parse(&bytes).ok()?;
+    let terrains = cdda_content::terrain::from_dump(&value).ok()?;
+    let deconstructs: Vec<(String, cdda_content::terrain::Deconstruct)> = terrains
+        .into_iter()
+        .filter_map(|terrain| Some((terrain.id.clone(), terrain.deconstruct?)))
+        .collect();
+    let count = deconstructs.len();
+    cdda_sim::terrain_types::set_deconstructs(world, deconstructs);
+    Some(count)
+}
+
 /// **Puts the vehicles in the world**, which the binary had never done: the store, its parts and its prototypes were reachable in tests and nowhere in a running game.
 ///
 /// The vehicle data comes from the dump, because that is where the port's vehicle content has always come from: `--dump-vehicles` records what the reference's own registries hold
@@ -1706,6 +1724,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
         None => outcome
             .failures
             .push("the game's effect data is not where the scenario expects it".to_owned()),
+    }
+    // **What the ground comes apart into**, so a scenario that takes a wall down gets the wall's own drop.
+    match install_terrain_deconstructs(world) {
+        Some(count) => parts.push(format!("{count} deconstructible terrains")),
+        None => outcome
+            .failures
+            .push("the game's terrain dump is not where the scenario expects it".to_owned()),
     }
     // **The vehicles too**, because a scenario that walks to a car, a bike or an appliance needs the parts and prototypes in the world the walk happens in.
     match install_vehicle_data(world) {
@@ -4020,5 +4045,45 @@ mod vehicle_install_tests {
             lamp.flags
         );
         assert_eq!(lamp.item, "standing_lamp", "and it is made of one");
+    }
+}
+
+#[cfg(test)]
+mod terrain_install_tests {
+    #![allow(clippy::expect_used)]
+
+    use bevy_ecs::prelude::World;
+
+    /// **The binary's world knows what its ground comes apart into**, which is what `done_deconstruct` reads.
+    ///
+    /// Reference: `ter_t::deconstruct` (`src/mapdata.h:665`) via `--dump-terrain`. The count keeps the join from passing by installing nothing: 276 of the dump's 1,109 terrains
+    /// carry a block, and the dock carries the one this test names.
+    #[test]
+    fn the_binary_s_world_knows_what_the_ground_comes_apart_into() {
+        let mut world = World::new();
+        cdda_sim::terrain_types::set_types(
+            &mut world,
+            [("t_dock".to_owned(), 4u32), ("t_floor".to_owned(), 9u32)],
+        );
+        let Some(count) = super::install_terrain_deconstructs(&mut world) else {
+            eprintln!("skipped: the terrain dump is not in this checkout");
+            return;
+        };
+        assert!(count > 200, "the dump has {count} deconstructible terrains");
+        let dock = cdda_sim::terrain_types::code_of(&world, "t_dock").expect("the dock");
+        let apart =
+            cdda_sim::terrain_types::deconstruct_of(&world, dock).expect("a dock comes apart");
+        assert_eq!(apart.set.as_deref(), Some("t_water_sh"), "it becomes water");
+        assert_eq!(
+            apart.drop,
+            vec![("nail".to_owned(), 6), ("2x4".to_owned(), 8)],
+            "and leaves six nails and eight 2x4s"
+        );
+        // **And ground that does not come apart says so.**
+        let floor = cdda_sim::terrain_types::code_of(&world, "t_floor").expect("the floor");
+        assert!(
+            cdda_sim::terrain_types::deconstruct_of(&world, floor).is_none(),
+            "a floor is not taken apart"
+        );
     }
 }

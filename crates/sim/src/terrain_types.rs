@@ -22,6 +22,10 @@ pub struct TerrainTypes {
     /// The move cost each code carries: **zero means nothing can walk onto it** (`map::impassable`), which is also what makes it hold up whatever stands above it
     /// (`map::supports_above`, `map.cpp:2665-2668`).
     pub move_costs: BTreeMap<u32, i32>,
+    /// **What taking each kind of ground apart leaves** (`ter_t::deconstruct`, `mapdata.h:665`), by code.
+    ///
+    /// Only the terrain half of the dump's `deconstruct` block is kept: a piece of furniture's own record belongs to the furniture, not to the ground it stands on.
+    pub deconstructs: BTreeMap<u32, cdda_content::terrain::Deconstruct>,
 }
 
 /// Marks the entity holding [`TerrainTypes`].
@@ -43,6 +47,34 @@ pub fn set_flags(world: &mut World, terrains: impl IntoIterator<Item = (String, 
             table.flags.insert(code, flags.into_iter().collect());
         }
     }
+}
+
+/// Gives terrains the deconstruction the data defines for them, by name.
+///
+/// Reference: `ter_t::deconstruct` (`mapdata.h:665`), which `done_deconstruct` reads when a tile comes apart (`construction.cpp:1798-1856`).
+pub fn set_deconstructs(
+    world: &mut World,
+    terrains: impl IntoIterator<Item = (String, cdda_content::terrain::Deconstruct)>,
+) {
+    let Some(holder) = holder(world) else {
+        return;
+    };
+    if let Some(mut table) = world.get_mut::<TerrainTypes>(holder) {
+        for (name, deconstruct) in terrains {
+            let Some(code) = table.codes.get(&name).copied() else {
+                continue;
+            };
+            table.deconstructs.insert(code, deconstruct);
+        }
+    }
+}
+
+/// **What a kind of ground comes apart into**, and `None` when it does not.
+#[must_use]
+pub fn deconstruct_of(world: &World, code: u32) -> Option<cdda_content::terrain::Deconstruct> {
+    holder(world)
+        .and_then(|holder| world.get::<TerrainTypes>(holder))
+        .and_then(|table| table.deconstructs.get(&code).cloned())
 }
 
 /// Whether a terrain code carries a flag.

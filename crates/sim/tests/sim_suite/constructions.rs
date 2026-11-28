@@ -560,3 +560,91 @@ fn a_mark_is_a_trap_on_the_tile() {
         "**and the tile says what it is for**"
     );
 }
+
+/// **Taking a tile apart leaves what the tile says it leaves.**
+///
+/// Reference: `construct::done_deconstruct` (`construction.cpp:1798-1856`), the terrain half: the tile's own `deconstruct` gives what it becomes (`ter_set`) and what it drops, and the
+/// reference spawns the drop before changing the tile. The port's version is the same two steps in the same order, read from the `deconstruct` block the terrain dump now records.
+#[test]
+fn taking_a_tile_apart_leaves_its_drop_and_its_new_ground() {
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(
+        &mut world,
+        [("t_wall".to_owned(), 3), ("t_floor".to_owned(), 9)],
+    );
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "2x4",
+            volume_ml: 1_000,
+            weight_g: 500,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 4.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    cdda_sim::terrain_types::set_deconstructs(
+        &mut world,
+        [(
+            "t_wall".to_owned(),
+            cdda_content::terrain::Deconstruct {
+                set: Some("t_floor".to_owned()),
+                drop: vec![("2x4".to_owned(), 2)],
+                above: false,
+                skill: None,
+            },
+        )],
+    );
+    let wall = cdda_sim::terrain_types::code_of(&world, "t_wall").expect("the wall");
+    cdda_sim::square::set_terrain(&mut world, (6, 0, 0), wall);
+    cdda_sim::constructions::set_constructions(
+        &mut world,
+        &[cdda_sim::constructions::Building {
+            id: "constr_take_apart".to_owned(),
+            group: "take_apart".to_owned(),
+            time: 1_000,
+            pre_terrain: Vec::new(),
+            post_terrain: None,
+            required_skills: Vec::new(),
+            components: Vec::new(),
+            tools: Vec::new(),
+            qualities: Vec::new(),
+            pre_specials: Vec::new(),
+            post_specials: vec!["done_deconstruct".to_owned()],
+        }],
+    );
+    let mason = cdda_sim::creature::spawn_creature(&mut world, "Mason", (5, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, mason, "mason");
+    let take_apart =
+        cdda_sim::constructions::id_of(&world, "constr_take_apart").expect("the takedown");
+    assert!(
+        cdda_sim::constructions::begin(&mut world, (6, 0, 0), mason, take_apart),
+        "**taking a wall apart needs nothing in hand**"
+    );
+    assert!(
+        cdda_sim::constructions::work(&mut world, (6, 0, 0), 1_000),
+        "**and the takedown is work like any other**"
+    );
+    let floor = cdda_sim::terrain_types::code_of(&world, "t_floor").expect("the floor");
+    assert_eq!(
+        cdda_sim::square::terrain_at(&world, (6, 0, 0)),
+        Some(floor),
+        "**the wall is the floor the tile says it becomes**"
+    );
+    // **And what it drops is on the ground where it fell**: the block says two 2x4s, which the drop call places as one stack on the square.
+    let plank = cdda_sim::item_registry::id_of(&mut world, "2x4").expect("the 2x4");
+    let mut query = world.query::<(&cdda_sim::GroundItem, &cdda_sim::Position)>();
+    let on_the_floor: Vec<i32> = query
+        .iter(&world)
+        .filter(|(item, at)| item.kind == plank && (at.x, at.y, at.z) == (6, 0, 0))
+        .map(|(item, _)| item.charges)
+        .collect();
+    assert_eq!(
+        on_the_floor,
+        vec![2],
+        "**two 2x4s, as the tile's own block says**"
+    );
+}

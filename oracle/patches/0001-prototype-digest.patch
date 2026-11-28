@@ -14290,7 +14290,7 @@ diff -ruN references/Cataclysm-DDA/src/map_memory.h oracle/src/src/map_memory.h
          bool save( const tripoint_abs_ms &pos );
 diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 --- references/Cataclysm-DDA/src/mapdata.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/mapdata.cpp	2026-11-29 08:10:18
++++ oracle/src/src/mapdata.cpp	2026-11-29 08:56:24
 @@ -1,4 +1,8 @@
  #include "mapdata.h"
 +#ifdef CATA_HARNESS
@@ -14300,7 +14300,7 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
  
  #include <algorithm>
  #include <exception>
-@@ -45,7 +49,138 @@
+@@ -45,7 +49,155 @@
  generic_factory<ter_t> terrain_data( "terrain" );
  generic_factory<furn_t> furniture_data( "furniture" );
  
@@ -14327,6 +14327,23 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 +/// Reference: `ter_t::deconstruct` and `furn_t::deconstruct` (`mapdata.h:665,712`), both `optional` over a struct that names the tile it becomes (`ter_set` or `furn_set`), the
 +/// item group it drops, whether the roof above comes down with it, and the skill it practises. `done_deconstruct` (`construction.cpp:1798-1856`) reads exactly these, so a port without
 +/// them cannot say what taking a wall apart leaves behind.
++/// **What a deconstruct block drops, expanded to items**, because the group's own id is not something a reader can resolve.
++///
++/// A deconstruct block that states its items inline gets an **auto-generated** group id - `get_unique_group_id` (`item_group.cpp:1072-1087`) prefixes one outside ASCII, which is why the
++/// naive dump read `"drop": "Ƿ 670"`. The data never uses a distribution or a named group here - all 646 of the reference's deconstruct blocks are inline collections - so
++/// `items_from` on a collection is exact rather than a roll: it creates every item the block names.
++std::string drop_fragment( const item_group_id &group )
++{
++    std::string out = "[";
++    bool first = true;
++    for( const item &it : item_group::items_from( group, calendar::turn ) ) {
++        const int count = it.count_by_charges() ? it.charges : it.count();
++        out += string_format( "%s{\"item\":\"%s\",\"count\":%d}", first ? "" : ",", it.typeId().str().c_str(), count );
++        first = false;
++    }
++    return out + "]";
++}
++
 +std::string deconstruct_of( const std::optional<map_ter_deconstruct_info> &info, const std::string &set_key )
 +{
 +    if( !info ) {
@@ -14337,9 +14354,9 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 +        skill = string_format( ",\"skill\":\"%s\",\"skill_min\":%d,\"skill_max\":%d,\"skill_multiplier\":%g",
 +                               info->skill->id.str().c_str(), info->skill->min, info->skill->max, info->skill->multiplier );
 +    }
-+    return string_format( ",\"deconstruct\":{\"%s\":\"%s\",\"drop\":\"%s\",\"above\":%s%s}",
++    return string_format( ",\"deconstruct\":{\"%s\":\"%s\",\"drop\":%s,\"above\":%s%s}",
 +                          set_key.c_str(), info->ter_set.str().c_str(),
-+                          info->drop_group.str().c_str(),
++                          drop_fragment( info->drop_group ).c_str(),
 +                          info->deconstruct_above ? "true" : "false", skill.c_str() );
 +}
 +
@@ -14353,9 +14370,9 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 +        skill = string_format( ",\"skill\":\"%s\",\"skill_min\":%d,\"skill_max\":%d,\"skill_multiplier\":%g",
 +                               info->skill->id.str().c_str(), info->skill->min, info->skill->max, info->skill->multiplier );
 +    }
-+    return string_format( ",\"deconstruct\":{\"%s\":\"%s\",\"drop\":\"%s\",\"above\":%s%s}",
++    return string_format( ",\"deconstruct\":{\"%s\":\"%s\",\"drop\":%s,\"above\":%s%s}",
 +                          set_key.c_str(), info->furn_set.str().c_str(),
-+                          info->drop_group.str().c_str(),
++                          drop_fragment( info->drop_group ).c_str(),
 +                          info->deconstruct_above ? "true" : "false", skill.c_str() );
 +}
 +

@@ -260,6 +260,26 @@ pub fn partial_at(world: &World, square: (i32, i32, i32)) -> Option<PartialConst
 /// `veh_appliance.cpp:72-81`), and places that one-part hull (`place_appliance`, `:83-120`). Every other name is **declared unported** and does nothing, which leaves the tile as the
 /// construction made it rather than guessing at a vehicle, a roof or a stair the port has no rules for.
 fn run_post_specials(world: &mut World, square: (i32, i32, i32), building: &Building) {
+    // **`done_deconstruct` turns the ground into what it comes apart into** (`:1798-1856`): the terrain's own `deconstruct` gives the tile it becomes and the items it drops. Only the
+    // terrain half is ported - the furniture half needs a furniture record of its own - and the practice it grants is left for the practice system to ask about.
+    if building
+        .post_specials
+        .iter()
+        .any(|name| name == "done_deconstruct")
+        && let Some(deconstruct) = crate::square::terrain_at(world, square)
+            .and_then(|code| crate::terrain_types::deconstruct_of(world, code))
+    {
+        for (item, count) in &deconstruct.drop {
+            if let Some(kind) = crate::item_registry::id_of(world, item) {
+                crate::drop_item(world, (square.0, square.1), kind, *count);
+            }
+        }
+        if let Some(set) = deconstruct.set.clone()
+            && let Some(code) = crate::terrain_types::code_of(world, &set)
+        {
+            crate::square::set_terrain(world, square, code);
+        }
+    }
     // **The marks are traps**: `done_mark_firewood` and `done_mark_practice_target` (`:2038-2046`) are each one `trap_set`, and a trap is a thing on a square in this store.
     for (name, trap) in [
         ("done_mark_firewood", "firewood_source"),

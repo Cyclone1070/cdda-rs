@@ -22,6 +22,12 @@ pub struct Terrain {
     /// Reference: `map_data_common_t::sym` (`src/mapdata.h`), which the draw path prints into a cell. The dump writes the four bytes of its UTF-8 encoding, so the port keeps the
     /// first character - a cell holds one grapheme, and `[46, 46, 46, 46]` is four dots for the same one.
     pub symbol: char,
+    /// **What taking it apart leaves**, and `None` for terrain that cannot be deconstructed.
+    ///
+    /// Reference: `ter_t::deconstruct` (`src/mapdata.h:665`), an `optional<map_ter_deconstruct_info>`: the tile it becomes (`ter_set`), the items it drops, whether the roof above
+    /// comes down with it, and the skill the work practises. `done_deconstruct` (`construction.cpp:1798-1856`) reads exactly these. The drop is **already expanded to items** by the
+    /// dump, because a block that states its items inline gets an auto-generated group id (`item_group.cpp:1072-1087`) that no reader could resolve.
+    pub deconstruct: Option<Deconstruct>,
     /// Whether light and sight pass through it.
     ///
     /// Reference: `map_data_common_t::transparent` (`src/mapdata.h:573`). It is **stored**, not derived: the factory starts a new object transparent
@@ -136,6 +142,7 @@ pub fn from_dump_by_kind(value: &Value, kind: &str) -> Result<Vec<Terrain>, Stri
             move_cost,
             flags,
             symbol,
+            deconstruct: deconstruct_of(object),
             transparent,
         });
     }
@@ -146,4 +153,61 @@ pub fn from_dump_by_kind(value: &Value, kind: &str) -> Result<Vec<Terrain>, Stri
 #[must_use]
 pub fn find<'a>(terrains: &'a [Terrain], id: &str) -> Option<&'a Terrain> {
     terrains.iter().find(|terrain| terrain.id == id)
+}
+
+/// **What deconstructing a tile leaves behind**, read from the dump's `deconstruct` block.
+fn deconstruct_of(object: &cdda_json::Object) -> Option<Deconstruct> {
+    let Some(Value::Object(block)) = object.get("deconstruct") else {
+        return None;
+    };
+    // **One line per item, not per thing**: the dump expands a group to the items it makes, so a block that names six nails arrives as six entries. Summing them keeps the drop
+    // readable and keeps the port's answer a list of `(item, count)` pairs, which is what a spawn asks for.
+    let mut drop: Vec<(String, i32)> = Vec::new();
+    if let Some(Value::Array(items)) = block.get("drop") {
+        for entry in items {
+            let Value::Object(fields) = entry else {
+                continue;
+            };
+            let (Some(Value::Str(item)), Some(Value::Int(count))) =
+                (fields.get("item"), fields.get("count"))
+            else {
+                continue;
+            };
+            let count = i32::try_from(*count).unwrap_or(0);
+            match drop.iter_mut().find(|(held, _)| held == item) {
+                Some((_, total)) => *total += count,
+                None => drop.push((item.clone(), count)),
+            }
+        }
+    }
+    Some(Deconstruct {
+        // **Two key names for one meaning**: a terrain deconstructs into a `ter_set` and a piece of furniture into a `furn_set`, and the dump writes whichever the block has.
+        set: match (block.get("ter_set"), block.get("furn_set")) {
+            (Some(Value::Str(terrain)), _) => Some(terrain.clone()),
+            (_, Some(Value::Str(furniture))) => Some(furniture.clone()),
+            _ => None,
+        },
+        drop,
+        above: matches!(block.get("above"), Some(Value::Bool(true))),
+        skill: match block.get("skill") {
+            Some(Value::Str(skill)) => Some(skill.clone()),
+            _ => None,
+        },
+    })
+}
+
+/// What deconstructing a tile leaves: the tile it becomes, the items it drops, whether the roof above comes down, and the skill it practises.
+///
+/// Reference: `map_common_deconstruct_info` (`src/mapdata.h:98-108`) with its `map_ter_deconstruct_info` child (`:110-115`), which is the same record for terrain with a `ter_set`
+/// instead of a `furn_set`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Deconstruct {
+    /// The terrain it becomes, empty when the block names furniture instead.
+    pub set: Option<String>,
+    /// The items it drops, already expanded from the block's inline group.
+    pub drop: Vec<(String, i32)>,
+    /// Whether the roof above is torn down first (`deconstruct_above`).
+    pub above: bool,
+    /// The skill the work practises, when the block names one.
+    pub skill: Option<String>,
 }

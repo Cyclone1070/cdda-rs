@@ -128,3 +128,41 @@ fn every_terrain_carries_the_symbol_it_is_drawn_with() {
     let floor = terrain::find(&prototypes, "t_floor").expect("a floor");
     assert_eq!(floor.symbol, '.');
 }
+
+/// **What a tile comes apart into**, which the dump records for the 276 terrains that can be deconstructed.
+///
+/// Reference: `ter_t::deconstruct` (`src/mapdata.h:665`), read by `construct::done_deconstruct` (`construction.cpp:1798-1856`). A dock comes apart into six nails and eight 2x4s
+/// and becomes shallow water, which is the whole rule in one tile. **Counts prove non-vacuity**: 276 of the dump's 1,109 terrains carry a block, and a dump that lost them would
+/// read as zero.
+#[test]
+fn a_tile_says_what_it_comes_apart_into() {
+    let prototypes = dump();
+    let with_deconstruct = prototypes
+        .iter()
+        .filter(|terrain| terrain.deconstruct.is_some())
+        .count();
+    assert_eq!(
+        with_deconstruct, 276,
+        "**276 of the 1,109 terrains can be deconstructed**"
+    );
+    let dock = terrain::find(&prototypes, "t_dock").expect("a dock");
+    let deconstruct = dock.deconstruct.as_ref().expect("a dock comes apart");
+    assert_eq!(
+        deconstruct.set.as_deref(),
+        Some("t_water_sh"),
+        "**and becomes shallow water**"
+    );
+    assert_eq!(
+        deconstruct.drop,
+        vec![("nail".to_owned(), 6), ("2x4".to_owned(), 8),],
+        "**six nails and eight 2x4s, summed from the expanded group**"
+    );
+    assert!(!deconstruct.above, "**and no roof comes down**");
+    // **A tile that cannot be deconstructed says so**, which is the answer the rule has to have for most of the map: the plain wall is one of the 833 that cannot.
+    let wall = terrain::find(&prototypes, "t_wall").expect("a wall");
+    assert!(
+        wall.deconstruct.is_none(),
+        "**a plain wall does not come apart**: {:?}",
+        wall.deconstruct
+    );
+}
