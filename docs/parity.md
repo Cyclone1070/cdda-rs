@@ -42444,3 +42444,16 @@ firewood source on it afterwards.
 **The rest of the construction tail is now a data question, not a code one.** `done_deconstruct` (`:1798-1856`) needs what a terrain deconstructs *into* - its `ter_set`, its drop group and
 its practice skill - and the terrain dump records none of it: 1,109 terrains and not one `deconstruct` key. That is an oracle gap before it is a port gap, and the next step on this tail is
 to record it, not to guess at it.
+
+## The terrain dump learns deconstruct (round 410)
+
+`done_deconstruct` needed what a terrain deconstructs into, and the dump recorded none of it: 1,109 terrains, not one `deconstruct` key. The harness now writes it
+(`oracle/src/src/mapdata.cpp:75-107`), and the re-recorded dump has **276 terrains** with a `deconstruct` block carrying `ter_set`, `drop`, `above` and the practice skill
+(`skill`, `skill_min`, `skill_max`, `skill_multiplier`) - the four facts `construction.cpp:1798-1856` reads.
+
+**One field is not yet usable, and it is written down rather than papered over.** `drop` is the item group's **id**, and a deconstruct block that states its items inline gets an
+**auto-generated** id - `get_unique_group_id` (`item_group.cpp:1072-1087`) prefixes one outside ASCII, which is why the dump reads `"drop":"Ƿ 670"`. That name is stable but it is not
+something the port can resolve to items, so the next step on this dump is to expand the group **structurally** rather than racing `item_group::items_from` (which rolls RNG and would
+make a distribution drop arbitrary). Until then, `done_deconstruct` can have its tile change and not its drop.
+
+A bus error in the remote linker cost one build; the retry linked and dumped, so the machine, not the change, was at fault.
