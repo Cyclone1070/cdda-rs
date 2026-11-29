@@ -62,7 +62,7 @@ fn a_fire_that_asks_for_hot_air_puts_it_on_the_squares_the_dice_chose() {
         )
         .expect("a recording"),
     );
-    process_fires(&mut world, &Quiet, 0, &mut rolls);
+    process_fires(&mut world, Some(&Quiet), 0, &mut rolls);
     let mut query = world.query::<(&Field, &Position)>();
     let mut squares: Vec<(i32, i32, i32)> = query
         .iter(&world)
@@ -95,7 +95,7 @@ fn hot_air_takes_the_field_for_the_fires_own_intensity() {
         Recording::parse("int 0 7 0\nint 0 4 2\nint -1 1 1\nint -1 1 -1\nint -1 1 0\nint -1 1 0\nint -1 1 1\nint -1 1 1\nint -1 1 -1\nint -1 1 1\nint -1 1 0\nint -1 1 1")
             .expect("a recording"),
     );
-    process_fires(&mut world, &Quiet, 0, &mut rolls);
+    process_fires(&mut world, Some(&Quiet), 0, &mut rolls);
     let mut query = world.query::<&Field>();
     let ids: Vec<FieldId> = query
         .iter(&world)
@@ -115,7 +115,7 @@ fn a_refused_gate_makes_no_hot_air_and_spends_one_die() {
     fire(&mut world, 5, 5, 2);
     let mut rolls =
         Rolls::replaying(Recording::parse("int 0 7 0\nint 0 4 0").expect("a recording"));
-    process_fires(&mut world, &Quiet, 0, &mut rolls);
+    process_fires(&mut world, Some(&Quiet), 0, &mut rolls);
     let mut query = world.query::<&Field>();
     assert_eq!(
         query.iter(&world).filter(|field| field.id != FIRE).count(),

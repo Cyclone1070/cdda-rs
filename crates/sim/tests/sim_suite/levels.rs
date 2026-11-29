@@ -223,7 +223,7 @@ fn the_fire_system_asks_the_map_about_a_whole_square_not_a_column() {
     ));
     let watched = Watched(std::cell::RefCell::new(Vec::new()));
     let mut rolls = Rolls::new(11);
-    cdda_sim::process_fires(&mut world, &watched, 0, &mut rolls);
+    cdda_sim::process_fires(&mut world, Some(&watched), 0, &mut rolls);
     let asked = watched.0.borrow();
     assert!(!asked.is_empty(), "the map was asked something");
     assert!(
@@ -252,7 +252,7 @@ fn a_fire_upstairs_leaves_its_smoke_upstairs() {
         Recording::parse("int 0 49 49\nint 0 7 0\nint 0 100 1\nint 3 35 5\nint 0 4 0")
             .expect("a recording"),
     );
-    cdda_sim::process_fires(&mut world, &Smoky, 0, &mut rolls);
+    cdda_sim::process_fires(&mut world, Some(&Smoky), 0, &mut rolls);
     let mut query = world.query::<(&Field, &Position)>();
     assert!(
         query
@@ -336,7 +336,7 @@ fn smoke_rises_through_an_open_floor() {
         Recording::parse("int 0 49 49\nint 0 7 0\nint 0 100 1\nint 3 35 5\nint 1 3 2\nint 0 4 0")
             .expect("a recording"),
     );
-    cdda_sim::process_fires(&mut world, &Ceiling { open: true }, 0, &mut rolls);
+    cdda_sim::process_fires(&mut world, Some(&Ceiling { open: true }), 0, &mut rolls);
     assert_eq!(smoke_floors(&mut world), vec![1], "the smoke went upstairs");
     assert_eq!(
         rolls.recording_remaining(),
@@ -353,7 +353,7 @@ fn smoke_settles_where_it_was_made_under_a_ceiling() {
         Recording::parse("int 0 49 49\nint 0 7 0\nint 0 100 1\nint 3 35 5\nint 0 4 0")
             .expect("a recording"),
     );
-    cdda_sim::process_fires(&mut world, &Ceiling { open: false }, 0, &mut rolls);
+    cdda_sim::process_fires(&mut world, Some(&Ceiling { open: false }), 0, &mut rolls);
     assert_eq!(
         smoke_floors(&mut world),
         vec![0],

@@ -75,7 +75,7 @@ fn a_raging_fire_eventually_smokes_its_own_square() {
             .wrapping_mul(2_654_435_761)
             .wrapping_add(1);
         let mut rolls = Rolls::new(seed);
-        process_fires(&mut world, &Smoky { suppress: false }, 0, &mut rolls);
+        process_fires(&mut world, Some(&Smoky { suppress: false }), 0, &mut rolls);
         let thickness = smoke_here(&mut world, (4, 4));
         if thickness > 0 {
             assert_eq!(
@@ -100,7 +100,7 @@ fn a_suppressed_fire_leaves_no_smoke() {
             .wrapping_mul(2_654_435_761)
             .wrapping_add(1);
         let mut rolls = Rolls::new(seed);
-        process_fires(&mut world, &Smoky { suppress: true }, 0, &mut rolls);
+        process_fires(&mut world, Some(&Smoky { suppress: true }), 0, &mut rolls);
         assert_eq!(smoke_here(&mut world, (4, 4)), 0, "seed {seed}");
     }
 }
@@ -119,7 +119,7 @@ fn smoke_on_a_smoky_square_adds_up_turn_after_turn() {
             .wrapping_mul(2_654_435_761)
             .wrapping_add(1);
         let mut rolls = Rolls::new(seed);
-        process_fires(&mut world, &Smoky { suppress: false }, 0, &mut rolls);
+        process_fires(&mut world, Some(&Smoky { suppress: false }), 0, &mut rolls);
         thickest = thickest.max(smoke_here(&mut world, (4, 4)));
         if thickest == 3 && smoke_here(&mut world, (4, 4)) == 3 {
             // Clamped at the type's maximum, which the earlier merge tests already pin.

@@ -83,14 +83,14 @@ fn a_spreading_fire_leaves_a_weak_fuelled_fire_behind() {
         let mut rolls = Rolls::new(seed);
         process_fires(
             &mut world,
-            &FlatMap {
+            Some(&FlatMap {
                 adjacent_fires: 0,
                 can_burn: true,
                 ground: cdda_core_types::fire::Ground::Inert,
                 can_spread: true,
                 neighbour: ground(),
                 ..FlatMap::default()
-            },
+            }),
             0,
             &mut rolls,
         );
@@ -130,14 +130,14 @@ fn a_contained_fire_leaves_no_new_fire() {
         let mut rolls = Rolls::new(seed);
         process_fires(
             &mut world,
-            &FlatMap {
+            Some(&FlatMap {
                 adjacent_fires: 0,
                 can_burn: false,
                 ground: cdda_core_types::fire::Ground::Inert,
                 can_spread: false,
                 neighbour: ground(),
                 ..FlatMap::default()
-            },
+            }),
             0,
             &mut rolls,
         );
@@ -165,14 +165,14 @@ fn the_spreading_fire_spends_a_minute_of_its_own_life() {
         let mut rolls = Rolls::new(seed);
         process_fires(
             &mut world,
-            &FlatMap {
+            Some(&FlatMap {
                 adjacent_fires: 0,
                 can_burn: true,
                 ground: cdda_core_types::fire::Ground::Inert,
                 can_spread: true,
                 neighbour: ground(),
                 ..FlatMap::default()
-            },
+            }),
             0,
             &mut rolls,
         );
@@ -209,14 +209,14 @@ fn each_new_fire_is_put_on_a_different_square() {
         let mut rolls = Rolls::new(seed);
         process_fires(
             &mut world,
-            &FlatMap {
+            Some(&FlatMap {
                 adjacent_fires: 0,
                 can_burn: true,
                 ground: cdda_core_types::fire::Ground::Inert,
                 can_spread: true,
                 neighbour: ground(),
                 ..FlatMap::default()
-            },
+            }),
             0,
             &mut rolls,
         );

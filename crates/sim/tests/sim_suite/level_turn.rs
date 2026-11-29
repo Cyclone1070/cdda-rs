@@ -89,7 +89,7 @@ fn a_burning_room_fills_with_haze_over_twenty_turns() {
     for _ in 0..20 {
         run_environment_turn(
             &mut world,
-            &HardFloor,
+            Some(&HardFloor),
             0,
             (0, 0),
             0,
@@ -121,7 +121,7 @@ fn the_same_seed_burns_the_same_room_twice() {
         for _ in 0..12 {
             run_environment_turn(
                 &mut world,
-                &HardFloor,
+                Some(&HardFloor),
                 0,
                 (0, 0),
                 0,
@@ -144,7 +144,7 @@ fn a_different_seed_burns_it_differently() {
         for _ in 0..12 {
             run_environment_turn(
                 &mut world,
-                &HardFloor,
+                Some(&HardFloor),
                 0,
                 (0, 0),
                 0,
@@ -165,7 +165,7 @@ fn an_empty_level_stays_empty() {
     for _ in 0..20 {
         run_environment_turn(
             &mut world,
-            &HardFloor,
+            Some(&HardFloor),
             0,
             (0, 0),
             0,
@@ -218,7 +218,7 @@ fn a_fire_smokes_a_flammable_room() {
         }
         run_environment_turn(
             &mut world,
-            &BurningFloor,
+            Some(&BurningFloor),
             0,
             (0, 0),
             0,

@@ -42946,3 +42946,17 @@ compares. **Mutation-checked**: swapping ash and plain flammability in `StoreMap
 **Declared, not hidden**: the turn still runs on `MapFacts`. The switch needs `run_field_sweep` to hold its map without holding the world at the same time - a borrow the sweep's
 signature cannot express while it mutates between reads - and that refactor is the next round's work. Until then the ledger keeps `MapFacts` on the per-square list, where it may
 only shrink.
+
+## The turn no longer builds a map (round 445)
+
+`fields_stage` used to build `MapFacts` - four square-keyed maps - at the start of every turn and throw them away after. It passes **`None`** now: the sweep asks the store, one
+question at a time, through a reborrow that lasts exactly as long as the question.
+
+**The reborrow is the mechanism, not a detail.** A turn holds `&mut World`; it cannot also hold a `StoreMap`. What it *can* do is lend the world for one question at a time, which is
+all a query needs - so `ask(world, map, |m| m.can_burn(square))` answers from the store in production and from a caller's map in a test, with no branch in the rule.
+
+**One rule had to move to make that work**: the incendiaries are given a submap's answers *before* they act on it - 144 squares read in one pass and dropped when the pass ends -
+because a closure over `&World` cannot be held across a mutation. That is a read for one pass, not a per-square store.
+
+**Honest state**: `MapFacts` still exists and is still on the per-square ledger, because the **oracle** builds one from loaded terrain data and the fire tests hand one in. It is no
+longer what a turn uses. Emptying the ledger means giving the oracle a `StoreMap` over a world loaded with `FireFacts`, which is the next round's work.

@@ -512,12 +512,12 @@ fn vehicles_stage(world: &mut World) {
 fn fields_stage(world: &mut World) {
     note(world, TurnStage::Fields);
     let windpower = crate::weather::wind_of(world, 0);
-    let facts = crate::MapFacts::from_world(world);
     let refusing = singletons::refusing_gas(world);
     let mut rolls = singletons::take_rolls(world).unwrap_or_else(|| Rolls::new(0));
+    // **No snapshot**: the sweep asks the store, one question at a time, so a fire that burns a plank changes what the next square's answer says. `None` is the production path.
     crate::run_field_sweep(
         world,
-        &facts,
+        None,
         windpower,
         |_, to| !refusing.contains(&to),
         &mut rolls,

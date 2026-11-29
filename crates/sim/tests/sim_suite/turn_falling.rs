@@ -71,7 +71,7 @@ fn square_of(world: &World, entity: Entity) -> (i32, i32, i32) {
 /// A turn with nothing on fire and nothing spreading, which is what these fixtures need.
 fn quiet_turn(world: &mut World, map: &impl FireMap) {
     let mut rolls = Rolls::new(1);
-    run_environment_turn(world, map, 0, (0, 0), 0, |_, _| false, &mut rolls);
+    run_environment_turn(world, Some(map), 0, (0, 0), 0, |_, _| false, &mut rolls);
 }
 
 #[test]

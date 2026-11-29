@@ -66,14 +66,14 @@ fn a_fed_fire_with_neighbours_grows() {
     let entity = fire_at(&mut world, 5, 5, 1, -10_000);
     process_fires(
         &mut world,
-        &FlatMap {
+        Some(&FlatMap {
             adjacent_fires: 7,
             can_burn: true,
             ground: cdda_core_types::fire::Ground::Inert,
             can_spread: true,
             neighbour: Neighbour::default(),
             ..FlatMap::default()
-        },
+        }),
         0,
         &mut Rolls::new(1),
     );
@@ -94,14 +94,14 @@ fn a_fire_with_nothing_to_burn_ages_toward_death() {
     let entity = fire_at(&mut world, 5, 5, 2, 1);
     process_fires(
         &mut world,
-        &FlatMap {
+        Some(&FlatMap {
             adjacent_fires: 0,
             can_burn: true,
             ground: cdda_core_types::fire::Ground::Inert,
             can_spread: true,
             neighbour: Neighbour::default(),
             ..FlatMap::default()
-        },
+        }),
         0,
         &mut Rolls::new(1),
     );
@@ -122,14 +122,14 @@ fn a_fire_that_ate_this_turn_spends_what_it_ate() {
     let entity = fire_at(&mut world, 5, 5, 1, -4);
     process_fires(
         &mut world,
-        &FlatMap {
+        Some(&FlatMap {
             adjacent_fires: 0,
             can_burn: true,
             ground: cdda_core_types::fire::Ground::Flammable,
             can_spread: true,
             neighbour: Neighbour::default(),
             ..FlatMap::default()
-        },
+        }),
         0,
         &mut Rolls::new(1),
     );
@@ -163,14 +163,14 @@ fn a_fire_that_is_already_out_is_taken_off_the_store() {
         .id();
     process_fires(
         &mut world,
-        &FlatMap {
+        Some(&FlatMap {
             adjacent_fires: 0,
             can_burn: false,
             ground: cdda_core_types::fire::Ground::Inert,
             can_spread: true,
             neighbour: Neighbour::default(),
             ..FlatMap::default()
-        },
+        }),
         0,
         &mut Rolls::new(1),
     );
@@ -195,14 +195,14 @@ fn a_field_that_is_not_fire_is_left_alone() {
         .id();
     process_fires(
         &mut world,
-        &FlatMap {
+        Some(&FlatMap {
             adjacent_fires: 9,
             can_burn: true,
             ground: cdda_core_types::fire::Ground::Flammable,
             can_spread: true,
             neighbour: Neighbour::default(),
             ..FlatMap::default()
-        },
+        }),
         0,
         &mut Rolls::new(1),
     );

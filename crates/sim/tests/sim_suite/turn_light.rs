@@ -98,7 +98,7 @@ fn a_fire_burning_through_a_turn_is_lit_at_the_end_of_it() {
     let mut rolls = Rolls::new(1);
     run_environment_turn(
         &mut world,
-        &HardFloor,
+        Some(&HardFloor),
         0,
         (5, 5),
         0,
@@ -119,7 +119,7 @@ fn a_square_whose_fire_is_gone_is_dark_at_the_end_of_the_next_turn() {
     let mut rolls = Rolls::new(1);
     run_environment_turn(
         &mut world,
-        &HardFloor,
+        Some(&HardFloor),
         0,
         (5, 5),
         0,
@@ -131,7 +131,7 @@ fn a_square_whose_fire_is_gone_is_dark_at_the_end_of_the_next_turn() {
     world.despawn(fire);
     run_environment_turn(
         &mut world,
-        &HardFloor,
+        Some(&HardFloor),
         0,
         (5, 5),
         0,

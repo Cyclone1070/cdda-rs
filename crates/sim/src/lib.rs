@@ -795,6 +795,44 @@ pub fn ground_of(facts: TerrainFacts) -> cdda_core_types::fire::Ground {
     }
 }
 
+/// A square's three flammable flags, read back from the ground the fire rules already ask about.
+///
+/// A `FIRE_CONTAINER` answers `Inert`, which is right: a brazier holds its fire rather than catching, and the reference's three flags agree with that by all being false on the
+/// container itself.
+#[must_use]
+pub fn facts_from_ground(ground: cdda_core_types::fire::Ground) -> TerrainFacts {
+    match ground {
+        cdda_core_types::fire::Ground::Flammable => TerrainFacts {
+            flammable: true,
+            ..TerrainFacts::default()
+        },
+        cdda_core_types::fire::Ground::FlammableHard => TerrainFacts {
+            flammable_hard: true,
+            ..TerrainFacts::default()
+        },
+        cdda_core_types::fire::Ground::FlammableAsh => TerrainFacts {
+            flammable_ash: true,
+            ..TerrainFacts::default()
+        },
+        cdda_core_types::fire::Ground::Inert => TerrainFacts::default(),
+    }
+}
+
+/// Asks the map a question: the caller's answers when it gave some, and **the store's own** when it did not.
+///
+/// The reborrow is the point. A turn holds `&mut World`, so it cannot also hold a `StoreMap` - but it can lend the world for the length of one question, which is all a query
+/// needs. `None` is the production path: no snapshot, no per-square array, and an answer that is as fresh as the component it reads.
+fn ask<T>(
+    world: &bevy_ecs::prelude::World,
+    map: Option<&dyn FireMap>,
+    question: impl FnOnce(&dyn FireMap) -> T,
+) -> T {
+    match map {
+        Some(answers) => question(answers),
+        None => question(&StoreMap::new(world)),
+    }
+}
+
 /// Gives every fire on the level its turn: it spends or gains fuel, and grows if it has earned it.
 ///
 /// Reference: the fire processor inside the per-turn field sweep (`src/map_field.cpp:945-1360`), whose arithmetic is
@@ -838,7 +876,7 @@ fn light_the_newborn(world: &mut World, newborn: Vec<(i32, i32, i32)>) {
 /// processors of the turn that made it, and the turn after that too, because it is listed before it exists.
 pub fn process_fires(
     world: &mut World,
-    map: &impl FireMap,
+    map: Option<&dyn FireMap>,
     windpower: i32,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) {
@@ -877,7 +915,7 @@ pub fn process_incendiaries_in_submap(
 /// passed keeps the age it was born with.
 pub fn process_fires_in_submap(
     world: &mut World,
-    map: &impl FireMap,
+    map: Option<&dyn FireMap>,
     windpower: i32,
     scope: Where,
     rolls: &mut cdda_core_types::rng::Rolls,
@@ -922,26 +960,26 @@ pub fn process_fires_in_submap(
             world,
             square,
             field_intensity,
-            !map.can_spread(square),
+            !ask(world, map, |m| m.can_spread(square)),
             rolls,
         );
         let fuel = cdda_core_types::fire::ground_fuel(
-            map.ground(square),
+            ask(world, map, |m| m.ground(square)),
             field_intensity,
-            map.can_burn(square),
+            ask(world, map, |m| m.can_burn(square)),
             windpower,
             rolls,
         );
         let turn = cdda_core_types::fire::fire_turn(
             age,
             field_intensity,
-            map.adjacent_fires(square),
-            map.can_burn(square),
+            ask(world, map, |m| m.adjacent_fires(square)),
+            ask(world, map, |m| m.can_burn(square)),
             fuel.time_added + burned.time_added,
         );
         let intensity = turn.intensity;
         let age = turn.age;
-        let spreads = map.can_spread(square);
+        let spreads = ask(world, map, |m| m.can_spread(square));
         let dead = world.get_mut::<Field>(entity).is_some_and(|mut field| {
             field.entry.set_age(age);
             field.entry.set_intensity(intensity);
@@ -955,7 +993,7 @@ pub fn process_fires_in_submap(
         let mut neighbours = [cdda_core_types::fire::Neighbour::default(); 8];
         for (index, offset) in EIGHT_NEIGHBOURS.iter().enumerate() {
             if let Some(slot) = neighbours.get_mut(index) {
-                *slot = map.neighbour((x + offset.0, y + offset.1, z));
+                *slot = ask(world, map, |m| m.neighbour((x + offset.0, y + offset.1, z)));
             }
         }
         let burning = Burning {
@@ -2612,7 +2650,7 @@ fn fire_discharge(
     world: &mut World,
     square: (i32, i32, i32),
     fire: &Discharging,
-    map: &impl FireMap,
+    map: Option<&dyn FireMap>,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) {
     // **Smoke first** (`map_field.cpp:1407`), then hot air (`:1429`). I had these the other way round and the recording caught it: the port asked the
@@ -2622,10 +2660,10 @@ fn fire_discharge(
         fire.intensity,
         fire.smoke_made,
         fire.windpower,
-        map.suppress_smoke(square),
+        ask(world, map, |m| m.suppress_smoke(square)),
         // `p.z() < OVERMAP_HEIGHT` - there is always a level above in this store, and the top of the world is not modelled.
         true,
-        map.smoke_ceiling_open(square),
+        ask(world, map, |m| m.smoke_ceiling_open(square)),
     ) {
         let floor = if smoke.up { square.2 + 1 } else { square.2 };
         add_field_strength(world, (square.0, square.1, floor), SMOKE, smoke.intensity);
@@ -2645,7 +2683,7 @@ fn fire_discharge(
 /// `(z, x, y)`. Split out of [`run_environment_turn`] so the turn's stages can be run as systems.
 pub fn run_field_sweep(
     world: &mut World,
-    map: &impl FireMap,
+    map: Option<&dyn FireMap>,
     windpower: i32,
     can_take: impl Fn((i32, i32, i32), (i32, i32, i32)) -> bool + Copy,
     rolls: &mut cdda_core_types::rng::Rolls,
@@ -2672,27 +2710,25 @@ pub fn run_field_sweep(
                 // Fires first: everything else this turn reacts to what they left behind.
                 process_fires_in_submap(world, map, windpower, here, rolls);
                 // Then the incendiaries, which can light the fire the next turn burns.
+                // **One submap's answers, read before it is acted on.** The rule mutates as it walks, so a closure over `&World` cannot be held across it; the submap is
+                // 12 by 12 and the answers are dropped when the pass ends. That is a read for one pass, not a per-square store: nothing survives the loop.
+                let mut answers = [TerrainFacts::default(); 144];
+                for (index, slot) in answers.iter_mut().enumerate() {
+                    let x = key.1 * 12 + i32::try_from(index % 12).unwrap_or(0);
+                    let y = key.2 * 12 + i32::try_from(index / 12).unwrap_or(0);
+                    *slot = ask(world, map, |m| facts_from_ground(m.ground((x, y, key.0))));
+                }
                 process_incendiaries_in_submap(
                     world,
                     here,
-                    |x, y, z| {
-                        // The three flammable flags, read back from the ground the fire rules already ask about: a `FIRE_CONTAINER` answers `Inert`, which is right - a
-                        // brazier holds its fire rather than catching, and the reference's three flags agree with that by all being false on the container itself.
-                        match map.ground((x, y, z)) {
-                            cdda_core_types::fire::Ground::Flammable => TerrainFacts {
-                                flammable: true,
-                                ..TerrainFacts::default()
-                            },
-                            cdda_core_types::fire::Ground::FlammableHard => TerrainFacts {
-                                flammable_hard: true,
-                                ..TerrainFacts::default()
-                            },
-                            cdda_core_types::fire::Ground::FlammableAsh => TerrainFacts {
-                                flammable_ash: true,
-                                ..TerrainFacts::default()
-                            },
-                            cdda_core_types::fire::Ground::Inert => TerrainFacts::default(),
-                        }
+                    |x, y, _z| {
+                        let Some(sx) = usize::try_from(x - key.1 * 12).ok() else {
+                            return TerrainFacts::default();
+                        };
+                        let Some(sy) = usize::try_from(y - key.2 * 12).ok() else {
+                            return TerrainFacts::default();
+                        };
+                        answers.get(sy * 12 + sx).copied().unwrap_or_default()
                     },
                     rolls,
                 );
@@ -2747,7 +2783,7 @@ pub fn run_field_sweep(
 /// those answers from the store.
 pub fn run_environment_turn(
     world: &mut World,
-    map: &impl FireMap,
+    map: Option<&dyn FireMap>,
     windpower: i32,
     scent_center: (i32, i32),
     scent_deposit: i32,

@@ -292,7 +292,7 @@ impl Session {
                     .map(|(entity, _, position)| (entity, position.x, position.y))
                     .collect()
             };
-            cdda_sim::process_fires(&mut world, &map, 0, &mut rolls);
+            cdda_sim::process_fires(&mut world, Some(&map), 0, &mut rolls);
             cdda_sim::decay_the_fields_the_sweep_found(
                 &mut world,
                 &present,
