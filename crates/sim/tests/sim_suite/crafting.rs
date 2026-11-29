@@ -1987,3 +1987,99 @@ fn a_repair_s_chances_are_the_reference_s_own_numbers() {
         "**high rolls hurt the item**"
     );
 }
+
+/// **A container that leaks does not receive a liquid result**, and the craft still makes the container.
+///
+/// Reference: `recipe::create_result` wraps the result with `item::in_container` (`recipe.cpp:768-771`), which goes through `item::put_in` and therefore
+/// `item_pocket::can_contain` (`item_pocket.cpp:1398-1406`): a liquid needs a **watertight** pocket. So a recipe of water into a leaky jar produces the jar and the water, side by
+/// side, rather than water inside a jar that would have poured it out.
+#[test]
+fn a_leaky_container_is_not_given_a_liquid_result() {
+    let mut world = World::new();
+    let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    // **The world's own registry**, because the pocket table is keyed by the codes the registry gives: a name only a local table knows cannot be joined to it.
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["water", "jar"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: 250,
+            weight_g: 10,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    let water = cdda_sim::item_registry::id_of(&mut world, "water").expect("the water");
+    cdda_sim::item_registry::set_phases(
+        &mut world,
+        &[(water, cdda_sim::item_registry::Phase::Liquid)],
+    );
+    let spec = |watertight: bool| cdda_content::pockets::PocketSpec {
+        kind: "CONTAINER".to_owned(),
+        watertight,
+        airtight: false,
+        rigid: false,
+        max_volume_ml: 1_000,
+        max_weight_grams: 1_000,
+        max_length_mm: 0,
+        min_length_mm: 0,
+        min_volume_ml: 0,
+        max_item_volume_ml: None,
+        holster: false,
+        ablative: false,
+        sealed: false,
+        items: Vec::new(),
+        flags: Vec::new(),
+        materials: Vec::new(),
+        ammo: Vec::new(),
+    };
+    let mut recipe = recipe(100, "water", 1);
+    recipe.result = "water".to_owned();
+    recipe.container = Some("jar".to_owned());
+    recipe.components = Vec::new();
+    let craft_once = |world: &mut World, pockets: Vec<cdda_content::pockets::PocketSpec>| {
+        cdda_sim::item_registry::set_pockets(world, &[("jar".to_owned(), pockets)]);
+        cdda_sim::recipes_known::learn(world, crafter, &recipe.id, false, false);
+        assert_eq!(
+            cdda_sim::crafting::begin_craft_from_carried(world, crafter, &recipe, 1, &names),
+            Craft::Started
+        );
+        cdda_sim::crafting::finish_craft(world, crafter, &names);
+        // The craft's **Doing** is cleared by the turn that completes it, and this test finishes the work without running turns; the second craft needs the creature free.
+        world
+            .entity_mut(crafter)
+            .remove::<cdda_sim::creature::Doing>();
+        // **Any** jar's contents: the earlier craft's jar is still on hand, and the question is whether *some* jar received the water.
+        let jars: Vec<bevy_ecs::entity::Entity> = world
+            .query::<(bevy_ecs::entity::Entity, &cdda_sim::GroundItem)>()
+            .iter(world)
+            .filter(|(_, stack)| names.name_of(stack.kind).as_deref() == Some("jar"))
+            .map(|(entity, _)| entity)
+            .collect();
+        jars.into_iter().find_map(|jar| {
+            cdda_sim::containment::contents_of(world, jar)
+                .first()
+                .copied()
+        })
+    };
+    // **A leaky jar holds no water**, while the jar itself is still made.
+    assert_eq!(
+        craft_once(&mut world, vec![spec(false)]),
+        None,
+        "**a leaky jar is made and left dry**"
+    );
+    // **A watertight jar does**, which is the same recipe answering the other way.
+    let inside = craft_once(&mut world, vec![spec(true)]);
+    assert!(
+        inside.is_some_and(|item| world
+            .get::<cdda_sim::GroundItem>(item)
+            .and_then(|stack| names.name_of(stack.kind))
+            .as_deref()
+            == Some("water")),
+        "**a watertight jar holds it**"
+    );
+}

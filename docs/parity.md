@@ -42710,3 +42710,20 @@ leaky pocket is refused for a *different reason* than the one that test is about
 answered an empty list, because **pockets are installed by a different step than phases** - the assertion belongs with the pocket table, where it now sits and passes.
 
 **Corpus count**: 227 of the dump's types have at least one watertight pocket, and `bottle_plastic` is one of them.
+
+## A container must be able to hold what a craft puts in it (round 429)
+
+`fill_container` now asks the container's **own data** before putting the result inside, through the same rule a pocket answers everywhere else: `will_hold` for the result's phase and
+`fits` for its volume and weight (`item_pocket.cpp:1398-1610`). A recipe of water into a leaky jar therefore makes the **jar and the water**, side by side, instead of water in a jar
+that would have poured it out - which is what `item::put_in` refusing means. One mutation fails: the container always filled.
+
+**A kind the pocket table says nothing about is not refused for lack of data.** The data's silence is not a leak, and a scenario that builds a jar by hand has told the port nothing
+about its pockets; such a kind receives the result, and a kind whose data does state pockets answers from them.
+
+**The roadmap's P3 table was stale, and the numbers say so.** It claimed 302 batches still disagreed over containment and 14 over inline groups; **151 of the corpus's 6,291
+recipes** name a container, which is exactly 302 batches of one and two, and both rules are in. The loader's product and the dump's agree for **12,582 of 12,582** batches with zero
+unexplained (`content_suite::crafting_results`). The table now says that instead of naming work that is done.
+
+**Two test-only corrections**: a second craft in one test needs the creature's `Doing` cleared, because the turn that completes a craft is what clears it and that test finishes the
+work without running turns; and a jar built by a local table cannot be joined to the pocket table, which is keyed by the **registry's** codes - so the test installs the kinds in the
+world first.

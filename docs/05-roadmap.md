@@ -326,10 +326,12 @@ the reference wraps the result in a **container** | **302** | **item containment
 the byproducts are drawn from an **inline `byproduct_group`** | **14** | the group model at load time and a draw at craft time - `{"item": "arrow_wood_heavy", "count": [0, 4]}` |
 unexplained | **0** | - |
 
-**So P3's next two pieces are named:** item containment (302 batches, and it is what `contained` recipes need), then `byproduct_group` (14 batches, and it needs the
-item-group model that already exists for **named** groups to grow an **inline** form).
+**Both of those are now in, and the counts say so.** *Item containment*: **151** of the corpus's 6,291 recipes name a container, which is exactly the **302** batches the dump
+disagreed on (one per batch of one and of two), and `fill_container` now makes the container and puts the result inside it through `containment::put_inside`. *Inline groups*:
+`byproduct_group` is read as a range and drawn once per batch. The loader's product and the dump's now agree for **12,582 of 12,582** batches with **zero** unexplained, and the
+corpus test that proves it is `content_suite::crafting_results`.
 
-**What P3 still lacks beyond those:** the **charge** half of the fifth-percent hook (the hook exists and the proficiencies use it; the tool charges are still spent at the
+**What P3 still lacks, corrected at round 429** - the sentence that used to stand here named containment and groups, and both are done: the **charge** half of the fifth-percent hook (the hook exists and the proficiencies use it; the tool charges are still spent at the
 finish), the **skill** ticks moved onto the same boundary, focus's other two equilibrium inputs, and the container eligibility rule for liquids.
 
 ### Where the work stands after the dialogue census (updated at round 992)

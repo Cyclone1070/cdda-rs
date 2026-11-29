@@ -333,6 +333,28 @@ fn fill_container(
     let names = crate::item_registry::snapshot(world);
     // The container is given first, because the contents need something to point at.
     let jar = give_to_crafter(world, crafter, container, 1, &names);
+    // **A container that cannot hold the result gets none of it.** Reference: `item::put_in` refuses through `item_pocket::can_contain` (`item_pocket.cpp:1435-1610`), and a recipe
+    // whose result is a liquid or a gas needs a pocket that is watertight or airtight respectively (`:1398-1406`) - a jar that leaks is still made, and the water lands beside it
+    // rather than in it. Asking here is the same question the pocket asks, of the liquid's phase and the container's own data.
+    let holds_it = {
+        let phase = crate::item_registry::phase_of(world, kind);
+        let pockets = crate::item_registry::pocket_specs_of(world, container);
+        // **A kind the pocket table says nothing about is not refused for lack of data**: the data's silence is not a leak, and a scenario that builds a jar by hand has told the
+        // port nothing about its pockets. A kind whose data *does* state pockets answers from them.
+        pockets.is_empty()
+            || pockets.iter().any(|spec| {
+                let shape = crate::containment::shape_of(spec);
+                crate::pockets::will_hold(shape, phase).is_none()
+                    && crate::pockets::fits(
+                        shape,
+                        crate::pockets::Contents::default(),
+                        crate::item_registry::volume_of(world, kind),
+                        i32::try_from(crate::item_registry::weight_of(world, kind))
+                            .unwrap_or(i32::MAX),
+                        None,
+                    ) == crate::pockets::Fits::Yes
+            })
+    };
     for _ in 0..charges.max(1) {
         let made = world
             .spawn((
@@ -347,7 +369,9 @@ fn fill_container(
                 },
             ))
             .id();
-        crate::containment::put_inside(world, made, jar);
+        if holds_it {
+            crate::containment::put_inside(world, made, jar);
+        }
     }
 }
 
