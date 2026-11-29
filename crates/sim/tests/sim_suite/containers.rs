@@ -155,21 +155,23 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
         capacity_ml: 10_000,
         max_weight_g: 1_500,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, first, bag, 0, pocket),
+        cdda_sim::containment::put_in_pocket(&mut world, first, bag, 0, pocket, None),
         Ok(()),
         "**the first rock goes in**"
     );
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 0, pocket),
+        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 0, pocket, None),
         Err(cdda_sim::pockets::Fits::TooHeavy),
         "**and the second would make it too heavy**"
     );
     // **Another pocket has its own room**, so the same rock goes there.
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 1, pocket),
+        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 1, pocket, None),
         Ok(()),
         "**a second pocket is a second allowance**"
     );
@@ -178,10 +180,12 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
         capacity_ml: 10_000,
         max_weight_g: 100_000,
         max_item_ml: Some(1_000),
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 2, snug),
+        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 2, snug, None),
         Err(cdda_sim::pockets::Fits::TooBigForThePocket),
         "**the shape comes first**"
     );
@@ -282,7 +286,7 @@ fn a_container_s_limits_come_from_its_data() {
     let first_rock = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
     let tight = cdda_sim::containment::shape_of(&specs[0]);
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, first_rock, bag, 0, tight),
+        cdda_sim::containment::put_in_pocket(&mut world, first_rock, bag, 0, tight, None),
         Ok(()),
         "**the first pocket has room and weight to spare**"
     );
@@ -294,7 +298,8 @@ fn a_container_s_limits_come_from_its_data() {
             first_rock,
             bag,
             1,
-            cdda_sim::containment::shape_of(&specs[1])
+            cdda_sim::containment::shape_of(&specs[1]),
+            None
         ),
         Ok(()),
         "**the second pocket has its own room**"
@@ -316,7 +321,7 @@ fn a_container_s_limits_come_from_its_data() {
     let boulder = cdda_sim::item_registry::id_of(&mut world, "boulder").expect("the boulder");
     let heavy = cdda_sim::drop_item(&mut world, (0, 0), boulder, 1);
     assert_eq!(
-        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 0, tight),
+        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 0, tight, None),
         Err(cdda_sim::pockets::Fits::TooHeavy),
         "**the first pocket's weight limit refuses it**"
     );
@@ -326,7 +331,8 @@ fn a_container_s_limits_come_from_its_data() {
             heavy,
             bag,
             1,
-            cdda_sim::containment::shape_of(&specs[1])
+            cdda_sim::containment::shape_of(&specs[1]),
+            None
         ),
         Err(cdda_sim::pockets::Fits::NoRoom),
         "**and the second pocket's capacity refuses it**"
@@ -338,5 +344,67 @@ fn a_container_s_limits_come_from_its_data() {
         cdda_sim::containment::shape_of(&long).max_item_ml,
         None,
         "**millimetres are not millilitres**"
+    );
+}
+
+/// **A pocket's shape is a length as well as a width and a weight**, and a thing of unknown length is not measured as zero.
+///
+/// Reference: `item_pocket::can_contain` compares `it.length()` against `data->max_item_length` and `data->min_item_length` (`item_pocket.cpp:1418-1427`), between the item-volume
+/// check and the weight check. A pocket that states a minimum refuses anything shorter, which is how a sheath refuses a toothpick; a caller who cannot measure the thing passes
+/// **no** length, and then neither check runs - measuring an unknown as zero would refuse everything.
+#[test]
+fn a_pocket_measures_length_as_its_own_limit() {
+    let pocket = cdda_sim::pockets::Pocket {
+        capacity_ml: 10_000,
+        max_weight_g: 10_000,
+        max_item_ml: None,
+        max_item_length_mm: 500,
+        min_item_length_mm: 100,
+        holster: false,
+    };
+    let room = cdda_sim::pockets::Contents::default();
+    // **A thing of three hundred millimetres fits.**
+    assert_eq!(
+        cdda_sim::pockets::fits(pocket, room, 1_000, 1_000, Some(300)),
+        cdda_sim::pockets::Fits::Yes,
+        "**between the two limits it fits**"
+    );
+    // **Too long and too short are different refusals**, which is what the two numbers mean.
+    assert_eq!(
+        cdda_sim::pockets::fits(pocket, room, 1_000, 1_000, Some(900)),
+        cdda_sim::pockets::Fits::TooLong,
+        "**longer than the pocket is too long**"
+    );
+    assert_eq!(
+        cdda_sim::pockets::fits(pocket, room, 1_000, 1_000, Some(50)),
+        cdda_sim::pockets::Fits::TooShort,
+        "**shorter than its minimum is too short**"
+    );
+    // **An unknown length skips both checks**, which is the difference between "not measured" and "measured as zero".
+    assert_eq!(
+        cdda_sim::pockets::fits(pocket, room, 1_000, 1_000, None),
+        cdda_sim::pockets::Fits::Yes,
+        "**what cannot be measured is not refused**"
+    );
+    // **And a pocket that states no limits takes any length.**
+    let open = cdda_sim::pockets::Pocket {
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
+        ..pocket
+    };
+    assert_eq!(
+        cdda_sim::pockets::fits(open, room, 1_000, 1_000, Some(50_000)),
+        cdda_sim::pockets::Fits::Yes,
+        "**no limit, no refusal**"
+    );
+    // **The length is asked before the weight**, as the reference orders it: a thing too long **and** too heavy is refused for its length.
+    let fragile = cdda_sim::pockets::Pocket {
+        max_weight_g: 100,
+        ..pocket
+    };
+    assert_eq!(
+        cdda_sim::pockets::fits(fragile, room, 1_000, 5_000, Some(900)),
+        cdda_sim::pockets::Fits::TooLong,
+        "**the shape is asked before the weight**"
     );
 }

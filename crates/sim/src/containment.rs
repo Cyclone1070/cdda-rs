@@ -163,6 +163,7 @@ pub fn put_in_pocket(
     container: bevy_ecs::prelude::Entity,
     pocket: usize,
     shape: crate::pockets::Pocket,
+    thing_length_mm: Option<i32>,
 ) -> Result<(), crate::pockets::Fits> {
     let Some(item) = world.get::<GroundItem>(thing).cloned() else {
         return Err(crate::pockets::Fits::TooBigForThePocket);
@@ -195,7 +196,7 @@ pub fn put_in_pocket(
         )
         .unwrap_or(i32::MAX);
     }
-    match crate::pockets::fits(shape, held, volume_ml, weight_g) {
+    match crate::pockets::fits(shape, held, volume_ml, weight_g, thing_length_mm) {
         crate::pockets::Fits::Yes => {
             if !put_inside(world, thing, container) {
                 return Err(crate::pockets::Fits::AlreadyFull);
@@ -224,12 +225,23 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
         reason = "a pocket's weight limit in grams is a small count"
     )]
     let max_weight_g = spec.max_weight_grams as i32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a pocket's longest and shortest sides are small counts in millimetres"
+    )]
+    let max_item_length_mm = spec.max_length_mm as i32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a pocket's longest and shortest sides are small counts in millimetres"
+    )]
+    let min_item_length_mm = spec.min_length_mm as i32;
     crate::pockets::Pocket {
         capacity_ml,
         max_weight_g,
-        // **The length limit is a length, and this shape asks for a volume.** `pocket_data::max_item_length` is compared against the item's longest side
-        // (`item_pocket.cpp:1550-1560`), while [`crate::pockets::Pocket::max_item_ml`] is a cubic measure the port's fit rule has no counterpart for; copying one into the other
-        // would compare millimetres against millilitres and answer confidently. Declared, not faked: the weight and the capacity are exact, and the length is not yet modelled.
+        max_item_length_mm,
+        min_item_length_mm,
+        // **The shape's volume limit stays unknown.** `pocket_data::max_item_length` is a length and is now compared as one, in millimetres; the reference's other size limit is
+        // an **item volume** (`max_item_volume`, `item_pocket.cpp:1408-1416`), which the port's `Pocket` has no field for, so it is left unset rather than filled with a length.
         max_item_ml: None,
         holster: spec.holster,
     }

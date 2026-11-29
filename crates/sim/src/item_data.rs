@@ -30,6 +30,10 @@ pub fn pockets_of(specs: &[PocketSpec]) -> Vec<Pocket> {
             max_weight_g: spec.max_weight_grams as i32,
             #[allow(clippy::cast_possible_truncation)]
             max_item_ml: spec.max_item_volume_ml.map(|most| most as i32),
+            #[allow(clippy::cast_possible_truncation)]
+            max_item_length_mm: spec.max_length_mm as i32,
+            #[allow(clippy::cast_possible_truncation)]
+            min_item_length_mm: spec.min_length_mm as i32,
             holster: spec.holster,
         })
         .collect()

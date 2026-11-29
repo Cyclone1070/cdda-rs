@@ -18,6 +18,11 @@ pub struct Pocket {
     pub max_weight_g: i32,
     /// The biggest single thing it takes, in millilitres; [`None`] when it does not care.
     pub max_item_ml: Option<i32>,
+    /// The longest thing it takes, in millimetres; zero when it does not care (`pocket_data::max_item_length`, `item_pocket.cpp:1418`).
+    pub max_item_length_mm: i32,
+    /// The shortest thing it takes, in millimetres; zero when it does not care (`pocket_data::min_item_length`, `item_pocket.cpp:1423`). A pocket that states a minimum takes
+    /// nothing shorter, which is how a sheath refuses a toothpick.
+    pub min_item_length_mm: i32,
     /// Whether it holds exactly one thing, like a holster.
     pub holster: bool,
 }
@@ -46,6 +51,10 @@ pub enum Fits {
     TooHeavy,
     /// The pocket takes one thing and already has it.
     AlreadyFull,
+    /// It is longer than the pocket's shape allows (`ERR_TOO_BIG`, "item is too long").
+    TooLong,
+    /// It is shorter than the pocket's minimum (`ERR_TOO_SMALL`, "item is too short").
+    TooShort,
 }
 
 /// Whether a thing fits in a pocket that already holds something.
@@ -53,7 +62,13 @@ pub enum Fits {
 /// Reference: `can_contain`, in the order it tests - the holster first (`item_pocket.cpp:1545`), then weight
 /// (`:1559`), then volume (`:1564`), then the one-item limit.
 #[must_use]
-pub fn fits(pocket: Pocket, held: Contents, thing_volume_ml: i32, thing_weight_g: i32) -> Fits {
+pub fn fits(
+    pocket: Pocket,
+    held: Contents,
+    thing_volume_ml: i32,
+    thing_weight_g: i32,
+    thing_length_mm: Option<i32>,
+) -> Fits {
     if pocket.holster && held.count > 0 {
         return Fits::AlreadyFull;
     }
@@ -62,6 +77,16 @@ pub fn fits(pocket: Pocket, held: Contents, thing_volume_ml: i32, thing_weight_g
         .is_some_and(|most| thing_volume_ml > most)
     {
         return Fits::TooBigForThePocket;
+    }
+    // **The two length checks sit between the size and the weight**, as they do in the reference (`item_pocket.cpp:1418-1427`). A thing of **unknown** length skips both rather
+    // than being measured as zero: zero would be shorter than any minimum and would refuse everything a caller could not measure.
+    if let Some(length) = thing_length_mm {
+        if pocket.max_item_length_mm > 0 && length > pocket.max_item_length_mm {
+            return Fits::TooLong;
+        }
+        if pocket.min_item_length_mm > 0 && length < pocket.min_item_length_mm {
+            return Fits::TooShort;
+        }
     }
     if pocket.max_weight_g > 0 && held.weight_g + thing_weight_g > pocket.max_weight_g {
         return Fits::TooHeavy;

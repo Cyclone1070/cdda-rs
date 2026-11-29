@@ -42652,3 +42652,20 @@ a mutation that passes is almost always a case the test does not have.
 
 **Also corrected**: putting the same thing into a second pocket is a **move**, not a duplicate - `can_contain` asks about the pocket, not about where the thing came from. The test
 asserts one rock and a pocket index that changed, which is what the reference's `put_in` would do.
+
+## A pocket's length (round 425)
+
+The fit rule asks about **length** now, between the item-volume check and the weight, as `item_pocket::can_contain` does (`item_pocket.cpp:1418-1427`): longer than
+`max_item_length` is `TooLong`, shorter than `min_item_length` is `TooShort`, and the two are different refusals because the two numbers mean different things - a sheath with a
+minimum refuses a toothpick while a bag's maximum refuses a branch.
+
+`Pocket` carries both limits and `shape_of` copies them from the pocket's data, so the declared gap from round 424 is closed. The reference's **other** size limit is an item
+**volume** (`max_item_volume`, `:1408-1416`), which the port's `Pocket` still has no field for; that one stays declared rather than being filled with a length.
+
+**The subtle case, and the reason the argument is an `Option`**: a caller who cannot measure the thing passes **no** length, and then neither check runs. Measuring an unknown as
+zero would be shorter than any minimum and would refuse everything a caller could not measure - the "absence read as zero" mistake the architecture names.
+
+**Three mutations fail**: the checks dropped, the unknown measured as zero, and the length moved after the weight (which is the order the reference does **not** use).
+
+**A process note**: this round's call-site churn is what makes a wide rule change expensive - `fits` and `put_in_pocket` each gained a parameter, and five test modules had to be
+threaded. It was mechanical, and it is worth doing for a rule rather than bolting a second overload beside the first.

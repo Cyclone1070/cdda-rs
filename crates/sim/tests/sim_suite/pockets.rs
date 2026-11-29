@@ -13,6 +13,8 @@ fn pocket(capacity_ml: i32, max_weight_g: i32) -> Pocket {
         capacity_ml,
         max_weight_g,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     }
 }
@@ -20,7 +22,13 @@ fn pocket(capacity_ml: i32, max_weight_g: i32) -> Pocket {
 #[test]
 fn a_thing_that_fits_goes_in() {
     assert_eq!(
-        fits(pocket(2_000, 5_000), Contents::default(), 1_500, 1_000),
+        fits(
+            pocket(2_000, 5_000),
+            Contents::default(),
+            1_500,
+            1_000,
+            None
+        ),
         Fits::Yes
     );
 }
@@ -33,12 +41,12 @@ fn a_thing_bigger_than_the_room_left_does_not() {
         weight_g: 100,
     };
     assert_eq!(
-        fits(pocket(2_000, 5_000), half_full, 900, 100),
+        fits(pocket(2_000, 5_000), half_full, 900, 100, None),
         Fits::NoRoom,
         "1,200 + 900 is more than 2,000"
     );
     assert_eq!(
-        fits(pocket(2_000, 5_000), half_full, 800, 100),
+        fits(pocket(2_000, 5_000), half_full, 800, 100, None),
         Fits::Yes,
         "and 1,200 + 800 is exactly the pocket"
     );
@@ -47,11 +55,11 @@ fn a_thing_bigger_than_the_room_left_does_not() {
 #[test]
 fn a_thing_too_heavy_for_the_pocket_does_not() {
     assert_eq!(
-        fits(pocket(2_000, 500), Contents::default(), 100, 600),
+        fits(pocket(2_000, 500), Contents::default(), 100, 600, None),
         Fits::TooHeavy
     );
     assert_eq!(
-        fits(pocket(2_000, 500), Contents::default(), 100, 500),
+        fits(pocket(2_000, 500), Contents::default(), 100, 500, None),
         Fits::Yes,
         "exactly the limit is inside it"
     );
@@ -63,6 +71,8 @@ fn a_pocket_shaped_for_one_thing_refuses_a_second_whatever_the_room() {
         capacity_ml: 5_000,
         max_weight_g: 5_000,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: true,
     };
     let one_inside = Contents {
@@ -71,11 +81,11 @@ fn a_pocket_shaped_for_one_thing_refuses_a_second_whatever_the_room() {
         weight_g: 10,
     };
     assert_eq!(
-        fits(holster, one_inside, 10, 10),
+        fits(holster, one_inside, 10, 10, None),
         Fits::AlreadyFull,
         "a holster holds a pistol and not a pistol and a pen, however small the pen"
     );
-    assert_eq!(fits(holster, Contents::default(), 10, 10), Fits::Yes);
+    assert_eq!(fits(holster, Contents::default(), 10, 10, None), Fits::Yes);
 }
 
 #[test]
@@ -86,11 +96,13 @@ fn the_one_thing_limit_comes_before_the_room_left() {
         capacity_ml: 1_000,
         max_weight_g: 5_000,
         max_item_ml: Some(100),
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     assert_eq!(
-        fits(narrow, Contents::default(), 200, 10),
+        fits(narrow, Contents::default(), 200, 10, None),
         Fits::TooBigForThePocket
     );
-    assert_eq!(fits(narrow, Contents::default(), 100, 10), Fits::Yes);
+    assert_eq!(fits(narrow, Contents::default(), 100, 10, None), Fits::Yes);
 }

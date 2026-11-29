@@ -403,6 +403,8 @@ fn a_crafted_thing_lands_in_a_pocket() {
         capacity_ml: 2_000,
         max_weight_g: 0,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     let kinds = [

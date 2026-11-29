@@ -40,6 +40,8 @@ fn bag(id: &str, volume_ml: i64, weight_g: i64, pocket_ml: i64) -> (String, i64,
                 capacity_ml: i32::try_from(pocket_ml).expect("a pocket that fits in an i32"),
                 max_weight_g: 0,
                 max_item_ml: None,
+                max_item_length_mm: 0,
+                min_item_length_mm: 0,
                 holster: false,
             }]
         } else {
@@ -530,12 +532,16 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
         capacity_ml: 100,
         max_weight_g: 0,
         max_item_ml: Some(100),
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     let wanted = Pocket {
         capacity_ml: 4_000,
         max_weight_g: 0,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     let kinds = [
@@ -613,6 +619,8 @@ fn a_pocket_fills_up() {
         capacity_ml: 1_000,
         max_weight_g: 0,
         max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
         holster: false,
     };
     let kinds = [

@@ -1276,7 +1276,8 @@ pub fn can_stash(
     for (entity, kind) in worn {
         for (index, pocket) in names.pockets_of(kind).iter().enumerate() {
             let held = filled.get(&(entity, index)).copied().unwrap_or_default();
-            if crate::pockets::fits(*pocket, held, volume_ml, weight_g) == crate::pockets::Fits::Yes
+            if crate::pockets::fits(*pocket, held, volume_ml, weight_g, None)
+                == crate::pockets::Fits::Yes
             {
                 return Some((entity, index));
             }
