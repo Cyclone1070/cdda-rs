@@ -293,3 +293,45 @@ fn a_road_beside_the_new_street_is_turned_to_meet_it() {
         "and the new tile answers north as well as east - it is the path's first tile, so it has no west segment"
     );
 }
+
+/// **A city street sprouts side streets, and they are roads too.**
+///
+/// Reference: `overmap::build_city_street` (`overmap.cpp:6232-6309`): the straight run is laid first, then walked again to sprout a left and a right street every block width
+/// while at least two tiles remain. The test asks the question the rule answers - is there road **off the main line**? - rather than a count, because the count depends on every
+/// die the walk takes and the shape does not.
+#[test]
+fn a_city_street_sprouts_side_streets() {
+    let mut world = a_world(&[]);
+    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(7));
+    let mut rolls = cdda_core_types::rng::Rolls::new(7);
+    let laid = cdda_sim::street_layout::build_city_street(
+        &mut world,
+        &cdda_sim::street_layout::Streets {
+            connection: &a_road(),
+            locations: &the_locations(),
+        },
+        (90, 90),
+        5,
+        cdda_sim::street_layout::Direction::East,
+        2,
+        &mut rolls,
+    );
+    assert!(laid > 0, "the street wrote terrain");
+    assert!(
+        cdda_sim::overmap::terrain_at(&world, (90, 90)).is_some_and(|id| id.starts_with("road")),
+        "the main street starts at the source"
+    );
+    // The main line runs east along y = 90; a branch is any road **off that line**, anywhere the tree reached.
+    let road_at = |y: i32| {
+        (85..100).any(|x| {
+            cdda_sim::overmap::terrain_at(&world, (x, y)).is_some_and(|id| id.starts_with("road"))
+        })
+    };
+    // **Both sides, not just one**: the walk sprouts a left street and a right one at every block, so a tree that grew on one side only is a bug the
+    // weaker "any road off the line" assertion could not see - and the mutation that removed the left branch proved it.
+    let beside = (85..90).any(road_at) && (91..100).any(road_at);
+    assert!(
+        beside,
+        "**the tree has branches**: something off the east-west line is road"
+    );
+}

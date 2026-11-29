@@ -43100,3 +43100,18 @@ the mutation replace silently did not match the formatted source, so the run "pa
 trap as a piped gate that hides a failure.
 
 **Still not ported**: the path's ends connecting outward to the overmap above (`connections_out`), which is bookkeeping about a neighbouring overmap the port does not have.
+
+## A city street grows branches (round 456)
+
+`overmap::build_city_street` (`overmap.cpp:6232-6309`) is the rule that turns a straight run into a town: lay the street, write it, then **walk it again** to sprout. Every
+`block_width` tiles, while at least two remain, a street turns left and another turns right, each shorter by one to three; blocks alternate wide and thin; at the end of the town's
+radius the street turns once more at random, and one time in five it also runs the other way.
+
+The port had `lay_out_street` (the walk) and `write_connection` (the write) and nothing that used them together, so no town had a branch.
+
+**The first version of the test proved less than it claimed.** It asked whether *any* road stood off the main line - which the right-hand branch alone satisfies. The mutation that
+deleted the left branch **passed**. The test now asks for roads on **both** sides, and that mutation fails. This is the fifth time in eleven rounds that an assertion on "something
+happened" hid "the wrong half happened"; the pattern is worth naming in the docs because it keeps costing a cycle each time.
+
+**Not ported, and named in the function's own docs**: `place_building` (`:6288-6293`), which hangs a building on either side of every tile - the overmap's special placement, a
+subsystem with its own rules - and the manhole (`:6283-6285`), which needs a four-way crossing to exist first.

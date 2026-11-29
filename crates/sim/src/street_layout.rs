@@ -321,3 +321,142 @@ fn has_segment(line: usize, dir: Direction) -> bool {
 fn is_straight(line: usize) -> bool {
     matches!(line, 1 | 2 | 4 | 5 | 8 | 10)
 }
+
+impl Direction {
+    /// A quarter turn to the left: `om_direction::turn_left`.
+    #[must_use]
+    pub fn turn_left(self) -> Self {
+        match self {
+            Self::North => Self::West,
+            Self::East => Self::North,
+            Self::South => Self::East,
+            Self::West => Self::South,
+        }
+    }
+
+    /// A quarter turn to the right: `om_direction::turn_right`.
+    #[must_use]
+    pub fn turn_right(self) -> Self {
+        self.turn_left().opposite()
+    }
+
+    /// One of the two turns beside this way, by the dice: `om_direction::turn_random`.
+    #[must_use]
+    pub fn turn_random(self, rolls: &mut cdda_core_types::rng::Rolls) -> Self {
+        if rolls.one_in(2) {
+            self.turn_left()
+        } else {
+            self.turn_right()
+        }
+    }
+}
+
+/// The connection a city's streets are made of, and where it may cross.
+///
+/// It travels as one value because it is one thing: a street is always a subtype of **this** connection laid on **these** locations, and a call that separated them could be
+/// given a road that does not belong to the town.
+pub struct Streets<'a> {
+    /// The connection being laid (`local_road`, `local_rail`).
+    pub connection: &'a Connection,
+    /// The places its subtypes may cross, by id.
+    pub locations: &'a BTreeMap<String, Location>,
+}
+
+/// **Grows a city street**: the straight run, the side streets that sprout from it, and the turn it takes at the edge of town.
+///
+/// Reference: `overmap::build_city_street` (`overmap.cpp:6232-6309`). A street is laid with [`lay_out_street`], written with [`write_connection`], and then **walked again** to
+/// sprout: every `block_width` tiles one more in (while at least two remain) a street turns left and another turns right, each a little shorter than this one. When the walk
+/// reaches the end of the town's radius, the street turns once more at random - and one time in five it also runs the other way - which is what makes a grid of blocks rather
+/// than a single cross.
+///
+/// **What is not ported** is `place_building` (`:6288-6293`), which hangs a building on either side of every tile as the walk passes. That is the overmap's special placement, a
+/// subsystem of its own with its own rules (the building chance, the town's population, the map of already-placed specials); this function takes the street and leaves the
+/// buildings to it. The manhole (`:6283-6285`) is not written either, because it needs the line mask to be the four-way one, which only a crossing produces.
+///
+/// Answers how many tiles the street and its children wrote.
+pub fn build_city_street(
+    world: &mut World,
+    streets: &Streets<'_>,
+    from: (i32, i32),
+    size: i32,
+    direction: Direction,
+    block_width: i32,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> usize {
+    let connection = streets.connection;
+    let locations = streets.locations;
+    let path = lay_out_street(
+        world,
+        connection,
+        locations,
+        from,
+        direction,
+        size.saturating_add(1),
+    );
+    if path.len() <= 1 {
+        return 0;
+    }
+    let mut laid = write_connection(world, connection, locations, &path);
+    let mut c = size;
+    let mut croad = size;
+    // **Blocks alternate wide and thin** (`:6256`): a street that is wide at its last level sprouts thin ones, and the other way round.
+    let new_width = if block_width == 2 {
+        3 + rolls.rng(0, 2)
+    } else {
+        2
+    };
+    for at in path.iter().skip(1) {
+        c -= 1;
+        if c >= 2 && c < croad - block_width {
+            croad = c;
+            let mut left = size - (1 + rolls.rng(0, 2));
+            let mut right = size - (1 + rolls.rng(0, 2));
+            // **A one-tile street is a nub, not a street** (`:6268-6273`): it would be a single square of road hanging off the side.
+            if left == 1 {
+                left += 1;
+            }
+            if right == 1 {
+                right += 1;
+            }
+            laid += build_city_street(
+                world,
+                streets,
+                *at,
+                left,
+                direction.turn_left(),
+                new_width,
+                rolls,
+            );
+            laid += build_city_street(
+                world,
+                streets,
+                *at,
+                right,
+                direction.turn_right(),
+                new_width,
+                rolls,
+            );
+        }
+    }
+    // **At the edge of town the street turns** (`:6296-6308`), which is what makes a neighbourhood out of a line.
+    let shorter = size - (1 + rolls.rng(0, 2));
+    if shorter >= 2
+        && c == 0
+        && let Some(last) = path.last().copied()
+    {
+        let chosen = direction.turn_random(rolls);
+        laid += build_city_street(world, streets, last, shorter, chosen, block_width, rolls);
+        if rolls.one_in(5) {
+            laid += build_city_street(
+                world,
+                streets,
+                last,
+                shorter,
+                chosen.opposite(),
+                new_width,
+                rolls,
+            );
+        }
+    }
+    laid
+}
