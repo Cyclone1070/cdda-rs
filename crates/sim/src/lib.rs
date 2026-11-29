@@ -3042,7 +3042,12 @@ pub fn items_at(world: &mut World, square: (i32, i32)) -> Vec<Entity> {
         for (entity, at, _) in query.iter(world) {
             // Something inside a container is not lying on the square, whatever square its container is
             // standing on. Without this, a craft that holds its own parts looks like it left them there.
-            if at.x == square.0 && at.y == square.1 && world.get::<Inside>(entity).is_none() {
+            if at.x == square.0
+                && at.y == square.1
+                && world
+                    .get::<crate::containment::ContainedIn>(entity)
+                    .is_none()
+            {
                 found.push(entity);
             }
         }
@@ -4967,9 +4972,11 @@ impl ItemFacts {
     }
 }
 
-/// Marks an item as being inside a container.
-#[derive(Debug, Clone, Copy, Component)]
-pub struct Inside(pub Entity);
+/// **Being inside something is one relation**, [`crate::containment::ContainedIn`], whether the container is another item or a container entity.
+///
+/// This module used to define its own `Inside( Entity )` beside it, so the port had **two** answers to "what is in what" and every query had to ask both. The pocket an item went
+/// into is still [`PocketNumber`], carried beside the relation rather than inside it, because a thing put in by hand has no pocket.
+pub use crate::containment::ContainedIn;
 
 /// **The worker who has taken this thing for a job.**
 ///
@@ -5283,7 +5290,7 @@ pub fn insert_into(
     item: Entity,
     facts_of: impl Fn(Entity) -> ItemFacts,
 ) -> Result<(), InsertError> {
-    if world.get::<Inside>(item).is_some() {
+    if world.get::<crate::containment::ContainedIn>(item).is_some() {
         return Err(InsertError::AlreadyInside);
     }
     let Some(capacity) = world.get::<Container>(container).cloned() else {
@@ -5301,7 +5308,7 @@ pub fn insert_into(
         .map(|pocket| pocket.capacity_ml)
         .collect();
     let occupants: Vec<(Entity, usize)> = world
-        .query::<(Entity, &Inside, &PocketNumber)>()
+        .query::<(Entity, &crate::containment::ContainedIn, &PocketNumber)>()
         .iter(world)
         .filter(|(_, inside, _)| inside.0 == container)
         .map(|(entity, _, PocketNumber(index))| (entity, *index))
@@ -5351,9 +5358,10 @@ pub fn insert_into(
         }
         return Err(InsertError::AnyOf { messages });
     };
-    world
-        .entity_mut(item)
-        .insert((Inside(container), PocketNumber(index)));
+    world.entity_mut(item).insert((
+        crate::containment::ContainedIn(container),
+        PocketNumber(index),
+    ));
     Ok(())
 }
 
@@ -5361,7 +5369,10 @@ pub fn insert_into(
 #[must_use]
 pub fn contents(world: &mut World, container: Entity) -> Vec<Entity> {
     let mut found = Vec::new();
-    for (entity, inside) in world.query::<(Entity, &Inside)>().iter(world) {
+    for (entity, inside) in world
+        .query::<(Entity, &crate::containment::ContainedIn)>()
+        .iter(world)
+    {
         if inside.0 == container {
             found.push(entity);
         }
@@ -5372,7 +5383,9 @@ pub fn contents(world: &mut World, container: Entity) -> Vec<Entity> {
 
 /// Takes an item out of whatever holds it.
 pub fn take_out(world: &mut World, item: Entity) {
-    world.entity_mut(item).remove::<Inside>();
+    world
+        .entity_mut(item)
+        .remove::<crate::containment::ContainedIn>();
 }
 
 /// What an item weighs, contents included.
@@ -6277,12 +6290,12 @@ pub fn fill_container(
 ///
 /// [`InsertError::AlreadyInside`] if the item already has a parent.
 pub fn force_into(world: &mut World, container: Entity, item: Entity) -> Result<(), InsertError> {
-    if world.get::<Inside>(item).is_some() {
+    if world.get::<crate::containment::ContainedIn>(item).is_some() {
         return Err(InsertError::AlreadyInside);
     }
     world
         .entity_mut(item)
-        .insert((Inside(container), PocketNumber(0)));
+        .insert((crate::containment::ContainedIn(container), PocketNumber(0)));
     Ok(())
 }
 

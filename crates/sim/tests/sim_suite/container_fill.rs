@@ -37,7 +37,11 @@ fn make_box(world: &mut World, capacity_ml: i64) -> Entity {
 }
 
 fn loose(world: &mut World) -> usize {
-    let mut query = world.query::<(&Position, &GroundItem, Option<&cdda_sim::Inside>)>();
+    let mut query = world.query::<(
+        &Position,
+        &GroundItem,
+        Option<&cdda_sim::containment::ContainedIn>,
+    )>();
     query
         .iter(world)
         .filter(|(at, item, inside)| {

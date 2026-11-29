@@ -943,3 +943,40 @@ fn a_type_name_is_defined_once_unless_it_means_two_things() {
 fn seen_count(duplicated: &[(&str, Vec<String>)]) -> usize {
     duplicated.iter().map(|(_, files)| files.len()).sum()
 }
+
+/// **Being inside something is one relation.** The port had two: `containment::ContainedIn` for a thing inside another item and `lib::Inside` for a thing inside a container entity,
+/// so every query that asked "what is in what" had to ask both or answer half the question. This gate puts a thing in each way and demands that **one** walk finds both.
+///
+/// The relation is the same because the store is: a container entity and a carried item are both entities, and what differs is the components they carry, not how you ask where
+/// their contents are.
+#[test]
+fn being_inside_something_is_one_relation() {
+    use cdda_sim::containment::{ContainedIn, contents_of};
+    use cdda_sim::{Container, ItemFacts, PocketData, PocketNumber, insert_into};
+
+    let mut world = World::new();
+    // **A container the data describes**, a box whose single pocket takes a litre.
+    let boxed = cdda_sim::drop_item(&mut world, (0, 0), cdda_sim::ItemTypeId::default(), 1);
+    world
+        .entity_mut(boxed)
+        .insert(Container::with_pockets(vec![PocketData::of(1_000)]));
+    let facts = |_entity: bevy_ecs::entity::Entity| ItemFacts::solid(100);
+    let item = cdda_sim::drop_item(&mut world, (0, 0), cdda_sim::ItemTypeId::default(), 1);
+    insert_into(&mut world, boxed, item, facts).expect("the box has room");
+    assert!(
+        world
+            .get::<ContainedIn>(item)
+            .is_some_and(|link| link.0 == boxed),
+        "**the relation names the container**"
+    );
+    assert!(
+        world.get::<PocketNumber>(item).is_some(),
+        "**and the pocket it went into is beside the relation, not inside it**"
+    );
+    // **One walk finds it**, from the module that used to know only about items inside items.
+    assert_eq!(
+        contents_of(&world, boxed),
+        vec![item],
+        "**the one relation answers for both kinds of container**"
+    );
+}

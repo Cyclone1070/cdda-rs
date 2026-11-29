@@ -42896,3 +42896,14 @@ a declared homonym with a stated reason, and a new duplicate still fails.
 
 **What this round did not touch, and what that means**: the ledger checks **names**, so it cannot see a second source of truth that has a different name - which is how the two `Skills`
 lived together for months. The architecture suite has behaviour gates for the store, the index and the globals; a **named** duplicate is only the cheapest symptom of the disease.
+
+## Being inside something is one relation (round 441)
+
+`containment::ContainedIn` (a thing inside another item) and `lib::Inside` (a thing inside a container entity) were **two answers to one question**. Every query that asked
+"what is in what" had to ask both or answer half of it - exactly the failure the name ledger cannot see, because the two names differ.
+
+`ContainedIn` is the one relation now, re-exported from the crate root, and `PocketNumber` rides **beside** it rather than inside it, because a thing put in by hand has no pocket. A
+container entity and a carried item are both entities; what differs is the components they carry, not how you ask where their contents are.
+
+**The gate is behavioural, not textual**: `being_inside_something_is_one_relation` puts a thing into a container with the container rule and then walks it out with the containment
+module's own walk - the half that used to see nothing - and demands it finds it. A ledger over names would have passed while the two relations disagreed.
