@@ -43013,3 +43013,21 @@ now answers each entity with the kind it was dropped as, and the three cases sep
 
 **Two rule paths, one answer**: `insert_into` and `put_in_pocket` both ask `check_in`/`fits`, which is a second fit rule where the architecture wants one. It is not hidden - the
 ablative branch is in both on purpose for this round - and folding them into one is the next round's work on this file.
+
+## One fit rule (round 450)
+
+The port asked `item_pocket::can_contain` in **three** places with **two** implementations: `check_in` (the store's insertion), `pockets::fits` (the wearable-pocket search and the craft
+output), and `put_in_pocket`. They could disagree, and they did - about lengths, about whether a weight limit is per item, and about what zero means.
+
+`pockets::fits` is an **adapter** now: it builds the data and hands the question to `check_in`, so there is one body of rules. What the fold exposed, in the reference's own text:
+
+- **The weight limit is two rules, not one** (`item_pocket.cpp:1571` then `:1583`): an item heavier than the pocket's capacity is "item is too heavy", and the running total of what the
+  pocket already carries plus what is arriving is "pocket is holding too much weight". `check_in` had only the first. It has both now, and the second is what stops two rocks that each
+  fit from going in together.
+- **Zero does not mean the same thing on both sides**: in the shape, `max_weight_g == 0` is "no limit"; in the store's data, `0 g` is a real mass that refuses everything. The adapter
+  translates it, and says so.
+- **"Not measured" is not zero**: `fits`'s `None` length means the caller does not know; `check_in`'s `0 mm` means the item genuinely has no length (a soft thing with nothing inside,
+  which the reference refuses as "item is too short"). The adapter zeroes the limits rather than the measurement, so both meanings survive.
+
+**Three tests failed and each failure was a real divergence**, not a signature argument: the unmeasured length, the running weight, and the craft that stopped landing in its pack because a
+zero weight limit was read as zero grams.

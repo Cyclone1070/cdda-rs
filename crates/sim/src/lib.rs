@@ -5178,7 +5178,7 @@ fn join_with_or(messages: &[String]) -> String {
 ///
 /// The first rule of [`check_in`] that refuses the thing.
 pub fn check(pocket: &PocketData, facts: &ItemFacts, remaining_ml: i64) -> Result<(), InsertError> {
-    check_in(pocket, facts, remaining_ml, false, None)
+    check_in(pocket, facts, remaining_ml, i64::MAX, false, None)
 }
 
 /// [`check`], for a pocket that may already hold something.
@@ -5190,6 +5190,7 @@ pub fn check_in(
     pocket: &PocketData,
     facts: &ItemFacts,
     remaining_ml: i64,
+    remaining_weight_grams: i64,
     occupied: bool,
     held_id: Option<&str>,
 ) -> Result<(), InsertError> {
@@ -5256,6 +5257,14 @@ pub fn check_in(
         return Err(InsertError::HolsterOccupied);
     }
     if facts.weight_grams > pocket.weight_capacity_grams {
+        return Err(InsertError::TooHeavy {
+            capacity_grams: pocket.weight_capacity_grams,
+            wanted_grams: facts.weight_grams,
+        });
+    }
+    // **The pocket's weight is a running total as well as a per-item limit** (`item_pocket.cpp:1571` then `:1583`): the second test asks what the pocket already carries plus what is
+    // arriving, which is why two rocks each under the limit can be one too many together.
+    if remaining_weight_grams < i64::MAX && facts.weight_grams > remaining_weight_grams {
         return Err(InsertError::TooHeavy {
             capacity_grams: pocket.weight_capacity_grams,
             wanted_grams: facts.weight_grams,
@@ -5344,10 +5353,13 @@ pub fn insert_into(
         .map(|(entity, _, PocketNumber(index))| (entity, *index))
         .collect();
     let mut occupants_by_pocket: BTreeMap<usize, usize> = BTreeMap::new();
+    // **What each pocket already carries, in grams**, because the weight limit is a running total as well as a per-item one.
+    let mut weight_held: BTreeMap<usize, i64> = BTreeMap::new();
     for (entity, index) in occupants {
         if let Some(slot) = room.get_mut(index) {
             *slot -= facts_of(entity).volume_ml;
         }
+        *weight_held.entry(index).or_default() += facts_of(entity).weight_grams;
         *occupants_by_pocket.entry(index).or_default() += 1;
     }
     let mut best_room: Option<i64> = None;
@@ -5363,7 +5375,16 @@ pub fn insert_into(
             .iter(world)
             .find(|(_, inside, PocketNumber(which))| inside.0 == container && *which == index)
             .map(|(entity, _, _)| facts_of(entity).id);
-        match check_in(pocket, &wanted_facts, left, occupied, held_kind.as_deref()) {
+        let held_weight = weight_held.get(&index).copied().unwrap_or(0);
+        let weight_left = pocket.weight_capacity_grams - held_weight;
+        match check_in(
+            pocket,
+            &wanted_facts,
+            left,
+            weight_left,
+            occupied,
+            held_kind.as_deref(),
+        ) {
             Ok(()) => {
                 if chosen.is_none() {
                     chosen = Some(index);

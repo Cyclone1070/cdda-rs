@@ -326,20 +326,27 @@ fn fill_container(
     let holds_it = {
         let phase = crate::item_registry::phase_of(world, kind);
         let pockets = crate::item_registry::pocket_specs_of(world, container);
-        // **A kind the pocket table says nothing about is not refused for lack of data**: the data's silence is not a leak, and a scenario that builds a jar by hand has told the
-        // port nothing about its pockets. A kind whose data *does* state pockets answers from them.
+        // **One fit rule, asked with the item's own numbers** - the same `check` the store's insertion runs, so a jar that refuses a bottle on the way in cannot accept it
+        // on the way out of a craft. The old path asked a second, narrower rule (`pockets::fits`) and the two could disagree about lengths.
+        // The length is not in the registry yet, so it stays **unmeasured** - which is what `ItemFacts::length_mm == 0` means, and the reason the length rule is skipped
+        // here rather than guessed at.
+        let facts = crate::ItemFacts {
+            volume_ml: i64::from(crate::item_registry::volume_of(world, kind)),
+            weight_grams: crate::item_registry::weight_of(world, kind),
+            phase,
+            ..crate::ItemFacts::solid(0)
+        };
         pockets.is_empty()
             || pockets.iter().any(|spec| {
-                let shape = crate::containment::shape_of(spec);
-                crate::pockets::will_hold(shape, phase).is_none()
-                    && crate::pockets::fits(
-                        shape,
-                        crate::pockets::Contents::default(),
-                        crate::item_registry::volume_of(world, kind),
-                        i32::try_from(crate::item_registry::weight_of(world, kind))
-                            .unwrap_or(i32::MAX),
-                        None,
-                    ) == crate::pockets::Fits::Yes
+                // **The length limits are zeroed because the registry has no lengths yet**: asking them against a zero would refuse every craft into a pocket with a minimum,
+                // which is the same "unknown is not zero" distinction the store's own adapter keeps.
+                let data = crate::PocketData {
+                    max_item_length_mm: 0,
+                    min_item_length_mm: 0,
+                    ..crate::PocketData::from_spec(spec)
+                };
+                let left = data.capacity_ml;
+                crate::check(&data, &facts, left).is_ok()
             })
     };
     for _ in 0..charges.max(1) {
