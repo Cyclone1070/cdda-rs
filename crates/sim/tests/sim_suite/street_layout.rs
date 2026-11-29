@@ -335,3 +335,31 @@ fn a_city_street_sprouts_side_streets() {
         "**the tree has branches**: something off the east-west line is road"
     );
 }
+
+/// **A street is city ground.**
+///
+/// Reference: `overmap::lay_out_street` marks every tile the walk reaches as a city tile (`overmap.cpp:6682`, `city_tiles.insert( pos.xy() )`), which is how a town's extent grows
+/// with its streets. The port laid the terrain and left the city set empty, so a generated town was nowhere: `is_in_city` answered false on its own high street, and every rule
+/// that asks "is this in town" - item spawns, monster groups, the village check - was answering about an empty map.
+#[test]
+fn a_street_is_city_ground() {
+    let mut world = a_world(&[]);
+    cdda_sim::street_layout::write_connection(
+        &mut world,
+        &a_road(),
+        &the_locations(),
+        &[(20, 20), (21, 20)],
+    );
+    assert!(
+        cdda_sim::cities::is_in_city(&world, (20, 20)),
+        "**the street's own tile is in the city**"
+    );
+    assert!(
+        cdda_sim::cities::is_in_city(&world, (21, 20)),
+        "and so is every tile it reaches"
+    );
+    assert!(
+        !cdda_sim::cities::is_in_city(&world, (20, 22)),
+        "and the field beside it is not"
+    );
+}

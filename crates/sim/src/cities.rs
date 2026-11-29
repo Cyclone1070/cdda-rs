@@ -22,6 +22,17 @@ pub fn set_tiles(world: &mut World, tiles: impl IntoIterator<Item = (i32, i32)>)
     }
 }
 
+/// Adds tiles to the city, as the generator does when it lays a street or hangs a building off one.
+///
+/// Reference: `city_tiles.insert( ... )` (`overmap.cpp:6135,6144,6222,6682`): the set is built **as the town is drawn** - the centre, each street tile, each built-on tile - and
+/// never recomputed. The port's set is the same set, so a rule that asks "is this in town" sees the town the generator drew.
+pub fn mark_tiles(world: &mut World, tiles: impl IntoIterator<Item = (i32, i32)>) {
+    let holder = crate::singletons::singleton::<CityTiles, TheCityTiles>(world);
+    if let Some(mut held) = world.get_mut::<CityTiles>(holder) {
+        held.0.extend(tiles);
+    }
+}
+
 /// Whether an overmap tile belongs to a city.
 ///
 /// Reference: `overmap::is_in_city` (`overmap.cpp:4228-4236`): membership of the tile set, and `false` when no city has been laid out.

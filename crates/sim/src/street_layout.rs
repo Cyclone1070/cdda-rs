@@ -273,6 +273,8 @@ pub fn write_connection(
             line |= segment(dir);
         }
         crate::overmap::set_terrain(world, *at, &format!("{}{}", subtype.terrain, shape(line)));
+        // **The street is city ground** (`overmap.cpp:6682`): the walk marks every tile it reaches, which is how a town's extent grows with its streets.
+        crate::cities::mark_tiles(world, [*at]);
         laid += 1;
     }
     laid

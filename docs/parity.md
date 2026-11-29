@@ -43115,3 +43115,15 @@ happened" hid "the wrong half happened"; the pattern is worth naming in the docs
 
 **Not ported, and named in the function's own docs**: `place_building` (`:6288-6293`), which hangs a building on either side of every tile - the overmap's special placement, a
 subsystem with its own rules - and the manhole (`:6283-6285`), which needs a four-way crossing to exist first.
+
+## A street is city ground (round 457)
+
+`overmap::lay_out_street` marks every tile its walk reaches as a city tile (`overmap.cpp:6682`), and that is how a town's extent grows with its streets. The port laid the terrain
+and left the city set empty: a generated town was **nowhere**. `is_in_city` answered false on the town's own high street, so every rule that asks "is this in town" - item spawns,
+monster groups, the village check at `conditions.rs` - was answering about an empty map.
+
+`cities::mark_tiles` adds tiles to the set the way the generator does, and `write_connection` marks each tile it writes. `set_tiles` stays for tests that want to say what the city
+is; `mark_tiles` is what generation uses, because the set is built as the town is drawn and never recomputed.
+
+**The test names the failure in the words that would have found it sooner**: not "the tile is marked" but "the street's own tile is in the city" - which is the question a survivor's
+item spawn actually asks.
