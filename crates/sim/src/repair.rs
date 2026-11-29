@@ -335,3 +335,44 @@ pub fn repair_items_needed(base_volume_ml: i32, cost_scaling: f64, checking: boo
     let needed = count as i32;
     needed.max(1)
 }
+
+/// **Which patch a repair spends**, and spending it.
+///
+/// Reference: `repair_item_actor::handle_components` (`iuse_actor.cpp:3204-3245`) builds the list of every valid patch the survivor has enough of, in the order the tool's
+/// materials gave them, and hands it to `consume_items` - which, for anyone who is **not** the player being asked, takes the **first** candidate it can (`select_item_component`,
+/// `crafting.cpp:1893-1912`: one candidate is that candidate, and an NPC takes `player_has[0]` without a menu). So the port's answer is "the first patch in the data's order that the
+/// survivor really has enough of, carried before lying on the ground", and no roll decides it.
+///
+/// # Panics
+///
+/// Panics never: a patch that is not there is skipped.
+#[must_use]
+pub fn take_patch(
+    world: &mut bevy_ecs::prelude::World,
+    npc: bevy_ecs::prelude::Entity,
+    patches: &[String],
+    needed: i32,
+) -> Option<String> {
+    if needed <= 0 {
+        return None;
+    }
+    for patch in patches {
+        // **Carried first**, as the reference prefers the survivor's own inventory to the ground.
+        if crate::inventory::take(world, npc, patch, needed, 0)
+            || crate::inventory::take(world, npc, patch, 0, needed)
+        {
+            return Some(patch.clone());
+        }
+    }
+    let square = world.get::<crate::Position>(npc).map(|at| (at.x, at.y))?;
+    for patch in patches {
+        let Some(kind) = crate::item_registry::id_of(world, patch) else {
+            continue;
+        };
+        let taken = crate::consume_items(world, square, kind, needed);
+        if taken.satisfied {
+            return Some(patch.clone());
+        }
+    }
+    None
+}

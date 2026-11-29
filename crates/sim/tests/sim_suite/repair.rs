@@ -1,5 +1,7 @@
 //! What a repair attempt is doing, and whether it is worth starting.
 
+#![allow(clippy::expect_used, clippy::panic)]
+
 use cdda_sim::repair::{Action, Target, default_action};
 
 /// A plain piece of clothing nobody has damaged or resized.
@@ -312,5 +314,115 @@ fn a_repair_spends_a_patch_per_two_hundred_and_fifty_millilitres() {
         cdda_sim::repair::repair_items_needed(0, 1.0, true),
         1,
         "**nothing to patch still needs a patch**"
+    );
+}
+
+/// **A repair takes the first patch the survivor really has, carried before dropped, and spends it.**
+///
+/// Reference: `handle_components` (`iuse_actor.cpp:3204-3245`) builds the candidates in the tool's material order and `select_item_component` (`crafting.cpp:1893-1912`) takes the
+/// **first** for an NPC - no menu, no roll. The order of `patches` is therefore the answer, and what is missing is skipped rather than substituted.
+#[test]
+fn a_repair_takes_the_first_patch_it_has() {
+    use bevy_ecs::prelude::World;
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["rag", "cotton_patchwork", "leather_patch"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: 100,
+            weight_g: 20,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    let rag = cdda_sim::item_registry::id_of(&mut world, "rag").expect("the rag");
+    let patchwork =
+        cdda_sim::item_registry::id_of(&mut world, "cotton_patchwork").expect("the patchwork");
+    let leather = cdda_sim::item_registry::id_of(&mut world, "leather_patch").expect("the leather");
+    let carry = |world: &mut World, kind: cdda_sim::ItemTypeId, how_many: i32| {
+        for _ in 0..how_many {
+            world.spawn((
+                cdda_sim::GroundItem {
+                    kind,
+                    charges: 1,
+                    age: 0,
+                    burnt: 0,
+                    damage: 0,
+                    burn: None,
+                },
+                cdda_sim::creature::Carried(vlad),
+            ));
+        }
+    };
+    let patches = ["rag".to_owned(), "cotton_patchwork".to_owned()];
+    // **Nothing to patch with, nothing taken.**
+    assert_eq!(
+        cdda_sim::repair::take_patch(&mut world, vlad, &patches, 2),
+        None,
+        "**no patch, no repair**"
+    );
+    // **One rag is not the two needed, and the second candidate is used instead when it has enough.**
+    carry(&mut world, rag, 1);
+    carry(&mut world, patchwork, 2);
+    assert_eq!(
+        cdda_sim::repair::take_patch(&mut world, vlad, &patches, 2),
+        Some("cotton_patchwork".to_owned()),
+        "**the first patch with enough, which skips the rag that has not**"
+    );
+    // **And the two patchworks are gone**: what was taken was really spent.
+    assert_eq!(
+        cdda_sim::inventory::count_of(&world, vlad, "cotton_patchwork"),
+        (0, 0),
+        "**the patchwerk is spent, not borrowed**"
+    );
+    assert_eq!(
+        cdda_sim::inventory::count_of(&world, vlad, "rag").0,
+        1,
+        "**and the rag it could not use is still there**"
+    );
+    // **Both candidates available**: the data's order decides, and the first wins.
+    carry(&mut world, rag, 2);
+    carry(&mut world, patchwork, 2);
+    assert_eq!(
+        cdda_sim::repair::take_patch(&mut world, vlad, &patches, 2),
+        Some("rag".to_owned()),
+        "**with both in hand, the data's first patch is spent**"
+    );
+    assert_eq!(
+        cdda_sim::inventory::count_of(&world, vlad, "cotton_patchwork"),
+        (2, 2),
+        "**and the second is untouched**"
+    );
+    // **A patch on the ground is used when none is carried**, and a candidate the survivor lacks is skipped.
+    cdda_sim::drop_item(&mut world, (0, 0), leather, 1);
+    // **A patch in hand is preferred to the same patch on the ground**, which is the reference's `player_has` before `map_has`.
+    carry(&mut world, leather, 1);
+    assert_eq!(
+        cdda_sim::repair::take_patch(&mut world, vlad, &["leather_patch".to_owned()], 1),
+        Some("leather_patch".to_owned()),
+        "**the one in hand goes first**"
+    );
+    assert_eq!(
+        cdda_sim::inventory::count_of(&world, vlad, "leather_patch").0,
+        0,
+        "**and the one in hand is the one spent**"
+    );
+    let mut ground = world.query::<(&cdda_sim::GroundItem, &cdda_sim::Position)>();
+    let on_the_floor = ground
+        .iter(&world)
+        .filter(|(item, at)| item.kind == leather && (at.x, at.y) == (0, 0))
+        .count();
+    assert_eq!(on_the_floor, 1, "**leaving the one on the ground**");
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    assert_eq!(
+        cdda_sim::repair::take_patch(&mut world, vlad, &["leather_patch".to_owned()], 1),
+        Some("leather_patch".to_owned()),
+        "**a patch lying at the survivor's feet is still a patch**"
     );
 }

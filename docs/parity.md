@@ -42623,3 +42623,16 @@ is also why the reference refuses to repair a repair material with itself.
 
 **Declared**: which of several valid patch items a repair picks (the reference builds a `std::vector` of every patch the survivor has and consumes one), and the `is_crafting_component`
 filter for a filthy item.
+
+## Which patch a repair takes (round 423)
+
+`repair::take_patch`: the **first** valid patch the survivor really has enough of, carried before lying on the ground, and it is spent rather than borrowed. That is
+`handle_components`' candidate list (`iuse_actor.cpp:3204-3245`) fed to `select_item_component`, which for an NPC takes `player_has[0]` without a menu (`crafting.cpp:1893-1912`) -
+so no roll decides it, and the data's order is the answer.
+
+**Both mutations passed at first, and both were test weaknesses rather than equivalent mutations**: the ground-first case had no patch that was both carried and dropped, and the
+last-candidate case never had two candidates that were both available. With those cases in, both mutations fail. The distinction from round 421 matters: an equivalent mutation
+**cannot** change an answer, and these two could.
+
+**Correction found by the first run**: a stale assertion from the earlier version of the test expected the first candidate to win after the rags had already been spent. It failed
+loudly rather than silently, which is the point of asserting on the patch that was taken.
