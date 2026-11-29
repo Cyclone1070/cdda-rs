@@ -4820,3 +4820,67 @@ fn a_person_told_to_take_a_job_on_takes_it_on() {
         "**and nothing was put on the person**"
     );
 }
+
+/// **A teleport whose square nothing set goes to the origin, and the origin is a real square.**
+///
+/// `EOC_TELEPAD` (`traps.json:517-535`) is the data's own case: it teleports to `trap_location`, a context value the trap fills in - and run alone, as the census runs it, that value
+/// is unset. The reference's `read_var_value` answers an empty value and `diag_value::tripoint()` turns it into `( 0, 0, 0 )` absolute (`math_parser_diag_value.cpp:62-70`), so the
+/// program asks to move to the origin. In a world with a floor there, it moves. In a world with nothing there, **the landing rule refuses** - an unforced teleport into a solid square
+/// with `safe` set is `teleport.cpp:226-241`'s refusal - and the effect answers so rather than inventing a square.
+///
+/// This is the reason the census counts fifteen `u_teleport` refusals: thirteen of them are teleports into the void of a world built from data alone, which is the rule working, not a
+/// gap. The test pins both halves so the number cannot be read as either.
+#[test]
+fn a_teleport_whose_square_nothing_set_asks_for_the_origin_and_the_landing_rule_answers() {
+    let effect = cdda_content::dialogue::Effect::Teleport {
+        scope: "context_val".to_owned(),
+        name: "trap_location".to_owned(),
+        listener: false,
+        fail_message: None,
+        success_message: None,
+        force: false,
+        force_safe: false,
+    };
+    // Half one: a floor at the origin, which the origin is allowed to be.
+    let mut world = World::new();
+    let mut table = cdda_sim::terrain_table::TerrainTable::default();
+    table.insert(1, true);
+    table.insert_move_cost(1, 2);
+    cdda_sim::singletons::set_prototypes(
+        &mut world,
+        cdda_sim::Prototypes {
+            terrain: table,
+            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+        },
+    );
+    let mut level = cdda_core_types::level::Level::new();
+    for y in -10..=10 {
+        for x in -10..=10 {
+            level.set_terrain(x, y, 1, 0);
+        }
+    }
+    cdda_sim::load_level(&mut world, &level);
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "teleporter", (7, 7, 0));
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "the origin is a square with a floor, so the move happens"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::Position>(speaker)
+            .map(|at| (at.x, at.y, at.z)),
+        Some((0, 0, 0)),
+        "and it is the origin, which is what an unset variable means"
+    );
+    // Half two: the same program in a world with no floor anywhere, which is the census world.
+    let mut bare = World::new();
+    let alone = cdda_sim::creature::spawn_creature(&mut bare, "teleporter", (7, 7, 0));
+    cdda_sim::PositionIndex::rebuild(&mut bare);
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut bare, alone, None, &effect),
+        cdda_sim::dialogue_effects::Applied::CannotAnswer,
+        "**a solid landing is a refusal, not a silent move**: the census's fifteen u_teleport refusals are this rule, not a missing one"
+    );
+}

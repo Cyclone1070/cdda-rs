@@ -42974,3 +42974,15 @@ precedence rules they were really testing moved into `merge_terrain` and `ground
 `ter_furn_has_flag` merge is now a property of the **square**, not of a snapshot of it.
 
 **The alignment phase's last line is struck**: zero globals, one index, one store, one containment relation, one schedule order, and no per-square arrays.
+
+## The census's `u_teleport` refusals are the landing rule, not a gap (round 447)
+
+The runtime census counts fifteen `u_teleport` refusals. **Thirteen of them are correct refusals**: `EOC_TELEPAD` (`traps.json:517-535`) teleports to `trap_location`, a context value
+its trap fills in, and run alone the value is unset. The reference reads an unset variable as `( 0, 0, 0 )` absolute (`math_parser_diag_value.cpp:62-70`), so the program asks for the
+origin - and in a world built from data alone there is no floor there, which is `teleport_to_point`'s refusal of an unforced safe landing in a solid square (`teleport.cpp:226-241`).
+
+**The test pins both halves** (`a_teleport_whose_square_nothing_set_asks_for_the_origin_and_the_landing_rule_answers`): with a floor at the origin the creature moves, without one the
+effect answers `CannotAnswer`. The mutation check - removing the origin fallback - fails the first half, so the test is not vacuous.
+
+**What this means for the census number**: a refusal count is not a work list. Before porting anything to "close" these fifteen, read the program: if its target is a context value
+its caller fills, the refusal is the isolation, not the port.

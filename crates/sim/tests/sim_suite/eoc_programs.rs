@@ -551,6 +551,11 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
             {
                 println!("MAPGEN REFUSED IN {}: {:?}", program.id, program.effects);
             }
+            // **The programs behind a refusal count are named**, because a count tells the next round how much work there is and not what the work is. A refusal can be inside a
+            // branch, so the search is over the whole program rather than its first effect.
+            if format!("{:?}", program.effects).contains("LocationVariableSearch") {
+                println!("LOCATION REFUSED IN {}: {:?}", program.id, program.effects);
+            }
         }
     }
 
