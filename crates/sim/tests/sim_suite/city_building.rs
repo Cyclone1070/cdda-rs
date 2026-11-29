@@ -304,3 +304,84 @@ fn a_special_put_down_writes_its_tiles_turned_and_remembers_them() {
         "and a square the special does not own claims nothing"
     );
 }
+
+/// **A building stands beside the street, facing it, and its squares become town ground.**
+///
+/// Reference: `overmap::place_building` (`overmap.cpp:6207-6230`): the special is put down at `p + displace( dir )` facing `opposite( dir )`, its squares are added to the city's
+/// tiles, and a `CITY_UNIQUE` is remembered so the next square does not draw it again. The distance fed to the picker is `trig_dist * 100 / max( size, 1 )` - a percentage of the
+/// town's radius - so a building on the town's edge asks for houses.
+#[test]
+fn a_building_stands_beside_the_street_facing_it_and_becomes_town_ground() {
+    use cdda_content::overmap_special::{OvermapLocation, SpecialTerrain};
+    use cdda_sim::street_layout::Direction;
+
+    let special = OvermapSpecial {
+        id: "house_a".to_owned(),
+        overmaps: vec![SpecialTerrain {
+            offset: (0, 0, 0),
+            terrain: "house_north".to_owned(),
+            locations: vec!["field".to_owned()],
+        }],
+        occurrences: (0, 100),
+        flags: vec!["CITY_UNIQUE".to_owned()],
+        locations: vec!["field".to_owned()],
+        city_distance: (-1, 1000),
+        city_sizes: (0, 1000),
+        rotate: true,
+        priority: 0,
+        connections: Vec::new(),
+        subtype: None,
+    };
+    let locations = vec![OvermapLocation {
+        id: "field".to_owned(),
+        terrains: vec!["field".to_owned()],
+        flags: Vec::new(),
+    }];
+    // **No shops and no parks**: the square sits one tile from the middle, so at any real radius it would ask for a shop, and this test is about the placement, not the bins.
+    let city = CitySettings {
+        shop_radius: 0,
+        park_radius: 0,
+        houses: vec![("house_a".to_owned(), 100)],
+        ..settings()
+    };
+    let mut world = bevy_ecs::prelude::World::new();
+    // A field for the building to stand on.
+    for x in 88..95 {
+        for y in 85..95 {
+            cdda_sim::overmap::set_terrain(&mut world, (x, y), "field");
+        }
+    }
+    let mut taken = BTreeSet::new();
+    let placed = cdda_sim::city_building::place_building(
+        &mut world,
+        &cdda_sim::city_building::Placement {
+            specials: std::slice::from_ref(&special),
+            locations: &locations,
+            city: &city,
+        },
+        cdda_sim::city_building::Town {
+            centre: (90, 90),
+            size: 4,
+        },
+        // A street tile; the building goes one step north of it and faces back south.
+        (90, 90, 0),
+        Direction::North,
+        &mut taken,
+        &mut cdda_core_types::rng::Rolls::new(3),
+    )
+    .expect("a building");
+    assert_eq!(placed.0, "house_a");
+    assert_eq!(
+        cdda_sim::overmap::terrain_at(&world, (90, 89)),
+        Some("house_south"),
+        "**beside the street, facing back at it**"
+    );
+    assert!(
+        cdda_sim::cities::is_in_city(&world, (90, 89)),
+        "and the square is town ground now"
+    );
+    assert!(
+        taken.contains("house_a"),
+        "a CITY_UNIQUE building is remembered for the rest of the town"
+    );
+}

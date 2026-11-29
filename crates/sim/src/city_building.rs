@@ -241,3 +241,87 @@ pub fn turn_oter_id(id: &str, direction: crate::street_layout::Direction) -> Str
     }
     id.to_owned()
 }
+
+/// A town, as a building placement needs to know it: where its middle is and how big it is.
+///
+/// Reference: the `city` a `place_building` call carries (`overmap.cpp:6207`), of which only `pos` and `size` are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Town {
+    /// The town's centre, in overmap tiles.
+    pub centre: (i32, i32),
+    /// The town's radius, which is what `city::size` means.
+    pub size: i32,
+}
+
+/// What a building placement draws from: the specials, the locations they may stand on, and the region's city settings.
+pub struct Placement<'a> {
+    /// The overmap's specials, as the loader read them.
+    pub specials: &'a [OvermapSpecial],
+    /// The locations a special's tiles may be placed on, by id.
+    pub locations: &'a [cdda_content::overmap_special::OvermapLocation],
+    /// The region's city settings: the radii, the spreads and the three bins.
+    pub city: &'a CitySettings,
+}
+
+/// What a placed building is: its special's id and the squares it took.
+pub type PlacedBuilding = (String, Vec<(i32, i32, i32)>);
+
+/// **Hangs one building on the side of a street**, or answers nothing after ten tries.
+///
+/// Reference: `overmap::place_building` (`overmap.cpp:6207-6230`). The square asked about is the street tile; the building stands **beside** it - one step in the direction the
+/// street runs - and faces **back at the street**, which is `om_direction::opposite( dir )`.
+///
+/// `town_dist` is the building's distance from the town's middle as a **percentage of the town's radius** (`trig_dist * 100 / max( size, 1 )`, truncated), which is what
+/// [`pick_building`] compares the rolled shop and park distances against.
+///
+/// The loop is ten tries (`for( retries = 10; retries > 0; --retries )`): a pick whose special cannot stand there is **tried again with a new pick**, not replaced. On success the
+/// squares become **city ground** (`city_tiles.insert` at `:6222`) and a `CITY_UNIQUE` special is remembered for the rest of this town.
+pub fn place_building(
+    world: &mut bevy_ecs::prelude::World,
+    placement: &Placement<'_>,
+    town: Town,
+    street: (i32, i32, i32),
+    direction: crate::street_layout::Direction,
+    placed_unique: &mut std::collections::BTreeSet<String>,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> Option<PlacedBuilding> {
+    let step = direction.displace(1);
+    let building = (street.0 + step.0, street.1 + step.1, street.2);
+    let facing = direction.opposite();
+    // `trig_dist` is the square root - a float - and the reference multiplies it by a hundred **before** dividing, then truncates into an int (`point.h`'s `trig_dist`,
+    // `line.h:170-177`). Doing the division first would round differently at every distance, so the order is kept.
+    #[allow(clippy::cast_possible_truncation)]
+    let town_dist = {
+        let dx = f64::from(building.0 - town.centre.0);
+        let dy = f64::from(building.1 - town.centre.1);
+        let distance = (dx * dx + dy * dy).sqrt();
+        (distance * 100.0 / f64::from(town.size.max(1))) as i32
+    };
+    for _ in 0..10 {
+        let special = pick_building(
+            placement.specials,
+            placement.city,
+            town_dist,
+            town.size,
+            placed_unique,
+            rolls,
+        )?;
+        if !can_place(
+            world,
+            special,
+            placement.locations,
+            building,
+            facing,
+            placed_unique,
+        ) {
+            continue;
+        }
+        let used = place_special(world, special, building, facing);
+        crate::cities::mark_tiles(world, used.iter().map(|square| (square.0, square.1)));
+        if special.flags.iter().any(|flag| flag == "CITY_UNIQUE") {
+            placed_unique.insert(special.id.clone());
+        }
+        return Some((special.id.clone(), used));
+    }
+    None
+}

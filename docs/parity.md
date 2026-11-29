@@ -43228,3 +43228,20 @@ port has no such reason, and copying the split would have been importing the ref
 east proves the offset (`(1,0,0)` becomes `(0,1,0)`) and the id (`house_north` becomes `house_east`) in one case; the mutation that keeps the terrain unturned fails it.
 
 **Not ported**: `special_placement_result`'s `joins_used` (the connection graph), the special's monster spawns (the horde), and `SAFE_AT_WORLDGEN` (the safe-zone set).
+
+## A building stands beside the street, facing it (round 464)
+
+`overmap::place_building` (`overmap.cpp:6207-6230`) closes the town's loop: the square asked about is the **street** tile, the building stands one step in the street's direction,
+and it faces **back at the street** - `om_direction::opposite( dir )`. The distance handed to the picker is `trig_dist * 100 / max( size, 1 )`, a percentage of the town's radius, and
+the reference multiplies by a hundred **before** dividing, so the truncation lands where the reference's does; doing the division first would round differently at every distance.
+
+Ten tries (`for( retries = 10; ... )`): a pick that cannot stand there is **tried again with a new pick**, not quietly replaced. On success the special's squares become **city ground**
+and a `CITY_UNIQUE` is remembered for the rest of the town.
+
+**The first test was wrong in a way worth keeping**: it asked for a building one tile from the town's middle with the default radii, so the picker correctly asked for a **shop** - and
+the test's city had only a house bin. The port was right and the fixture was not: the reference's `pick()` on an empty bin is the crash the port turns into "no building", and a test
+about placement should not be a test about bins. The fixture now sets both radii to zero and says why.
+
+**The arc is complete**: a town's specials are read (292 of 292), a square's building is chosen by distance and bin, the ground is checked, the special is written down turned, and the
+square remembers whose it is. What is missing from a full town is the street's own **`place_building` call site** - `build_city_street` (`:6288-6293`) still does not call it - and
+that is the next round's one-line rule plus its test.
