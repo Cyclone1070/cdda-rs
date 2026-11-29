@@ -172,3 +172,97 @@ fn a_repair_takes_a_step_off_and_a_failure_may_break_the_item() {
         "**nothing to repair, nothing below zero**"
     );
 }
+
+/// A damaged garment, a competent tailor, and a plain tool - the facts an attempt starts from.
+fn damaged_garment() -> cdda_sim::repair::Facts {
+    cdda_sim::repair::Facts {
+        target: Target {
+            damaged: true,
+            ..plain()
+        },
+        skill: 4,
+        trains_to: 8,
+        tool_quality: 2,
+        dex: 8,
+        material_difficulty: 1,
+        damage: 3_000,
+        degradation: 0,
+        damage_max: 4_000,
+    }
+}
+
+/// **One attempt, from the action to the item's fate, in the reference's order.**
+///
+/// Reference: `repair_item_actor::repair` (`iuse_actor.cpp:3480-3560`): the action is chosen, the chances follow from that action's difficulty, the roll is taken, and **a failure
+/// comes before the action's own arm** - so a failure hurts the item whatever the tailor was trying to do, which is the case that makes an unskilled outfitter ruin a garment they were
+/// only practising on.
+#[test]
+fn an_attempt_ends_in_the_item_being_repaired_hurt_or_untouched() {
+    // **A plain tool in unpractised hands**, whose two chances are both small but above zero: with a competent tailor the same garment is impossible to break, which is the
+    // reference's own arithmetic and the reason these cases are written with skill one.
+    let unskilled = cdda_sim::repair::Facts {
+        skill: 1,
+        tool_quality: 0,
+        ..damaged_garment()
+    };
+    // **A good roll repairs it**: a damaged item is `RT_REPAIR`, and a success takes a step off.
+    let repaired = cdda_sim::repair::attempt(unskilled, 0.0);
+    assert_eq!(
+        repaired,
+        cdda_sim::repair::Outcome::Repaired(cdda_sim::repair::Damaged {
+            damage: 2_000,
+            destroyed: false
+        }),
+        "**a success takes a step off**"
+    );
+    // **The roll's middle changes nothing**: time spent, no damage either way.
+    assert_eq!(
+        cdda_sim::repair::attempt(unskilled, 0.5),
+        cdda_sim::repair::Outcome::Unchanged,
+        "**a neutral roll leaves the item alone**"
+    );
+    // **A bad roll hurts it** - and here it is the failure arm that decides, not the repair.
+    let hurt = cdda_sim::repair::attempt(unskilled, 0.999);
+    assert!(
+        matches!(hurt, cdda_sim::repair::Outcome::Damaged(_)),
+        "**a bad roll must hurt the item, got {hurt:?}**"
+    );
+    if let cdda_sim::repair::Outcome::Damaged(after) = hurt {
+        assert_eq!(after.damage, 4_000, "**a failure adds a step**");
+    }
+    // **An item with nothing wrong and a skill past the training point is not worth starting**: `AS_CANT`, before any roll.
+    let finished = cdda_sim::repair::Facts {
+        target: plain(),
+        skill: 9,
+        trains_to: 8,
+        ..unskilled
+    };
+    assert_eq!(
+        cdda_sim::repair::attempt(finished, 0.0),
+        cdda_sim::repair::Outcome::Cant,
+        "**nothing to do is not an attempt**"
+    );
+    // **But the same item still teaches a tailor who can learn**, and a good roll there is a retry rather than a repair.
+    let learning = cdda_sim::repair::Facts {
+        skill: 3,
+        trains_to: 8,
+        ..finished
+    };
+    assert_eq!(
+        cdda_sim::repair::attempt(learning, 0.0),
+        cdda_sim::repair::Outcome::Retry,
+        "**practice teaches and leaves the item alone**"
+    );
+    // **And a failure on that practice still hurts the item**, which is the reference's failure-first order.
+    let practising = cdda_sim::repair::Facts {
+        skill: 0,
+        ..learning
+    };
+    assert!(
+        matches!(
+            cdda_sim::repair::attempt(practising, 0.999),
+            cdda_sim::repair::Outcome::Damaged(_)
+        ),
+        "**a failed practice attempt can still ruin the garment**"
+    );
+}

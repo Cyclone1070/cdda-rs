@@ -219,3 +219,85 @@ pub fn repair_succeeded(damage: i32, degradation: i32, damage_max: i32) -> Damag
 pub fn repair_failed(damage: i32, degradation: i32, damage_max: i32) -> Damaged {
     mod_damage(damage, degradation, damage_max, DAMAGE_STEP, false)
 }
+
+/// Everything an attempt needs to know, gathered so the orchestration takes one argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Facts {
+    /// The item, its tailor and the item's size flags.
+    pub target: Target,
+    /// The tailor's skill in the trade the tool practises.
+    pub skill: i32,
+    /// The level the trade stops teaching at.
+    pub trains_to: i32,
+    /// The tool's quality in that trade.
+    pub tool_quality: i32,
+    /// The tailor's dexterity.
+    pub dex: i32,
+    /// The item's material difficulty (`repair_recipe_difficulty`).
+    pub material_difficulty: i32,
+    /// The item's damage before the attempt.
+    pub damage: i32,
+    /// The wear it has already taken, which is the floor a repair cannot pass.
+    pub degradation: i32,
+    /// The most damage the item can hold.
+    pub damage_max: i32,
+}
+
+/// What an attempt came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// There was nothing this tool could do to that item (`AS_CANT`).
+    Cant,
+    /// The work taught but did not change the item - practice, or a refit that succeeded.
+    Retry,
+    /// The roll landed between the two chances: time spent, nothing changed.
+    Unchanged,
+    /// The item was hurt, and possibly destroyed.
+    Damaged(Damaged),
+    /// The item was improved.
+    Repaired(Damaged),
+}
+
+/// **One repair attempt, decided and applied**: which action, what chance, how the roll landed, and what the item became.
+///
+/// Reference: `repair_item_actor::repair` (`iuse_actor.cpp:3480-3560`), in its own order - the action is chosen first, the chances follow from the action's difficulty
+/// (`repair_chance`: material difficulty plus the action's own), the roll is taken, and **the failure arm comes before the action's**, so a failure hurts the item whatever the action
+/// was. Nothing in the item is touched here: the caller applies the answer, which keeps the rule testable without a store.
+///
+/// **The failure arm is written first because the reference writes it first, and the order cannot change an answer**: [`chances`] clamps the success chance to `1 - damage`, so the
+/// two arms are disjoint. A mutation that swaps them passes, and that is an equivalent mutation rather than an uncaught bug.
+#[must_use]
+pub fn attempt(facts: Facts, roll_value: f64) -> Outcome {
+    let action = default_action(facts.target, facts.skill, facts.trains_to);
+    if action == Action::Nothing {
+        return Outcome::Cant;
+    }
+    // The action's own difficulty, on top of the material's (`iuse_actor.cpp:3359-3383`).
+    let action_difficulty = match action {
+        Action::Repair => crate::damage_level(facts.damage, facts.damage_max, false),
+        Action::Refit => facts.damage_max / DAMAGE_STEP,
+        Action::Practice => facts.material_difficulty,
+        Action::Downsize | Action::Upsize | Action::Nothing => 0,
+    };
+    let chances = chances(
+        facts.skill,
+        facts.material_difficulty + action_difficulty,
+        facts.tool_quality,
+        facts.dex,
+    );
+    match roll(chances, roll_value) {
+        Roll::Failure => Outcome::Damaged(repair_failed(
+            facts.damage,
+            facts.degradation,
+            facts.damage_max,
+        )),
+        Roll::Success if action == Action::Repair => Outcome::Repaired(repair_succeeded(
+            facts.damage,
+            facts.degradation,
+            facts.damage_max,
+        )),
+        // **A success on any other action teaches and does not damage**, which is the reference's `AS_RETRY` for practice and its refit/upsize arms.
+        Roll::Success => Outcome::Retry,
+        Roll::Neutral => Outcome::Unchanged,
+    }
+}

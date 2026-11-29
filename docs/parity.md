@@ -42594,3 +42594,16 @@ Three mutations: the floor at zero instead of the degradation (fails), the destr
 
 **Declared**: the charges branch (a by-charge stack loses charges rather than health), the automatic degradation a failure adds, the fault it may set, and where a destroyed container's
 contents go - each is a separate rule with its own receiver, and each is named here rather than approximated.
+
+## One attempt, end to end (round 421)
+
+`repair_item_actor::repair`'s orchestration is ported as `repair::attempt`: choose the action (`default_action`), take its own difficulty on top of the material's, roll the two chances,
+and then - **failure first, as the reference writes it** - hurt the item, repair it, or leave it. That is the repair action end to end: the pieces ported in the last three rounds are
+now one function a test can drive from a damaged garment to a repaired, hurt or untouched one.
+
+**Two mutations fail**: the action's own difficulty dropped from the chance (a bad roll then stops hurting the item), and `AS_CANT` treated as an attempt. **A third is equivalent and
+passes**: swapping the failure and success arms cannot change an answer, because the clamp makes the two disjoint - recorded in the module, not dressed up as a caught bug.
+
+**A harness lesson worth more than the round's rule.** The mutation run first reported these as *passing* because it printed `grep -E 'PASS|FAIL|Summary' | head -3`, and the verdict
+line for the failing test was the fourth line - the head cut it off. The run was redone with the summary line as the verdict: one mutation failed as written, the other is genuinely
+equivalent. A mutation harness that can hide a failure is worse than none, because it reports confidence it did not earn.
