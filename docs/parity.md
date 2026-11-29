@@ -42564,3 +42564,20 @@ success clamp guarantees `success + damage <= 1`, so the arms are disjoint. That
 
 **Found by the transcription**: the first cut bound `(skill - difficulty) * 2` once and used it in both lines, which made the damage chance 7.4% where the reference says 1.4%. The
 reference's two lines use **different** skill terms; the fix keeps them apart and says why.
+
+## Which repair an item needs (round 419)
+
+`repair_item_actor::default_action` is ported (`sim_suite::repair::a_repair_does_the_first_thing_that_is_wrong`): repair a damaged thing, refit one that does not fit, resize one that is
+the wrong size for its tailor, and otherwise **practice while the skill can still rise** - nothing once it cannot. The order is the rule: practice is the last answer rather than the
+first, so an item that can still be repaired is repaired even by a tailor with everything left to learn.
+
+The flags arrive as a `Target` record rather than as an item, because the port's items are entities and the rule needs six flags and a comparison; the caller reads them and the rule
+answers without touching the store.
+
+**Four mutations**: practice moved first, the `VARSIZE`/sizing guard dropped from the resize arm, the `!oversized` guard dropped, and - the one that mattered - a case the test did not
+have. The `!oversized` guard survived at first because no case was **both** undersized and oversized; that case is now in, and both guards fail when removed.
+
+**A process note**: the mutation script aborted between two mutations because a rustfmt-reflowed line did not match its pattern, which left the *first* mutation in the tree. It was
+restored and re-verified - the check that caught it was re-running the test rather than trusting the script's own report.
+
+**Declared**: `can_repair_target`'s component half (`handle_components` needs the repair materials), the tool's own quality, and what a success or failure does to the item's damage.

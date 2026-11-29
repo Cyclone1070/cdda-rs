@@ -192,6 +192,7 @@ mod proficiencies;
 mod push_items;
 mod reading;
 mod register;
+mod repair;
 mod replay_digest;
 mod revert;
 mod routing;

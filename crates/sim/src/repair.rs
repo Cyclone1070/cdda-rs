@@ -70,3 +70,83 @@ pub fn roll(chances: Chances, value: f64) -> Roll {
         Roll::Neutral
     }
 }
+
+/// **What a repair attempt on this item would actually be doing**, which is the reference's own choice of action.
+///
+/// Reference: `repair_item_actor::default_action` (`iuse_actor.cpp:3411-3445`), in its order: a damaged item is repaired, a refittable one that does not fit is refitted, one that
+/// is the wrong size for the tailor is resized, and anything else is only **practice** while the tailor can still learn from it - else nothing at all. The order matters: an item
+/// that is both damaged and refittable is repaired first, and practice is the last answer rather than the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Undo damage.
+    Repair,
+    /// Make it fit its wearer.
+    Refit,
+    /// Shrink it for a smaller wearer.
+    Downsize,
+    /// Let it out for a larger wearer.
+    Upsize,
+    /// Nothing to fix; the work only teaches.
+    Practice,
+    /// There is nothing to do at all.
+    Nothing,
+}
+
+/// The facts about an item and its tailor that decide what an attempt would do.
+///
+/// They arrive as flags rather than as an item because the port's items are entities: the caller reads the flags off the item type and the damage off the item, and the rule then
+/// answers without touching the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the reference asks six independent flags of the item and its wearer; a bitfield would hide which flag each arm reads"
+)]
+pub struct Target {
+    /// Whether the item has more damage than the wear it has already taken (the reference's `damage() > degradation()`).
+    pub damaged: bool,
+    /// The `VARSIZE` flag: the item's size can be changed at all.
+    pub resizable: bool,
+    /// The `FIT` flag: it already fits, so there is nothing to refit.
+    pub fits: bool,
+    /// The `UNDERSIZE` flag.
+    pub undersized: bool,
+    /// The `OVERSIZE` flag.
+    pub oversized: bool,
+    /// Whether the item's size matters for its wearer at all (`item::get_sizing( Character )` - a rigid thing's size is not resized by refitting).
+    pub sizing_matters: bool,
+    /// Whether the tailor is `creature_size::tiny`.
+    pub tailor_is_tiny: bool,
+}
+
+/// What an attempt would do, given the tailor's skill and the point the item stops teaching.
+///
+/// Reference: `default_action` (`iuse_actor.cpp:3411-3445`). The last two arms are the reference's: **practice while the skill can still rise**, nothing once it cannot.
+#[must_use]
+pub fn default_action(target: Target, skill: i32, trains_to: i32) -> Action {
+    if target.damaged {
+        return Action::Repair;
+    }
+    if target.resizable && !target.fits {
+        return Action::Refit;
+    }
+    if target.tailor_is_tiny
+        && !target.undersized
+        && !target.oversized
+        && target.resizable
+        && target.sizing_matters
+    {
+        return Action::Downsize;
+    }
+    if !target.tailor_is_tiny
+        && target.undersized
+        && !target.oversized
+        && target.resizable
+        && target.sizing_matters
+    {
+        return Action::Upsize;
+    }
+    if skill <= trains_to {
+        return Action::Practice;
+    }
+    Action::Nothing
+}
