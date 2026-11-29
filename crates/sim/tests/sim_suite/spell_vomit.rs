@@ -68,7 +68,7 @@ fn a_world(contents_ml: i64) -> (World, Entity) {
     );
     cdda_sim::field_registry::set_field_names(&mut world, &[("fd_bile", 0, 3)]);
     let who = cdda_sim::spawn_player(&mut world, (0, 0), 80, 0);
-    if let Some(mut body) = world.get_mut::<cdda_sim::body::Body>(who) {
+    if let Some(mut body) = world.get_mut::<cdda_sim::body::Needs>(who) {
         body.stomach.contents_ml = contents_ml;
     }
     cdda_sim::PositionIndex::rebuild(&mut world);

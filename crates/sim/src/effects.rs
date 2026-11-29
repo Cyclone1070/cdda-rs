@@ -229,7 +229,7 @@ impl ActiveEffect {
     #[allow(clippy::cast_possible_truncation)]
     pub fn apply_to_body(
         &self,
-        body: &mut crate::body::Body,
+        body: &mut crate::body::Needs,
         kind: &EffectType,
         rolls: &mut Rolls,
         turn: i64,

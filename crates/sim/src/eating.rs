@@ -9,7 +9,7 @@
 
 use bevy_ecs::prelude::*;
 
-use crate::body::Body;
+use crate::body::Needs;
 use crate::food_summary::{Diet, FoodSummary, ItemFacts, food_summary};
 
 /// Why a bite did not happen.
@@ -46,7 +46,7 @@ pub fn eat_a_bite(
     {
         return Err(BiteError::NotFood);
     }
-    let Some(mut body) = world.get::<Body>(creature).cloned() else {
+    let Some(mut body) = world.get::<Needs>(creature).cloned() else {
         return Err(BiteError::NoBody);
     };
     body.stomach.ingest(&summary);

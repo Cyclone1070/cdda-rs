@@ -17,7 +17,7 @@
 
 use cdda_content::vitamins::Vitamin;
 use cdda_json::Value;
-use cdda_sim::body::{Body, BodyInputs};
+use cdda_sim::body::{BodyInputs, Needs};
 use cdda_sim::digest::MetabolicRates;
 use cdda_sim::food_summary::FoodSummary;
 use std::collections::BTreeMap;
@@ -206,7 +206,7 @@ fn every_comestible_moves_the_body_the_way_the_reference_says() {
     let effects = effects();
     for row in &rows {
         for profile in &row.profiles {
-            let mut body = Body::new(profile.capacity_ml);
+            let mut body = Needs::new(profile.capacity_ml);
             body.stomach.ingest(&row.ingested);
             body.hunger = profile.hunger;
             body.thirst = profile.thirst;
@@ -345,7 +345,7 @@ fn a_creature_on_the_schedule_digests_what_it_ate() {
     let after_an_hour = |enchantment: Option<cdda_content::mutations::EnchantmentValue>| {
         let mut world = World::new();
         let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
-        let mut body = cdda_sim::body::Body::new(1_000);
+        let mut body = cdda_sim::body::Needs::new(1_000);
         body.stomach.ingest(&cdda_sim::food_summary::FoodSummary {
             solids_ml: 500,
             water_ml: 0,
@@ -389,10 +389,10 @@ fn a_creature_on_the_schedule_digests_what_it_ate() {
                 "STOMACH_SIZE_MULTIPLIER", 500.0, 0.0
             );
             let Ok(root) = cdda_json::parse(text.as_bytes()) else {
-                return cdda_sim::body::Body::new(1_000);
+                return cdda_sim::body::Needs::new(1_000);
             };
             let Some((data, _)) = cdda_content::mutations::from_dump(&root) else {
-                return cdda_sim::body::Body::new(1_000);
+                return cdda_sim::body::Needs::new(1_000);
             };
             cdda_sim::mutation_data::install(
                 &mut world,
@@ -413,7 +413,7 @@ fn a_creature_on_the_schedule_digests_what_it_ate() {
             cdda_sim::turn::run_turn(&mut world);
         }
         world
-            .get::<cdda_sim::body::Body>(survivor)
+            .get::<cdda_sim::body::Needs>(survivor)
             .cloned()
             .unwrap_or_default()
     };
@@ -452,7 +452,7 @@ fn a_vitamin_reaches_the_body_only_when_its_type_is_installed() {
     let after_an_hour = |installed: bool| {
         let mut world = World::new();
         let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
-        let mut body = cdda_sim::body::Body::new(1_000);
+        let mut body = cdda_sim::body::Needs::new(1_000);
         let mut vitamins = BTreeMap::new();
         vitamins.insert("iron".to_owned(), 400);
         body.stomach.ingest(&cdda_sim::food_summary::FoodSummary {
@@ -496,7 +496,7 @@ fn a_vitamin_reaches_the_body_only_when_its_type_is_installed() {
             cdda_sim::turn::run_turn(&mut world);
         }
         world
-            .get::<cdda_sim::body::Body>(survivor)
+            .get::<cdda_sim::body::Needs>(survivor)
             .cloned()
             .unwrap_or_default()
     };

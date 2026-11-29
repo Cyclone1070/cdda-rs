@@ -24,16 +24,15 @@ use bevy_ecs::prelude::Component;
 use cdda_content::vitamins::Vitamin;
 use std::collections::BTreeMap;
 
-/// A character's body, as far as a meal is concerned.
+/// **A creature's needs**: hunger, thirst, stored calories and vitamins, and what it has eaten lately.
 ///
-/// The four numbers are the ones the reference keeps as `hunger`, `thirst`, `stored_calories` and `vitamin_levels`; the two compartments are the stomach and the
-/// guts. Everything else about a character — traits, effects, mutations, bionics — reaches this rule only through [`BodyInputs`], which is what makes it testable.
-/// A character's body: hunger, thirst, stored energy, the vitamins it holds, its stomach and its guts.
+/// The struct was called `Body`, which is also [`crate::creature::Body`] - the anatomy, the parts a blow lands on. Two things called "body" in one crate is how a reader ends up
+/// asking whether hunger is a body part. The module is still `body` because the reference's own file is `character_body.cpp` and the state is the stomach's side of a character.
 ///
-/// This is a **component**, because it is the character's own state and the store is where a character's state lives. It used to be a free struct that no entity
-/// held, which meant the vitamins had no home at all - the dialogue could not read one and digestion could not keep one.
+/// It is a **component**, because it is the character's own state and the store is where a character's state lives. It used to be a free struct that no entity held, which meant
+/// the vitamins had no home at all - the dialogue could not read one and digestion could not keep one.
 #[derive(bevy_ecs::component::Component, Debug, Clone, Default, PartialEq, Eq)]
-pub struct Body {
+pub struct Needs {
     /// Hunger, from `-61` (engorged) up to `300` (famished).
     pub hunger: i32,
     /// Thirst, from `-100` up.
@@ -308,7 +307,7 @@ pub fn choose_hunger_effect(
     "hunger_very_hungry"
 }
 
-impl Body {
+impl Needs {
     /// A body with a stomach and a set of guts of the given capacity, and nothing else.
     #[must_use]
     pub fn new(capacity_ml: i64) -> Self {
@@ -580,8 +579,8 @@ impl Body {
 pub fn body_of(
     world: &bevy_ecs::prelude::World,
     creature: bevy_ecs::entity::Entity,
-) -> Option<&Body> {
-    world.get::<Body>(creature)
+) -> Option<&Needs> {
+    world.get::<Needs>(creature)
 }
 
 /// Changes the body a creature carries, in one borrow, which is what a system needs.
@@ -590,9 +589,9 @@ pub fn body_of(
 pub fn with_body_mut(
     world: &mut bevy_ecs::prelude::World,
     creature: bevy_ecs::entity::Entity,
-    change: impl FnOnce(&mut Body),
+    change: impl FnOnce(&mut Needs),
 ) -> bool {
-    let Some(mut body) = world.get_mut::<Body>(creature) else {
+    let Some(mut body) = world.get_mut::<Needs>(creature) else {
         return false;
     };
     change(&mut body);

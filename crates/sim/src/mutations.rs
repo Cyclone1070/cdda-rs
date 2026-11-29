@@ -497,7 +497,7 @@ pub fn can_pay_in_vitamins(
     }
     let cost = data.get(id).map_or(0, |rule| rule.vitamin_cost);
     let held = world
-        .get::<crate::body::Body>(creature)
+        .get::<crate::body::Needs>(creature)
         .and_then(|body| body.vitamins.get(mutagen).copied())
         .unwrap_or(0);
     held >= cost

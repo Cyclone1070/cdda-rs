@@ -88,7 +88,7 @@ fn every_per_turn_change_matches_the_reference() {
         let seed = u32::try_from(integer(case, "seed")).expect("a seed");
         let after_hunger = i32::try_from(integer(case, "after_hunger")).expect("hunger");
         let after_thirst = i32::try_from(integer(case, "after_thirst")).expect("thirst");
-        let mut body = cdda_sim::body::Body::default();
+        let mut body = cdda_sim::body::Needs::default();
         body.set_hunger(hunger);
         body.set_thirst(thirst);
         let worn = cdda_sim::effects::ActiveEffect {

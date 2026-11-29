@@ -36,7 +36,7 @@ macro_rules! named_components {
 named_components! {
     "Position" => Position,
     // What a creature is, since a square report is where a reader meets one: the arrow that says "this is not scenery" and the numbers that make it move and hurt.
-    "Body" => crate::body::Body,
+    "Body" => crate::body::Needs,
     "Focus" => crate::skills::Focus,
     "Creature" => crate::creature::Creature,
     "CreatureKind" => crate::creature::CreatureKind,

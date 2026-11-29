@@ -640,7 +640,7 @@ fn a_mutation_costs_mutagen() {
     let applied = |vitamin_level: i32| {
         let mut world = World::new();
         let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
-        let mut body = cdda_sim::body::Body::default();
+        let mut body = cdda_sim::body::Needs::default();
         body.vitamins
             .insert("mutagen_beast".to_owned(), vitamin_level);
         world.entity_mut(survivor).insert(body);

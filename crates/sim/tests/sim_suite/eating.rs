@@ -13,7 +13,7 @@ fn a_creature_who_eats(world: &mut World) -> Entity {
     let creature = cdda_sim::creature::spawn_creature(world, "the survivor", (0, 0, 0));
     world
         .entity_mut(creature)
-        .insert(cdda_sim::body::Body::default());
+        .insert(cdda_sim::body::Needs::default());
     world
         .entity_mut(creature)
         .insert(cdda_sim::body::BodyClock::default());
@@ -81,7 +81,7 @@ fn a_bite_lands_in_the_stomach_and_the_turn_absorbs_it() {
     let carried = summary.vitamins.get("vitC").copied().unwrap_or(0);
     assert!(carried > 0, "the bite carries the vitamin: {carried}");
     let stomach = world
-        .get::<cdda_sim::body::Body>(creature)
+        .get::<cdda_sim::body::Needs>(creature)
         .map_or(0, |body| body.stomach.contains_ml());
     assert!(stomach > 0, "and it is in the stomach: {stomach} ml");
 
@@ -93,7 +93,7 @@ fn a_bite_lands_in_the_stomach_and_the_turn_absorbs_it() {
         cdda_sim::turn::run_turn(&mut world);
     }
     let (stomach, guts, level) = world
-        .get::<cdda_sim::body::Body>(creature)
+        .get::<cdda_sim::body::Needs>(creature)
         .map(|body| {
             (
                 body.stomach.vitamins.clone(),

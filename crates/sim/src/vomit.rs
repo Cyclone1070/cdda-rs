@@ -32,7 +32,7 @@ pub fn vomit(world: &mut World, character: Entity) -> Option<Vomit> {
         emptied_ml: before,
         ..Vomit::default()
     };
-    if let Some(mut body) = world.get_mut::<crate::body::Body>(character) {
+    if let Some(mut body) = world.get_mut::<crate::body::Needs>(character) {
         body.stomach.empty();
     }
     // Reference: `if( stomach_contents_before_vomit != 0_ml )` - bile on the ground, a message, and the character wakes up.

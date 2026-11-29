@@ -90,12 +90,12 @@ pub fn pay_for_switching_on(
     cost: Affordability,
 ) {
     if cost.hunger
-        && let Some(mut body) = world.get_mut::<crate::body::Body>(creature)
+        && let Some(mut body) = world.get_mut::<crate::body::Needs>(creature)
     {
         body.mod_stored_kcal(-i64::from(cost.cost));
     }
     if cost.thirst
-        && let Some(mut body) = world.get_mut::<crate::body::Body>(creature)
+        && let Some(mut body) = world.get_mut::<crate::body::Needs>(creature)
     {
         let thirst = body.thirst.saturating_add(cost.cost);
         body.set_thirst(thirst);
@@ -150,7 +150,7 @@ pub fn switch_on(
         mana: mutation.mana,
         cost: mutation.cost,
     };
-    let body = world.get::<crate::body::Body>(creature);
+    let body = world.get::<crate::body::Needs>(creature);
     // The body's own healthy weight, from the creature's clock when it has one; twenty thousand kilocalories when it does not, which is the figure the port already uses for a
     // creature nothing has told otherwise.
     let healthy = world

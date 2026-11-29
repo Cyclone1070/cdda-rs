@@ -893,10 +893,6 @@ fn a_type_name_is_defined_once_unless_it_means_two_things() {
             "item_registry::ItemFlags is every kind's flags and lib::ItemFlags is one creature's",
         ),
         (
-            "Body",
-            "creature::Body is the anatomy and body::Body is hunger and thirst - the second name is the wrong word",
-        ),
-        (
             "Opinion",
             "npc_opinion::Opinion is what a survivor thinks of its peers and npcs::Opinion is what an NPC thinks of the player",
         ),

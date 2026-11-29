@@ -6,7 +6,7 @@
 #![allow(clippy::panic, clippy::expect_used, clippy::indexing_slicing)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::body::Body;
+use cdda_sim::body::Needs;
 use cdda_sim::mutation_activation::{
     Affordability, Switched, after_switching_on, can_power_mutation,
 };
@@ -159,12 +159,12 @@ fn a_mutation_the_creature_cannot_afford_does_not_switch_on() {
 /// currency it is **not** paid in is left alone.
 #[test]
 fn switching_a_mutation_on_pays_its_cost_out_of_the_body() {
-    fn world_with(body: Body) -> (World, Entity) {
+    fn world_with(body: Needs) -> (World, Entity) {
         let mut world = World::new();
         let creature = world.spawn(body).id();
         (world, creature)
     }
-    let mut hungry = Body::new(2_500);
+    let mut hungry = Needs::new(2_500);
     hungry.stored_calories = 40_000_000;
     hungry.set_thirst(100);
     let (mut world, creature) = world_with(hungry);
@@ -193,7 +193,7 @@ fn switching_a_mutation_on_pays_its_cost_out_of_the_body() {
         "and the thirst it is not paid in does not move"
     );
 
-    let mut thirsty = Body::new(2_500);
+    let mut thirsty = Needs::new(2_500);
     thirsty.stored_calories = 40_000_000;
     thirsty.set_thirst(100);
     let (mut world, creature) = world_with(thirsty);
@@ -241,7 +241,7 @@ fn switching_on_pays_once_remembers_the_charge_and_refuses_a_creature_that_canno
             mutations,
             cdda_content::mutations::Categories::default(),
         );
-        let mut body = Body::new(2_500);
+        let mut body = Needs::new(2_500);
         body.stored_calories = stored_calories;
         let creature = world.spawn(body).id();
         (world, creature)
@@ -333,7 +333,7 @@ fn the_activate_trait_effect_switches_the_mutation_on() {
         mutations,
         cdda_content::mutations::Categories::default(),
     );
-    let mut body = Body::new(2_500);
+    let mut body = Needs::new(2_500);
     body.stored_calories = 40_000_000;
     let creature = world.spawn(body).id();
 
@@ -400,7 +400,7 @@ fn a_mutation_runs_its_own_programs_when_it_is_switched_on() {
         }],
     };
     cdda_sim::eoc_registry::set_programs(&mut world, &[program]);
-    let mut body = Body::new(2_500);
+    let mut body = Needs::new(2_500);
     body.stored_calories = 40_000_000;
     let creature = world.spawn(body).id();
 

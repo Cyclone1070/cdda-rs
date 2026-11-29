@@ -331,7 +331,7 @@ fn digest_stage(world: &mut World) {
     let mut rolls =
         singletons::take_rolls(world).unwrap_or_else(|| cdda_core_types::rng::Rolls::new(0));
     for (creature, rates, clock) in creatures {
-        let Some(mut body) = world.get::<crate::body::Body>(creature).cloned() else {
+        let Some(mut body) = world.get::<crate::body::Needs>(creature).cloned() else {
             continue;
         };
         let (add, multiply) = match crate::mutation_data::holder(world) {

@@ -42858,3 +42858,13 @@ They stay on the list, but the list now says **which distinction each name hides
 again and counted it twice. A served lease is now removed when it is served - the same shape of bug as the round-423 double charge, and caught the same way.
 
 **The lesson recorded**: a debt list written from type **names** is a guess. Every entry needed reading before it could be believed, and two of seven were true.
+
+## The body is the anatomy and the needs are the needs (round 438)
+
+`body::Body` was called "body" and held **hunger, thirst, health and vitamins**; `creature::Body` is the anatomy, the parts a blow lands on. Two things called "body" in one crate is how
+a reader ends up asking whether hunger is a body part, so the needs record is `body::Needs` now. The module keeps its name because the reference's own file is `character_body.cpp`
+and the state really is the character's stomach side; only the struct was lying.
+
+**The rename was the whole round's work and it showed why**: a bulk `\bBody\b` replacement caught `BodyClock`, `BodyInputs` and `creature::Body` along with the target, and the
+compile errors were the only thing that said so. Each of them had to be put back by hand. A rename is not a find-and-replace: it is a question about every site that carries the
+name, and the type checker asks it one site at a time.

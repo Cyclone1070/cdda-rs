@@ -189,7 +189,7 @@ fn every_state_wears_the_hunger_effect_the_reference_chooses() {
 /// character already wearing the right effect keeps the duration it had, which matters when the same choice comes up turn after turn.
 #[test]
 fn the_effect_is_replaced_only_when_it_changes() {
-    use cdda_sim::body::{Body, BodyInputs};
+    use cdda_sim::body::{BodyInputs, Needs};
     use cdda_sim::digest::MetabolicRates;
     use std::collections::BTreeMap;
 
@@ -218,7 +218,7 @@ fn the_effect_is_replaced_only_when_it_changes() {
 
     // An empty stomach at 4.0 of body fat, just eaten: the reference's ladder answers `hunger_blank` — a character with no calorie deficit and nothing in the stomach
     // is not judged hungry, it is judged blank. (At zero calories the same state would answer `hunger_hungry`, because the deficit ladder reads an empty stomach as hunger.)
-    let mut body = Body::new(250);
+    let mut body = Needs::new(250);
     body.stored_calories = 118_153 * 1_000;
     body.hunger_effect = Some(cdda_sim::effects::ActiveEffect {
         id: "hunger_engorged".to_owned(),
@@ -255,7 +255,7 @@ fn hunger_effects() -> std::collections::BTreeMap<String, cdda_content::effects:
 /// the ceiling can matter. The registry states the ceiling, so the test reads it rather than repeating it.
 #[test]
 fn a_hunger_effect_runs_for_a_day_and_is_put_back_when_it_ends() {
-    use cdda_sim::body::{Body, BodyInputs, HUNGER_EFFECT_DURATION};
+    use cdda_sim::body::{BodyInputs, HUNGER_EFFECT_DURATION, Needs};
     use cdda_sim::digest::MetabolicRates;
 
     let effects = hunger_effects();
@@ -293,7 +293,7 @@ fn a_hunger_effect_runs_for_a_day_and_is_put_back_when_it_ends() {
         organic_size: 1.0,
     };
 
-    let mut body = Body::new(250);
+    let mut body = Needs::new(250);
     body.stored_calories = 118_153 * 1_000;
     body.update_stomach(&rates, &inputs, &vitamins, &effects, (0.0, 0.0));
     let worn = body.hunger_effect.clone().expect("an effect is worn");
