@@ -43031,3 +43031,14 @@ output), and `put_in_pocket`. They could disagree, and they did - about lengths,
 
 **Three tests failed and each failure was a real divergence**, not a signature argument: the unmeasured length, the running weight, and the craft that stopped landing in its pack because a
 zero weight limit was read as zero grams.
+
+## The collapse is finished (round 451)
+
+`put_in_pocket` was the last caller asking the fit question its own way: `will_hold` then `fits`. It goes through `check_in` now, with the same `data_of` translation the craft and the
+wearable search use, and the error-to-`Fits` mapping exists once (`pockets::refusal_of`) instead of in two `match` arms that had already drifted apart once.
+
+**What is left is one implementation and three thin callers**: `check` (a pocket, nothing held), `check_in` (a pocket that may already hold something), `fits` and `put_in_pocket` as the
+smaller vocabulary over the same body. `shape_of` still exists because the tests and the wearable search want a shape rather than a spec, and it no longer decides anything.
+
+**The lesson of the three failures last round holds**: every time the collapse was blocked, the blocker was a *meaning* - zero versus unlimited, unmeasured versus zero-length, per-item
+versus running weight - and not a signature. The meanings are now written where the translation happens rather than implied by whichever copy of the rule a caller happened to reach.

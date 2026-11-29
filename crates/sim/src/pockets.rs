@@ -71,6 +71,53 @@ pub enum Fits {
     TooShort,
 }
 
+/// **What a refusal is called in this smaller vocabulary**, which is the mapping both entry points need.
+#[must_use]
+pub fn refusal_of(error: &crate::InsertError) -> Fits {
+    match error {
+        crate::InsertError::TooLong { .. } => Fits::TooLong,
+        crate::InsertError::TooShort { .. } => Fits::TooShort,
+        crate::InsertError::TooHeavy { .. } => Fits::TooHeavy,
+        crate::InsertError::TooBigItem { .. } => Fits::TooBigForThePocket,
+        crate::InsertError::HolsterOccupied => Fits::AlreadyFull,
+        crate::InsertError::WrongPhase { phase } => match phase {
+            crate::item_registry::Phase::Liquid => Fits::WontHoldLiquid,
+            crate::item_registry::Phase::Gas => Fits::WontHoldGas,
+            crate::item_registry::Phase::Solid => Fits::NoRoom,
+        },
+        // Every other refusal is a question this smaller vocabulary cannot ask; a room refusal is the honest name for it.
+        _ => Fits::NoRoom,
+    }
+}
+
+/// **The pocket's data as the one rule reads it**, translated from the smaller shape a caller has.
+///
+/// Two of the translations are meaning changes rather than field moves, and both are the reason this lives in one place: a **zero weight limit means "no limit"** in the shape and a
+/// real zero grams in the data, and a **zero length limit** means the same as no limit in both.
+#[must_use]
+pub fn data_of(pocket: Pocket) -> crate::PocketData {
+    crate::PocketData {
+        capacity_ml: i64::from(pocket.capacity_ml),
+        weight_capacity_grams: if pocket.max_weight_g > 0 {
+            i64::from(pocket.max_weight_g)
+        } else {
+            i64::MAX
+        },
+        watertight: pocket.watertight,
+        airtight: pocket.airtight,
+        max_item_length_mm: i64::from(pocket.max_item_length_mm),
+        min_item_length_mm: i64::from(pocket.min_item_length_mm),
+        min_item_volume_ml: 0,
+        items: Vec::new(),
+        flags: Vec::new(),
+        materials: Vec::new(),
+        holster: pocket.holster,
+        max_item_volume_ml: pocket.max_item_ml.map(i64::from),
+        ammo: Vec::new(),
+        ablative: pocket.ablative,
+    }
+}
+
 /// Whether a thing fits in a pocket that already holds something.
 ///
 /// **This is an adapter, not a second rule.** It builds the data the store's insertion asks about and hands the question to [`crate::check_in`], which is the port's one
@@ -84,37 +131,13 @@ pub fn fits(
     thing_weight_g: i32,
     thing_length_mm: Option<i32>,
 ) -> Fits {
-    let data = crate::PocketData {
-        capacity_ml: i64::from(pocket.capacity_ml),
-        // **Zero means "no weight limit" in the shape**, and the store's rule reads it as a number: a pack that states no limit must not refuse every payload.
-        weight_capacity_grams: if pocket.max_weight_g > 0 {
-            i64::from(pocket.max_weight_g)
-        } else {
-            i64::MAX
-        },
-        watertight: pocket.watertight,
-        airtight: pocket.airtight,
-        // **A caller that does not know the length gets no length question.** `None` means "not measured", which is not the same as zero: the store's rule reads a real zero as
-        // a thing with no length at all (a soft item with nothing in it), and refusing every unmeasured payload on a minimum would be the opposite mistake.
-        max_item_length_mm: if thing_length_mm.is_some() {
-            i64::from(pocket.max_item_length_mm)
-        } else {
-            0
-        },
-        min_item_length_mm: if thing_length_mm.is_some() {
-            i64::from(pocket.min_item_length_mm)
-        } else {
-            0
-        },
-        min_item_volume_ml: 0,
-        items: Vec::new(),
-        flags: Vec::new(),
-        materials: Vec::new(),
-        holster: pocket.holster,
-        max_item_volume_ml: pocket.max_item_ml.map(i64::from),
-        ammo: Vec::new(),
-        ablative: pocket.ablative,
-    };
+    let mut data = data_of(pocket);
+    // **A caller that does not know the length gets no length question**: `None` means "not measured", which is not the same as zero - the store's rule reads a real zero as a
+    // thing with no length at all, and refusing every unmeasured payload on a minimum would be the opposite mistake.
+    if thing_length_mm.is_none() {
+        data.max_item_length_mm = 0;
+        data.min_item_length_mm = 0;
+    }
     // **An unmeasured length is zero here**, which is the one place the two paths differ on purpose: `check_in` reads zero as "not measured" for the length limits
     // (`compatibility_refusal` asks `> 0` before the maximum and after the minimum), which is exactly what `None` means in this signature.
     let facts = crate::ItemFacts {
@@ -136,20 +159,7 @@ pub fn fits(
         None,
     ) {
         Ok(()) => Fits::Yes,
-        Err(error) => match error {
-            crate::InsertError::TooLong { .. } => Fits::TooLong,
-            crate::InsertError::TooShort { .. } => Fits::TooShort,
-            crate::InsertError::TooHeavy { .. } => Fits::TooHeavy,
-            crate::InsertError::TooBigItem { .. } => Fits::TooBigForThePocket,
-            crate::InsertError::HolsterOccupied => Fits::AlreadyFull,
-            crate::InsertError::WrongPhase { phase } => match phase {
-                crate::item_registry::Phase::Liquid => Fits::WontHoldLiquid,
-                crate::item_registry::Phase::Gas => Fits::WontHoldGas,
-                crate::item_registry::Phase::Solid => Fits::NoRoom,
-            },
-            // Every other refusal is a question this smaller signature cannot ask, so it cannot happen on this path; a room refusal is the honest name for it.
-            _ => Fits::NoRoom,
-        },
+        Err(error) => refusal_of(&error),
     }
 }
 

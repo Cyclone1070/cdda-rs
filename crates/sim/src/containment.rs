@@ -196,50 +196,41 @@ pub fn put_in_pocket(
         )
         .unwrap_or(i32::MAX);
     }
-    // **A liquid or a gas is exempt from the pocket's item-volume limit**, and from nothing else: the reference asks
-    // `!it.made_of( phase_id::LIQUID ) && !it.made_of( phase_id::GAS ) && !it.is_frozen_liquid()` before the `max_item_volume` test
-    // (`item_pocket.cpp:1408-1416`), so a bottle's worth of water goes into a pocket that would refuse a solid of the same volume, while its weight and the pocket's room still apply.
+    // **The one rule answers, through the same translation the craft and the wearable search use.** `put_in_pocket` used to ask `will_hold` and then a second `fits`; both
+    // are the store's `check_in` now, so a pocket cannot refuse here what it would accept on the way in.
+    let mut data = crate::pockets::data_of(shape);
+    if thing_length_mm.is_none() {
+        data.max_item_length_mm = 0;
+        data.min_item_length_mm = 0;
+    }
     let phase = crate::item_registry::phase_of(world, item.kind);
-    // **The pocket's character is asked before its room**, as `can_contain` does (`item_pocket.cpp:1398-1406`): a leaky pocket refuses water even when empty and huge.
-    if let Some(refused) = crate::pockets::will_hold(shape, phase) {
-        return Err(refused);
-    }
-    // **An ablative pocket is a plate carrier, and its branch runs before the room checks and bypasses them** (`item_pocket.cpp:1529-1554`): one plate goes in whatever
-    // its volume, a second different plate is refused with "ablative pocket already contains a plate", and the same kind may combine its charges.
-    if shape.ablative {
-        if already.is_empty() {
-            if !put_inside(world, thing, container) {
-                return Err(crate::pockets::Fits::AlreadyFull);
-            }
-            world.entity_mut(thing).insert(InWhichPocket(pocket));
-            return Ok(());
-        }
-        let first_kind = already
-            .first()
-            .and_then(|held| world.get::<GroundItem>(*held))
-            .map(|held| held.kind);
-        if first_kind != Some(item.kind) {
-            return Err(crate::pockets::Fits::AlreadyFull);
-        }
-    }
-    let shape = match phase {
-        crate::item_registry::Phase::Solid => shape,
-        crate::item_registry::Phase::Liquid | crate::item_registry::Phase::Gas => {
-            crate::pockets::Pocket {
-                max_item_ml: None,
-                ..shape
-            }
-        }
+    let facts = crate::ItemFacts {
+        volume_ml: i64::from(volume_ml),
+        weight_grams: i64::from(weight_g),
+        phase,
+        length_mm: i64::from(thing_length_mm.unwrap_or(0)),
+        ..crate::ItemFacts::solid(0)
     };
-    match crate::pockets::fits(shape, held, volume_ml, weight_g, thing_length_mm) {
-        crate::pockets::Fits::Yes => {
+    let remaining_ml = data.capacity_ml - i64::from(held.volume_ml);
+    let remaining_weight = data
+        .weight_capacity_grams
+        .saturating_sub(i64::from(held.weight_g));
+    match crate::check_in(
+        &data,
+        &facts,
+        remaining_ml,
+        remaining_weight,
+        held.count > 0,
+        None,
+    ) {
+        Ok(()) => {
             if !put_inside(world, thing, container) {
                 return Err(crate::pockets::Fits::AlreadyFull);
             }
             world.entity_mut(thing).insert(InWhichPocket(pocket));
             Ok(())
         }
-        refusal => Err(refusal),
+        Err(error) => Err(crate::pockets::refusal_of(&error)),
     }
 }
 
