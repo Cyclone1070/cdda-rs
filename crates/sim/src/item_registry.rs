@@ -1020,6 +1020,54 @@ pub struct KindFacts {
     pub is_comestible: bool,
 }
 
+/// **Which kinds are containers and which are guns**, which the reference asks with a predicate rather than with a flag look-up.
+///
+/// Reference: `item::is_container` (`item.cpp:10238-10241`) is the `CONTAINER` pocket, and `item::is_gun` (`:9867-9870`) is the type's `gun` definition. The port keeps the two id sets
+/// the dumps give it, because a container's contents and a gun's shots are the two things whose rules need the question.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct KindPredicates {
+    /// The kinds with at least one `CONTAINER` pocket.
+    pub containers: std::collections::BTreeSet<ItemTypeId>,
+    /// The kinds the data gives a gun definition.
+    pub guns: std::collections::BTreeSet<ItemTypeId>,
+}
+
+/// Marks the entity holding the predicates.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Copy, Default)]
+pub struct TheKindPredicates;
+
+/// Installs the predicates, resolving the dump's names to the store's codes.
+///
+/// A name the store does not know is **skipped**, not guessed: inventing a code would put the predicate on the wrong kind.
+pub fn set_predicates(world: &mut World, containers: &[String], guns: &[String]) {
+    let holder = singletons::singleton::<KindPredicates, TheKindPredicates>(world);
+    let codes: Vec<ItemTypeId> = containers
+        .iter()
+        .filter_map(|name| id_of(world, name))
+        .collect();
+    let gun_codes: Vec<ItemTypeId> = guns.iter().filter_map(|name| id_of(world, name)).collect();
+    world.entity_mut(holder).insert(KindPredicates {
+        containers: codes.into_iter().collect(),
+        guns: gun_codes.into_iter().collect(),
+    });
+}
+
+/// Whether the kind is a container, which is the reference's `item::is_container`.
+#[must_use]
+pub fn is_container(world: &World, kind: ItemTypeId) -> bool {
+    singletons::holder::<TheKindPredicates>(world)
+        .and_then(|holder| world.get::<KindPredicates>(holder))
+        .is_some_and(|table| table.containers.contains(&kind))
+}
+
+/// Whether the kind is a gun, which is the reference's `item::is_gun`.
+#[must_use]
+pub fn is_gun(world: &World, kind: ItemTypeId) -> bool {
+    singletons::holder::<TheKindPredicates>(world)
+        .and_then(|holder| world.get::<KindPredicates>(holder))
+        .is_some_and(|table| table.guns.contains(&kind))
+}
+
 /// What a kind says about **how it is counted and used**, which is one table because the two questions are read together.
 ///
 /// Reference: `itype::count_by_charges` (`itype.h:1592`) and `itype::comestible`, both read by `item::ammo_sufficient` (`item.cpp:11569-11582`).

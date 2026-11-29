@@ -971,6 +971,28 @@ fn install_constructions(world: &mut World) {
     }
 }
 
+/// **Puts the kind predicates in the world**, which is how a container and a gun are recognised.
+///
+/// Reference: `item::is_container` (`item.cpp:10238-10241`) is the `CONTAINER` pocket and `item::is_gun` (`:9867-9870`) is the type's gun definition. The two dumps are read with the
+/// readers the content suite already gates; a dump that is not in the checkout leaves the predicates unanswered rather than guessing them.
+pub fn install_kind_predicates(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let pockets = cdda_json::parse(
+        std::fs::read(root.join("items/pockets.json"))
+            .ok()?
+            .as_slice(),
+    )
+    .ok()?;
+    let guns =
+        cdda_json::parse(std::fs::read(root.join("items/guns.json")).ok()?.as_slice()).ok()?;
+    let containers = cdda_content::pockets::container_kinds(&pockets);
+    let guns = cdda_content::guns::load_dump(&guns).ok()?;
+    let gun_ids: Vec<String> = guns.into_iter().map(|gun| gun.id).collect();
+    let count = containers.len() + gun_ids.len();
+    cdda_sim::item_registry::set_predicates(world, &containers, &gun_ids);
+    Some(count)
+}
+
 /// **Puts what the ground comes apart into into the world**, which is what `done_deconstruct` reads.
 ///
 /// Reference: `ter_t::deconstruct` (`mapdata.h:665`), recorded by `--dump-terrain`. The join is by **name**, because the dump names terrains and the store numbers them; a terrain
@@ -1733,6 +1755,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
         None => outcome
             .failures
             .push("the game's effect data is not where the scenario expects it".to_owned()),
+    }
+    // **What the kinds are**, so a rule can ask whether a thing holds things or shoots them.
+    match install_kind_predicates(world) {
+        Some(count) => parts.push(format!("{count} kind predicates")),
+        None => outcome
+            .failures
+            .push("the item dumps are not where the scenario expects them".to_owned()),
     }
     // **What the ground comes apart into**, so a scenario that takes a wall down gets the wall's own drop.
     match install_terrain_deconstructs(world) {
@@ -4118,6 +4147,59 @@ mod terrain_install_tests {
             !apart.drop.is_empty(),
             "**dropping what it was made of**: {:?}",
             apart.drop
+        );
+    }
+}
+
+#[cfg(test)]
+mod predicate_install_tests {
+    #![allow(clippy::expect_used)]
+
+    use bevy_ecs::prelude::World;
+
+    /// **The binary's world knows containers from guns**, which is what a rule asks before it gives a thing contents or a shot.
+    ///
+    /// Reference: `item::is_container` and `item::is_gun` (`item.cpp:10238-1041,9867-9870`). The counts are the dumps' own: 1,146 container types and 406 gun types, so an install
+    /// that put nothing in would fail the first count and one that put everything in would fail the spot checks.
+    #[test]
+    fn the_binary_s_world_knows_containers_from_guns() {
+        let mut world = World::new();
+        let names = ["backpack", "rock", "glock_19"];
+        cdda_sim::item_registry::set_item_types(
+            &mut world,
+            &names.map(|id| cdda_sim::item_registry::Kind {
+                id,
+                volume_ml: 1_000,
+                weight_g: 500,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            }),
+        );
+        let Some(count) = super::install_kind_predicates(&mut world) else {
+            eprintln!("skipped: the item dumps are not in this checkout");
+            return;
+        };
+        assert_eq!(count, 1_552, "1,146 containers and 406 guns in the dumps");
+        let backpack =
+            cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the backpack");
+        let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+        let glock = cdda_sim::item_registry::id_of(&mut world, "glock_19").expect("the glock");
+        assert!(
+            cdda_sim::item_registry::is_container(&world, backpack),
+            "**a backpack holds things**"
+        );
+        assert!(
+            cdda_sim::item_registry::is_gun(&world, glock),
+            "**a glock shoots**"
+        );
+        assert!(
+            !cdda_sim::item_registry::is_container(&world, rock)
+                && !cdda_sim::item_registry::is_gun(&world, rock),
+            "**a rock is neither**"
         );
     }
 }

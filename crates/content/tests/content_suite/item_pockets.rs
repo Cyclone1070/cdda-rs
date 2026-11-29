@@ -288,3 +288,29 @@ fn the_accept_lists_and_the_one_item_rules_are_the_per_pocket_ones_the_reference
         report.differing.get(..20).unwrap_or(&report.differing)
     );
 }
+
+/// **The data's containers are the types with a `CONTAINER` pocket.**
+///
+/// Reference: `item::is_container` (`item.cpp:10238-10241`). **Counts prove non-vacuity**: 1,146 of the dump's 9,911 types have one, so a reader that answered nothing would read as
+/// zero and a reader that answered the wrong pocket kind would read as thousands.
+#[test]
+fn the_data_s_says_which_types_are_containers() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/items/pockets.json");
+    let text = std::fs::read_to_string(path).expect("the pockets dump exists");
+    let value = cdda_json::parse(text.as_bytes()).expect("the dump is valid JSON");
+    let containers = cdda_content::pockets::container_kinds(&value);
+    assert_eq!(
+        containers.len(),
+        1_146,
+        "**1,146 of the 9,911 types hold things**"
+    );
+    assert!(
+        containers.iter().any(|id| id == "backpack"),
+        "**and a backpack is one of them**"
+    );
+    assert!(
+        !containers.iter().any(|id| id == "rock"),
+        "**a rock is not**"
+    );
+}

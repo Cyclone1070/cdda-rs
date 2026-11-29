@@ -42518,3 +42518,16 @@ the final assertion ran. The test now removes the craft in progress while holdin
 fail.
 
 **Declared**: what the craft **spends** as it works. `begin_craft_from_carried` spends the start's share and `finish_craft` produces the result; the errand only chooses the square.
+
+## The predicate layer, started (round 416)
+
+The roadmap's next boundary is P3's **item components**, and the first half of it is the **predicate layer**: the reference asks "is this a container" with a method
+(`item::is_container`, `item.cpp:10238-10241` - the contents have a `CONTAINER` pocket) rather than with a flag look-up, and a port that modelled it as a flag would answer for the wrong
+kinds.
+
+Two of the three predicates are now answered from the data the port already dumps: **`is_container`** from the pockets dump (1,146 of 9,911 types) and **`is_gun`** from the gun dump (406
+types), both installed into the binary's world and both gated by a corpus count. `is_tool` (`item.cpp:10561-10564`) is the type's `tool` member, which the dump does not record; it is
+**declared**, and the next oracle dump needs that field.
+
+The content test lives in `item_pockets` - and the first attempt appended it to a file called `pockets.rs`, which is **not** a module of that suite, so `cargo test` filtered it out and
+printed "0 passed" while the file existed. A test that does not compile into the binary proves nothing, and the count line is what showed it.

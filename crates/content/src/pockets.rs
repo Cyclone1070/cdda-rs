@@ -239,3 +239,39 @@ impl PocketSpec {
         }
     }
 }
+
+/// **Which item types are containers**, from the dump: a type is one when it has a `CONTAINER` pocket.
+///
+/// Reference: `item::is_container` (`item.cpp:10238-10241`) is `contents.has_pocket_type( pocket_type::CONTAINER )` - the **pocket**, not a flag, so a type with only a magazine well
+/// or a mod slot is not a container. The dump carries each type's pockets; this reads their kinds.
+#[must_use]
+pub fn container_kinds(value: &cdda_json::Value) -> Vec<String> {
+    let cdda_json::Value::Object(root) = value else {
+        return Vec::new();
+    };
+    let Some(cdda_json::Value::Array(types)) = root.get("types") else {
+        return Vec::new();
+    };
+    types
+        .iter()
+        .filter_map(|entry| {
+            let cdda_json::Value::Object(entry) = entry else {
+                return None;
+            };
+            let cdda_json::Value::Str(id) = entry.get("id")? else {
+                return None;
+            };
+            let pockets = specs_of(
+                match entry.get("pockets") {
+                    Some(cdda_json::Value::Array(pockets)) => pockets.clone(),
+                    _ => Vec::new(),
+                }
+                .as_slice(),
+            );
+            pockets
+                .iter()
+                .any(|pocket| pocket.kind == "CONTAINER")
+                .then(|| id.clone())
+        })
+        .collect()
+}

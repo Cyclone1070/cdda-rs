@@ -148,3 +148,89 @@ fn a_kind_s_weight_reaches_the_store_in_grams() {
         "**six hundred and fifty-seven grams**, as the reference's dump says, and not its milligrams"
     );
 }
+
+/// **A container is the pocket, not a flag, and a gun is the type's own definition.**
+///
+/// Reference: `item::is_container` (`item.cpp:10238-10241`) asks the contents for a `CONTAINER` pocket, and `item::is_gun` (`:9867-9870`) asks whether the type carries a gun
+/// definition. The store keeps the two id sets the dumps give it. **Counts prove non-vacuity**: the data gives 1,146 of 9,911 types a container pocket and 406 a gun definition, so a
+/// table that installed nothing would answer zero - and a table that installed everything would answer eleven thousand.
+#[test]
+fn a_container_is_the_pocket_and_a_gun_is_the_definition() {
+    let mut world = bevy_ecs::prelude::World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "backpack",
+                volume_ml: 15_000,
+                weight_g: 800,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "rock",
+                volume_ml: 250,
+                weight_g: 500,
+                pockets: &[],
+                thrown_damage: 8.0,
+                melee_bash: 7.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "glock_19",
+                volume_ml: 500,
+                weight_g: 600,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 3.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    cdda_sim::item_registry::set_predicates(
+        &mut world,
+        &["backpack".to_owned()],
+        &["glock_19".to_owned()],
+    );
+    let backpack = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the backpack");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let glock = cdda_sim::item_registry::id_of(&mut world, "glock_19").expect("the glock");
+    assert!(
+        cdda_sim::item_registry::is_container(&world, backpack),
+        "**a backpack holds things**"
+    );
+    assert!(
+        !cdda_sim::item_registry::is_container(&world, rock),
+        "**a rock does not**"
+    );
+    assert!(
+        cdda_sim::item_registry::is_gun(&world, glock),
+        "**a glock is a gun**"
+    );
+    assert!(
+        !cdda_sim::item_registry::is_gun(&world, backpack),
+        "**a backpack is not**"
+    );
+    // **A name the store cannot number is skipped, not guessed**: it would put the predicate on the wrong kind.
+    cdda_sim::item_registry::set_predicates(
+        &mut world,
+        &["backpack".to_owned(), "not_a_kind".to_owned()],
+        &[],
+    );
+    assert!(
+        cdda_sim::item_registry::is_container(&world, backpack),
+        "**the kinds the store knows keep their answer**"
+    );
+    assert!(
+        !cdda_sim::item_registry::is_container(&world, rock),
+        "**and no other kind gains one**"
+    );
+}
