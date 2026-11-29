@@ -218,8 +218,9 @@ fn line_of(existing: &str) -> Option<usize> {
 /// it already carries one, plus the segment towards the next node, plus the segment back towards the previous one. The shape is then the subtype's terrain with the suffix that
 /// mask names ([`cdda_content::overmap::LINE_SUFFIXES`], `om_lines::all`, `overmap.cpp:266-287`).
 ///
-/// **What is not ported** is the reference's neighbour pass (`:6717-6725`), which also reaches into the roads **around** a tile, turning their shapes to meet it. A line laid
-/// here joins the tile's own existing road but not its neighbours', which is a named gap rather than a silent difference.
+/// **The neighbour pass is ported**: the roads around a tile are turned to meet it (`:6717-6745`), so a new street joins the network instead of touching it at a right angle
+/// while the old road keeps pointing away. What is not ported is the reference's outward connection at the path's ends (`:6746-6760`, the `connections_out` bookkeeping), which
+/// records where a road leaves the overmap for the overmap above to read. That is bookkeeping about a neighbouring overmap the port does not have, not a rule about this one.
 pub fn write_connection(
     world: &mut World,
     connection: &Connection,
@@ -235,7 +236,42 @@ pub fn write_connection(
             return laid;
         };
         let existing = line_of(terrain).unwrap_or(0);
-        let line = self_line(path, index, existing);
+        let mut line = self_line(path, index, existing);
+        // **The roads beside this one are turned to meet it** (`overmap.cpp:6717-6745`): a neighbour that is a straight line of this connection, or one that already has a
+        // segment this way, gains the segment back towards this tile - and this tile gains the segment towards it. Without this the two roads touch but do not join, which is
+        // the difference between a crossroads and two streets that happen to cross.
+        let onward = onward_direction(path, index);
+        for dir in [
+            Direction::North,
+            Direction::East,
+            Direction::South,
+            Direction::West,
+        ] {
+            let step = dir.displace(1);
+            let beside = (at.0 + step.0, at.1 + step.1);
+            let Some(near) = crate::overmap::terrain_at(world, beside) else {
+                continue;
+            };
+            let Some(near_line) = line_of(near) else {
+                continue;
+            };
+            if !near.starts_with(subtype.terrain.as_str()) {
+                continue;
+            }
+            // Straight-line roads join anything that reaches them; a corner joins only a road that already goes this way.
+            let joins = is_straight(near_line)
+                || onward.is_some_and(|travel| has_segment(near_line, travel));
+            if !joins {
+                continue;
+            }
+            let turned = near_line | segment(dir.opposite());
+            crate::overmap::set_terrain(
+                world,
+                beside,
+                &format!("{}{}", subtype.terrain, shape(turned)),
+            );
+            line |= segment(dir);
+        }
         crate::overmap::set_terrain(world, *at, &format!("{}{}", subtype.terrain, shape(line)));
         laid += 1;
     }
@@ -267,4 +303,21 @@ fn step_direction(from: (i32, i32), to: (i32, i32)) -> Direction {
         (0, y) if y > 0 => Direction::South,
         _ => Direction::West,
     }
+}
+
+/// The direction of travel at one tile of a path, which is the reference's `node.dir` (`overmap.cpp:6711`).
+fn onward_direction(path: &[(i32, i32)], index: usize) -> Option<Direction> {
+    let here = path.get(index).copied()?;
+    let ahead = path.get(index + 1).copied()?;
+    Some(step_direction(here, ahead))
+}
+
+/// Whether a line mask already has the segment a direction names: `om_lines::has_segment` (`overmap.cpp:308-314`).
+fn has_segment(line: usize, dir: Direction) -> bool {
+    line & segment(dir) != 0
+}
+
+/// Whether a line mask is a single straight run, which is the six straight shapes: `om_lines::is_straight` (`overmap.cpp:316-324`).
+fn is_straight(line: usize) -> bool {
+    matches!(line, 1 | 2 | 4 | 5 | 8 | 10)
 }

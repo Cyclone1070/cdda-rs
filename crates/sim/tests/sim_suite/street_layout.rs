@@ -268,3 +268,28 @@ fn a_path_stops_where_it_may_not_be_laid() {
         "**and nothing beyond the forest was laid**: a write that skipped over it would answer two"
     );
 }
+
+/// **A road beside the new one is turned to meet it.**
+///
+/// Reference: `overmap::build_connection`'s neighbour pass (`overmap.cpp:6717-6745`): for each of the four neighbours that is a straight line of the same connection, the
+/// neighbour gains the segment back towards this tile and this tile gains the segment towards the neighbour. Two roads that merely touch at a right angle are not a junction;
+/// a survivor walking the new street would find the old one still pointing away from him.
+#[test]
+fn a_road_beside_the_new_street_is_turned_to_meet_it() {
+    // A straight east-west road at (10, 9), just north of where the new street will run.
+    let mut world = a_world(&[((10, 9), "road_ew"), ((11, 9), "road_ew")]);
+    let path = [(10, 10), (11, 10)];
+    let laid =
+        cdda_sim::street_layout::write_connection(&mut world, &a_road(), &the_locations(), &path);
+    assert_eq!(laid, 2, "the street is two tiles long");
+    assert_eq!(
+        cdda_sim::overmap::terrain_at(&world, (10, 9)),
+        Some("road_esw"),
+        "**the neighbour turned**: it had east and west, and gains the segment south towards the new street"
+    );
+    assert_eq!(
+        cdda_sim::overmap::terrain_at(&world, (10, 10)),
+        Some("road_ne"),
+        "and the new tile answers north as well as east - it is the path's first tile, so it has no west segment"
+    );
+}

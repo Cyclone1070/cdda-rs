@@ -43084,3 +43084,19 @@ not count" means in one number.
 **A claim in the module's own docs was wrong, and is corrected**: it said `city::merge` was unported. There is no `city::merge` at this baseline - `city.h` has no such function and
 `place_cities` fuses nothing - so the gap was a guess about a later version, recorded as if it were a fact about this one. The street grid (`build_city_street`) is the real remaining
 gap in this module.
+
+## The roads beside a new street are turned to meet it (round 455)
+
+`overmap::build_connection` does more than write the path: its neighbour pass (`overmap.cpp:6717-6745`) reaches into the four tiles around each node and turns any road that is a
+straight line of the same connection - or one that already has a segment this way - so it gains the segment back towards the new street, and the new tile gains the segment towards it.
+Without that, a new street **touches** an old one at a right angle while the old one still points away: two streets that happen to cross, not a junction.
+
+The port wrote the path's own line and skipped the neighbours, which it had declared as a gap. The pass is ported now, with the reference's three conditions in its order: the
+neighbour must be this connection's terrain, must carry a line at all, and must be straight or already going this way.
+
+**The test's first version asserted `road_nesw` for the neighbour; the rule says `road_esw`.** The neighbour had east and west and gains *south* - the segment pointing back at the
+new tile - not all four. The port was right and the expectation was wrong, and the test now says why in its own message. **The mutation also taught something**: the first attempt at
+the mutation replace silently did not match the formatted source, so the run "passed" and proved nothing. A mutation harness that does not assert that it changed anything is the same
+trap as a piped gate that hides a failure.
+
+**Still not ported**: the path's ends connecting outward to the overmap above (`connections_out`), which is bookkeeping about a neighbouring overmap the port does not have.
