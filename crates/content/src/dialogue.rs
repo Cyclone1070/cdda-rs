@@ -3502,6 +3502,14 @@ pub enum Effect {
         min_radius: i32,
         /// How far out to look.
         max_radius: i32,
+        /// Whether a draw must land under the sky.
+        ///
+        /// Reference: `f_location_variable`'s `outdoor_only` (`npctalk.cpp:4205`), tested on every draw (`:4379-4384`).
+        outdoor_only: bool,
+        /// Whether a draw must land on a square something can pass through.
+        ///
+        /// Reference: the same block's `passable_only` (`npctalk.cpp:4205`), tested beside `outdoor_only`.
+        passable_only: bool,
         /// Whether the square goes to the listener's variables rather than the speaker's.
         listener: bool,
     },
@@ -5460,11 +5468,16 @@ fn read_radius_search(
         return None;
     }
     let (scope, name) = named_variable(target)?;
+    let flag = |key: &str| matches!(object.get(key), Some(Value::Bool(true)));
     Some(Effect::LocationVariableRadius {
         scope,
         name,
         min_radius,
         max_radius,
+        // Reference: `f_location_variable` reads both (`npctalk.cpp:4204-4205`) and tests them on every draw (`:4379-4384`), so a portal storm that may only
+        // tear up open ground does not pick the room you are standing in.
+        outdoor_only: flag("outdoor_only"),
+        passable_only: flag("passable_only"),
         listener,
     })
 }

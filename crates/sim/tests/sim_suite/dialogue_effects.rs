@@ -4884,3 +4884,69 @@ fn a_teleport_whose_square_nothing_set_asks_for_the_origin_and_the_landing_rule_
         "**a solid landing is a refusal, not a silent move**: the census's fifteen u_teleport refusals are this rule, not a missing one"
     );
 }
+
+/// **A radius search with `outdoor_only` keeps drawing until it finds the sky.**
+///
+/// Reference: `f_location_variable`'s second half (`npctalk.cpp:4372-4390`): up to twenty-five draws inside `max_radius`, and a draw only counts when
+/// `( !outdoor_only || here.is_outside( target ) ) && ( !passable_only || here.passable_through( target ) ) && rl_dist( target, talker_pos ) >= min_radius`.
+/// The data's own user is `EOC_PORTAL_GRASS_CHANGE` (`portal_storm_effect_on_condition.json`), which may only tear up open ground - without the filter it would
+/// pick the room it is standing in, which is the one thing a portal storm cannot do.
+///
+/// The draws are recorded, so the test says which squares were offered and which one was taken: a filter that is not applied takes the first offer, and the
+/// test fails on the answer rather than on a count.
+#[test]
+fn an_outdoor_only_search_skips_the_offers_under_a_roof() {
+    let mut world = World::new();
+    let mut table = cdda_sim::terrain_table::TerrainTable::default();
+    // `t_floor` and `t_floor_indoors`: the second carries the indoors flag, which is what `is_outside` reads.
+    table.insert(1, true);
+    table.insert_move_cost(1, 2);
+    table.insert(2, true);
+    table.insert_move_cost(2, 2);
+    table.insert_indoors(2, true);
+    cdda_sim::singletons::set_prototypes(
+        &mut world,
+        cdda_sim::Prototypes {
+            terrain: table,
+            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+        },
+    );
+    let mut level = cdda_core_types::level::Level::new();
+    for y in -3..=3 {
+        for x in -3..=3 {
+            // Everything under the roof except the square at (3, 3), which is open ground.
+            level.set_terrain(x, y, if (x, y) == (3, 3) { 1 } else { 2 }, 0);
+        }
+    }
+    cdda_sim::load_level(&mut world, &level);
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "storm", (0, 0, 0));
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    // Three offers, in `rng( 0, 3 )` pairs: (-1, 0) under the roof, (2, 1) under it too, then (3, 3) - the open square.
+    let recording = cdda_core_types::rng::Recording::parse(
+        "int -3 3 -1\nint -3 3 0\nint -3 3 2\nint -3 3 1\nint -3 3 3\nint -3 3 3\n",
+    )
+    .expect("six dice");
+    cdda_sim::singletons::put_rolls(
+        &mut world,
+        cdda_core_types::rng::Rolls::replaying(recording),
+    );
+    let effect = cdda_content::dialogue::Effect::LocationVariableRadius {
+        scope: "u_val".to_owned(),
+        name: "storm".to_owned(),
+        min_radius: 0,
+        max_radius: 3,
+        outdoor_only: true,
+        passable_only: false,
+        listener: false,
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "the search found the open square"
+    );
+    assert_eq!(
+        cdda_sim::dialogue_values::value_of(&world, speaker, "storm"),
+        Some(cdda_sim::dialogue_values::Value::Position { x: 3, y: 3, z: 0 }),
+        "**the two roofed offers were skipped**, so the square is the one under the sky"
+    );
+}

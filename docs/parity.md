@@ -42986,3 +42986,15 @@ effect answers `CannotAnswer`. The mutation check - removing the origin fallback
 
 **What this means for the census number**: a refusal count is not a work list. Before porting anything to "close" these fifteen, read the program: if its target is a context value
 its caller fills, the refusal is the isolation, not the port.
+
+## A radius search honours `outdoor_only` and `passable_only` (round 448)
+
+`u_location_variable` with a radius and no terrain is the reference's second half (`npctalk.cpp:4372-4390`): up to twenty-five draws inside `max_radius`, and a draw counts only
+when `( !outdoor_only || here.is_outside( target ) ) && ( !passable_only || here.passable_through( target ) ) && rl_dist( target, talker_pos ) >= min_radius`.
+
+The port drew **unfiltered** and took the first square inside the level. The two flags were not even read, so `EOC_PORTAL_GRASS_CHANGE`
+(`portal_storm_effect_on_condition.json`), whose whole point is that a portal storm may only tear up open ground, could settle on the room it was standing in. Both flags now travel
+from the loader to the rule and are tested per draw, in the reference's order.
+
+**The test records the dice** (`an_outdoor_only_search_skips_the_offers_under_a_roof`): three offers, two roofed, and the answer must be the third. Removing the sky filter makes it
+take the first offer, which fails the test - so the filter is what is measured, not the count.

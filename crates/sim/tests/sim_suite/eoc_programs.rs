@@ -520,13 +520,19 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
             continue;
         }
         refused += 1;
+        let blamed = first_refusing_effect(program, &census, 0);
         if std::env::var("CDDA_SHOW_REFUSED").is_ok() {
-            println!("REFUSED {}", program.id);
+            // **The effect that refused travels with the program's name**, so a refusal count can be read back to the rule that did not answer.
+            println!(
+                "REFUSED {} :: {}",
+                program.id,
+                blamed.as_deref().unwrap_or("-")
+            );
         }
         // Name the effect that refused **at run time**, by running them one at a time in their own fresh world. This is the same device
         // as the read-side blame, one level down: the read census says which member cannot be understood, this says which one cannot be
         // carried out.
-        if let Some(culprit) = first_refusing_effect(program, &census, 0) {
+        if let Some(culprit) = blamed {
             *runtime_blame.entry(culprit).or_insert(0) += 1;
         }
     }

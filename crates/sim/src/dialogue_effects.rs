@@ -478,6 +478,8 @@ fn nearby_location(world: &mut World, speaker: Entity, effect: &Effect) -> Appli
         name,
         min_radius,
         max_radius,
+        outdoor_only,
+        passable_only,
         ..
     } = effect
     else {
@@ -499,6 +501,14 @@ fn nearby_location(world: &mut World, speaker: Entity, effect: &Effect) -> Appli
             continue;
         }
         if (x - at.x).abs().max((y - at.y).abs()) < *min_radius {
+            continue;
+        }
+        // Reference: `npctalk.cpp:4379-4384` tests `outdoor_only` against `map::is_outside` and `passable_only` against `map::passable_through` **before** taking the
+        // square, so a storm that may only touch open ground keeps drawing instead of settling on a roof.
+        if *outdoor_only && !crate::outdoors::is_outside(world, (x, y, at.z)) {
+            continue;
+        }
+        if *passable_only && crate::routing::square_cost(&*world, (x, y, at.z)).is_none() {
             continue;
         }
         found = Some((x, y, at.z));
