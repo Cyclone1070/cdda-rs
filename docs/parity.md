@@ -43245,3 +43245,19 @@ about placement should not be a test about bins. The fixture now sets both radii
 **The arc is complete**: a town's specials are read (292 of 292), a square's building is chosen by distance and bin, the ground is checked, the special is written down turned, and the
 square remembers whose it is. What is missing from a full town is the street's own **`place_building` call site** - `build_city_street` (`:6288-6293`) still does not call it - and
 that is the next round's one-line rule plus its test.
+
+## A town's street hangs buildings on its sides (round 465)
+
+`build_city_street` asks `!one_in( BUILDINGCHANCE )` **twice per square** (`overmap.cpp:6288-6293`), once for each side, and calls `place_building` - so a square can carry a
+building on both sides, on one, or on neither, and the direction handed over is the **turn** (left for the first call, right for the second), not the street's own way, because the
+building stands beside the street and faces back at it. `BUILDINGCHANCE` is `4` (`overmap.cpp:149`).
+
+**The town now travels as one value.** `build_city_street` recurses, and every branch draws its buildings from the same town: the streets, the specials, the region's city settings, the
+town's own centre and size, and the `CITY_UNIQUE` squares already used. A call that carried those separately would let one mall be placed twice in one town. `TownPlan` is that value,
+and it replaced the `&Streets` argument rather than joining it - seven arguments is the limit and the seventh was the town.
+
+**The test asks the question a town asks**: not "was a building placed" but "does this street have buildings beside it, and are they buildings rather than the whole map". It counts
+`house_` squares in a window, requires more than zero and fewer than everything, and the mutation that removes the two calls reports **0**.
+
+The city-building arc is done: specials read, picker, ground check, placement, and the street's own call. What remains of the **town** is the reference's manhole rule (`:6283-6285`)
+and the buildings' own mapgen - the specials' tiles are written as overmap terrain, and turning those into a map chunk is the mapgen layer's job.

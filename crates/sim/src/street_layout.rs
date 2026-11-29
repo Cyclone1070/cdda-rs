@@ -54,6 +54,9 @@ const OVERMAP_SIDE: i32 = 180;
 /// How far from the edge a street may come: `inbounds( pos, 1 )` leaves one tile of margin (`overmap.cpp:6643`).
 const EDGE_MARGIN: i32 = 1;
 
+/// **One square in four gets a building on each side** (`overmap.cpp:149`: `static constexpr int BUILDINGCHANCE = 4`).
+const BUILDING_CHANCE: i32 = 4;
+
 /// How many roads beside a street tile are too many: `if( collisions >= 3 )` (`overmap.cpp:6678`).
 const TOO_CROWDED: i32 = 3;
 
@@ -364,6 +367,21 @@ pub struct Streets<'a> {
     pub locations: &'a BTreeMap<String, Location>,
 }
 
+/// **Everything a town needs to grow**: its streets, the specials that hang off them, and the squares already given to a unique building.
+///
+/// It travels as one value because `build_city_street` recurses: every branch of the street tree draws from the same town, and a call that carried the specials separately from the
+/// squares already used would let a `CITY_UNIQUE` building be placed twice in one town.
+pub struct TownPlan<'a> {
+    /// The connection the streets are made of, and where it may cross.
+    pub streets: Streets<'a>,
+    /// The specials a building may be, where they may stand, and the region's city settings.
+    pub placement: crate::city_building::Placement<'a>,
+    /// The town itself: where its middle is and how big it is.
+    pub town: crate::city_building::Town,
+    /// The `CITY_UNIQUE` specials this town already holds.
+    pub placed_unique: std::collections::BTreeSet<String>,
+}
+
 /// **Grows a city street**: the straight run, the side streets that sprout from it, and the turn it takes at the edge of town.
 ///
 /// Reference: `overmap::build_city_street` (`overmap.cpp:6232-6309`). A street is laid with [`lay_out_street`], written with [`write_connection`], and then **walked again** to
@@ -378,15 +396,15 @@ pub struct Streets<'a> {
 /// Answers how many tiles the street and its children wrote.
 pub fn build_city_street(
     world: &mut World,
-    streets: &Streets<'_>,
+    town: &mut TownPlan<'_>,
     from: (i32, i32),
     size: i32,
     direction: Direction,
     block_width: i32,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) -> usize {
-    let connection = streets.connection;
-    let locations = streets.locations;
+    let connection = town.streets.connection;
+    let locations = town.streets.locations;
     let path = lay_out_street(
         world,
         connection,
@@ -422,7 +440,7 @@ pub fn build_city_street(
             }
             laid += build_city_street(
                 world,
-                streets,
+                town,
                 *at,
                 left,
                 direction.turn_left(),
@@ -431,11 +449,36 @@ pub fn build_city_street(
             );
             laid += build_city_street(
                 world,
-                streets,
+                town,
                 *at,
                 right,
                 direction.turn_right(),
                 new_width,
+                rolls,
+            );
+        }
+        // **A building may hang on either side of this square** (`:6288-6293`): the reference asks `!one_in( BUILDINGCHANCE )` twice, once for each side, so a square can carry
+        // a building on both sides, on one, or on neither. The direction handed over is the **turn**, not the street's own way: the building stands beside the street and faces
+        // back at it, and `place_building` is what turns that into a square and a facing.
+        if !rolls.one_in(BUILDING_CHANCE) {
+            let _ = crate::city_building::place_building(
+                world,
+                &town.placement,
+                town.town,
+                (at.0, at.1, 0),
+                direction.turn_left(),
+                &mut town.placed_unique,
+                rolls,
+            );
+        }
+        if !rolls.one_in(BUILDING_CHANCE) {
+            let _ = crate::city_building::place_building(
+                world,
+                &town.placement,
+                town.town,
+                (at.0, at.1, 0),
+                direction.turn_right(),
+                &mut town.placed_unique,
                 rolls,
             );
         }
@@ -447,11 +490,11 @@ pub fn build_city_street(
         && let Some(last) = path.last().copied()
     {
         let chosen = direction.turn_random(rolls);
-        laid += build_city_street(world, streets, last, shorter, chosen, block_width, rolls);
+        laid += build_city_street(world, town, last, shorter, chosen, block_width, rolls);
         if rolls.one_in(5) {
             laid += build_city_street(
                 world,
-                streets,
+                town,
                 last,
                 shorter,
                 chosen.opposite(),

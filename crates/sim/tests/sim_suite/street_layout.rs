@@ -304,12 +304,28 @@ fn a_city_street_sprouts_side_streets() {
     let mut world = a_world(&[]);
     cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(7));
     let mut rolls = cdda_core_types::rng::Rolls::new(7);
+    let empty: [cdda_content::overmap_special::OvermapSpecial; 0] = [];
+    let city = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let streets = cdda_sim::street_layout::Streets {
+        connection: &a_road(),
+        locations: &the_locations(),
+    };
+    let placement = cdda_sim::city_building::Placement {
+        specials: &empty,
+        locations: &[],
+        city: &city,
+    };
     let laid = cdda_sim::street_layout::build_city_street(
         &mut world,
-        &cdda_sim::street_layout::Streets {
-            connection: &a_road(),
-            locations: &the_locations(),
-        },
+        &mut a_town_plan(&streets, &placement),
         (90, 90),
         5,
         cdda_sim::street_layout::Direction::East,
@@ -361,5 +377,114 @@ fn a_street_is_city_ground() {
     assert!(
         !cdda_sim::cities::is_in_city(&world, (20, 22)),
         "and the field beside it is not"
+    );
+}
+
+/// A town plan with no specials: the streets, the places they cross, and a town whose middle is where the tests build.
+///
+/// The parts are threaded in rather than built inside, because a plan holds borrows and a function that answered one built from temporaries could not return it.
+fn a_town_plan<'a>(
+    streets: &'a cdda_sim::street_layout::Streets<'a>,
+    placement: &'a cdda_sim::city_building::Placement<'a>,
+) -> cdda_sim::street_layout::TownPlan<'a> {
+    cdda_sim::street_layout::TownPlan {
+        streets: cdda_sim::street_layout::Streets {
+            connection: streets.connection,
+            locations: streets.locations,
+        },
+        placement: cdda_sim::city_building::Placement {
+            specials: placement.specials,
+            locations: placement.locations,
+            city: placement.city,
+        },
+        town: cdda_sim::city_building::Town {
+            centre: (90, 90),
+            size: 8,
+        },
+        placed_unique: std::collections::BTreeSet::new(),
+    }
+}
+
+/// **A town's street hangs buildings on its sides**, which is what makes a street a town.
+///
+/// Reference: `build_city_street` (`overmap.cpp:6288-6293`) asks `!one_in( BUILDINGCHANCE )` twice per square - once for each side - and calls `place_building`, which stands the
+/// building beside the street facing back at it. The test's special may stand only on field and the bins hold only it, so every building drawn is that one, and the question the test
+/// asks is the one that matters: **does the town have a building off its street at all**?
+#[test]
+fn a_city_street_hangs_buildings_on_its_sides() {
+    use cdda_content::overmap_special::{OvermapLocation, OvermapSpecial, SpecialTerrain};
+    let special = OvermapSpecial {
+        id: "house_a".to_owned(),
+        overmaps: vec![SpecialTerrain {
+            offset: (0, 0, 0),
+            terrain: "house_north".to_owned(),
+            locations: vec!["field".to_owned()],
+        }],
+        occurrences: (0, 100),
+        flags: Vec::new(),
+        locations: vec!["field".to_owned()],
+        city_distance: (-1, 1000),
+        city_sizes: (0, 1000),
+        rotate: true,
+        priority: 0,
+        connections: Vec::new(),
+        subtype: None,
+    };
+    let specials = vec![special];
+    let locations = vec![OvermapLocation {
+        id: "field".to_owned(),
+        terrains: vec!["field".to_owned()],
+        flags: Vec::new(),
+    }];
+    // Every square of the town's ground is field, so the buildings have somewhere to stand.
+    let mut world = a_world(&[]);
+    for x in 80..100 {
+        for y in 80..100 {
+            cdda_sim::overmap::set_terrain(&mut world, (x, y), "field");
+        }
+    }
+    let city = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: vec![("house_a".to_owned(), 100)],
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let streets = cdda_sim::street_layout::Streets {
+        connection: &a_road(),
+        locations: &the_locations(),
+    };
+    let placement = cdda_sim::city_building::Placement {
+        specials: &specials,
+        locations: &locations,
+        city: &city,
+    };
+    let mut rolls = cdda_core_types::rng::Rolls::new(11);
+    let laid = cdda_sim::street_layout::build_city_street(
+        &mut world,
+        &mut a_town_plan(&streets, &placement),
+        (90, 90),
+        5,
+        cdda_sim::street_layout::Direction::East,
+        2,
+        &mut rolls,
+    );
+    assert!(laid > 0, "the street wrote terrain");
+    // A building is a `house_` tile anywhere the streets did not go: the street writes `road_`, and nothing else writes at all.
+    let buildings = (80..100)
+        .flat_map(|x| (80..100).map(move |y| (x, y)))
+        .filter(|at| {
+            cdda_sim::overmap::terrain_at(&world, *at).is_some_and(|id| id.starts_with("house_"))
+        })
+        .count();
+    assert!(
+        buildings > 0,
+        "**the street has buildings beside it**, and this town has {buildings}"
+    );
+    assert!(
+        buildings < 380,
+        "and they are buildings, not the whole map: {buildings} squares"
     );
 }
