@@ -45,6 +45,7 @@ fn bag(id: &str, volume_ml: i64, weight_g: i64, pocket_ml: i64) -> (String, i64,
                 max_item_length_mm: 0,
                 min_item_length_mm: 0,
                 holster: false,
+                ablative: false,
             }]
         } else {
             Vec::new()
@@ -539,6 +540,7 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     let wanted = Pocket {
         capacity_ml: 4_000,
@@ -549,6 +551,7 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     let kinds = [
         (String::from("rifle"), 3_000, 4_000, Vec::new()),
@@ -630,6 +633,7 @@ fn a_pocket_fills_up() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     let kinds = [
         (String::from("bottle"), 600, 600, Vec::new()),

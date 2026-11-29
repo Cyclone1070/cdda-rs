@@ -225,6 +225,7 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     assert_eq!(
         cdda_sim::containment::put_in_pocket(&mut world, first, bag, 0, pocket, None),
@@ -252,6 +253,7 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     assert_eq!(
         cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 2, snug, None),
@@ -424,6 +426,7 @@ fn a_pocket_measures_length_as_its_own_limit() {
         max_item_length_mm: 500,
         min_item_length_mm: 100,
         holster: false,
+        ablative: false,
     };
     let room = cdda_sim::pockets::Contents::default();
     // **A thing of three hundred millimetres fits.**
@@ -518,6 +521,7 @@ fn a_container_is_as_heavy_as_what_it_holds() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     assert_eq!(
         cdda_sim::containment::put_in_pocket(&mut world, rock_entity, bag, 0, shape, None),
@@ -593,6 +597,7 @@ fn a_liquid_is_exempt_from_a_pocket_s_item_volume() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     assert_eq!(
         cdda_sim::containment::put_in_pocket(&mut world, solid, bottle, 0, strict, None),
@@ -658,6 +663,7 @@ fn a_pocket_holds_a_liquid_only_if_it_is_watertight() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     let leaky = cdda_sim::pockets::Pocket {
         watertight: false,

@@ -185,8 +185,8 @@ pub fn put_in_pocket(
         .filter(|(_, inside, which, _)| inside.0 == container && which.0 == pocket)
         .map(|(entity, _, _, _)| entity)
         .collect();
-    for inner in already {
-        let Some(inner_item) = world.get::<GroundItem>(inner).cloned() else {
+    for inner in &already {
+        let Some(inner_item) = world.get::<GroundItem>(*inner).cloned() else {
             continue;
         };
         held.count += 1;
@@ -203,6 +203,24 @@ pub fn put_in_pocket(
     // **The pocket's character is asked before its room**, as `can_contain` does (`item_pocket.cpp:1398-1406`): a leaky pocket refuses water even when empty and huge.
     if let Some(refused) = crate::pockets::will_hold(shape, phase) {
         return Err(refused);
+    }
+    // **An ablative pocket is a plate carrier, and its branch runs before the room checks and bypasses them** (`item_pocket.cpp:1529-1554`): one plate goes in whatever
+    // its volume, a second different plate is refused with "ablative pocket already contains a plate", and the same kind may combine its charges.
+    if shape.ablative {
+        if already.is_empty() {
+            if !put_inside(world, thing, container) {
+                return Err(crate::pockets::Fits::AlreadyFull);
+            }
+            world.entity_mut(thing).insert(InWhichPocket(pocket));
+            return Ok(());
+        }
+        let first_kind = already
+            .first()
+            .and_then(|held| world.get::<GroundItem>(*held))
+            .map(|held| held.kind);
+        if first_kind != Some(item.kind) {
+            return Err(crate::pockets::Fits::AlreadyFull);
+        }
     }
     let shape = match phase {
         crate::item_registry::Phase::Solid => shape,
@@ -269,5 +287,6 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
         )]
         max_item_ml: spec.max_item_volume_ml.map(|most| most as i32),
         holster: spec.holster,
+        ablative: spec.ablative,
     }
 }

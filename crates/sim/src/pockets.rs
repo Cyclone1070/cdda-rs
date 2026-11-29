@@ -11,6 +11,9 @@
 /// Reference: the part of `pocket_data` that `can_contain` reads. `content::pockets::PocketSpec` holds all of it; this
 /// is the slice the rule needs, so a test can build one without the whole record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// A pocket is a set of separate questions - watertight, airtight, holster, ablative - and the rules ask them one at a time, so a struct of bools is the honest shape;
+// a bitmask would hide which question refused behind a decoder.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Pocket {
     /// How much room it has, in millilitres.
     pub capacity_ml: i32,
@@ -29,6 +32,9 @@ pub struct Pocket {
     pub min_item_length_mm: i32,
     /// Whether it holds exactly one thing, like a holster.
     pub holster: bool,
+    /// Whether it is an armour plate carrier (`pocket_data::ablative`, `item_pocket.cpp:1529-1554`), which takes one plate whatever its volume and refuses a second
+    /// different one.
+    pub ablative: bool,
 }
 
 /// What a pocket already holds, as far as the fit rule cares.

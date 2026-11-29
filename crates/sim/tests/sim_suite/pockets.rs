@@ -18,6 +18,7 @@ fn pocket(capacity_ml: i32, max_weight_g: i32) -> Pocket {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     }
 }
 
@@ -78,6 +79,7 @@ fn a_pocket_shaped_for_one_thing_refuses_a_second_whatever_the_room() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: true,
+        ablative: false,
     };
     let one_inside = Contents {
         count: 1,
@@ -105,6 +107,7 @@ fn the_one_thing_limit_comes_before_the_room_left() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     assert_eq!(
         fits(narrow, Contents::default(), 200, 10, None),

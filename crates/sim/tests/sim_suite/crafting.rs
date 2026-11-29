@@ -408,6 +408,7 @@ fn a_crafted_thing_lands_in_a_pocket() {
         max_item_length_mm: 0,
         min_item_length_mm: 0,
         holster: false,
+        ablative: false,
     };
     let kinds = [
         (String::from("rag"), 250, 100, Vec::new()),

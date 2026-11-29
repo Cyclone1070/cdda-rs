@@ -4718,6 +4718,9 @@ pub struct Container {
 /// Reference: `pocket_data` (`src/item_pocket.h:500-570`). The port keeps the three facts the rules read: the volume, [`PocketData::watertight`] for liquids and
 /// [`PocketData::airtight`] for gases.
 #[derive(Debug, Clone, PartialEq, Eq)]
+// A pocket is a set of separate questions - watertight, airtight, holster, ablative - and the rules ask them one at a time, so a struct of bools is the honest shape;
+// a bitmask would hide which question refused behind a decoder.
+#[allow(clippy::struct_excessive_bools)]
 pub struct PocketData {
     /// How much volume it holds, in millilitres.
     pub capacity_ml: i64,
@@ -4752,6 +4755,11 @@ pub struct PocketData {
     /// The ammunition types it takes, from `ammo_restriction`; empty when it takes anything. A pocket that states them takes **only** ammunition
     /// (`src/item_pocket.cpp:1375-1395`).
     pub ammo: Vec<String>,
+    /// Whether the pocket is an armour plate carrier (`pocket_data::ablative`, `src/item_pocket.h:490`).
+    ///
+    /// Reference: the branch in `item_pocket::can_contain` (`src/item_pocket.cpp:1529-1554`) that comes **before** the room checks and bypasses them: an ablative pocket takes one
+    /// plate whatever its volume, refuses a second different one, and lets the same kind combine.
+    pub ablative: bool,
 }
 impl PocketData {
     /// A pocket of a given capacity that takes anything of the right phase.
@@ -4771,6 +4779,7 @@ impl PocketData {
             holster: false,
             max_item_volume_ml: None,
             ammo: Vec::new(),
+            ablative: false,
         }
     }
 
@@ -4791,6 +4800,7 @@ impl PocketData {
             holster: spec.holster,
             max_item_volume_ml: spec.max_item_volume_ml,
             ammo: spec.ammo.clone(),
+            ablative: spec.ablative,
         }
     }
 }
@@ -5168,7 +5178,7 @@ fn join_with_or(messages: &[String]) -> String {
 ///
 /// The first rule of [`check_in`] that refuses the thing.
 pub fn check(pocket: &PocketData, facts: &ItemFacts, remaining_ml: i64) -> Result<(), InsertError> {
-    check_in(pocket, facts, remaining_ml, false)
+    check_in(pocket, facts, remaining_ml, false, None)
 }
 
 /// [`check`], for a pocket that may already hold something.
@@ -5181,6 +5191,7 @@ pub fn check_in(
     facts: &ItemFacts,
     remaining_ml: i64,
     occupied: bool,
+    held_id: Option<&str>,
 ) -> Result<(), InsertError> {
     if facts.flags.contains("NO_UNWIELD") {
         return Err(InsertError::CannotUnwield);
@@ -5201,6 +5212,16 @@ pub fn check_in(
         }
         // An ammunition pocket answers here, and the weight, the room and the limits are never asked of it.
         return Ok(());
+    }
+    // **An ablative pocket takes one plate whatever its volume** (`item_pocket.cpp:1529-1554`), which is the branch that runs before the room checks and bypasses them. A
+    // second different plate is refused; the same kind is allowed so its charges can combine. Both fit paths ask it here, so the pocket answers the same way whichever
+    // caller arrives.
+    if pocket.ablative {
+        return match held_id {
+            // The same kind may join, so its charges combine; anything else is "ablative pocket already contains a plate".
+            Some(held) if held != facts.id => Err(InsertError::HolsterOccupied),
+            _ => Ok(()),
+        };
     }
     let frozen = facts.flags.contains("FROM_FROZEN_LIQUID");
     if facts.phase == Phase::Liquid && !pocket.watertight && !frozen {
@@ -5336,7 +5357,13 @@ pub fn insert_into(
         let left = room.get(index).copied().unwrap_or(0);
         best_room = Some(best_room.map_or(left, |best| best.max(left)));
         let occupied = occupants_by_pocket.get(&index).copied().unwrap_or(0) > 0;
-        match check_in(pocket, &wanted_facts, left, occupied) {
+        // **What that pocket already holds**, which the ablative branch asks: the first occupant's kind, since a carrier holds one plate.
+        let held_kind = world
+            .query::<(Entity, &crate::containment::ContainedIn, &PocketNumber)>()
+            .iter(world)
+            .find(|(_, inside, PocketNumber(which))| inside.0 == container && *which == index)
+            .map(|(entity, _, _)| facts_of(entity).id);
+        match check_in(pocket, &wanted_facts, left, occupied, held_kind.as_deref()) {
             Ok(()) => {
                 if chosen.is_none() {
                     chosen = Some(index);

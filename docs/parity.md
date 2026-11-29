@@ -42998,3 +42998,18 @@ from the loader to the rule and are tested per draw, in the reference's order.
 
 **The test records the dice** (`an_outdoor_only_search_skips_the_offers_under_a_roof`): three offers, two roofed, and the answer must be the third. Removing the sky filter makes it
 take the first offer, which fails the test - so the filter is what is measured, not the count.
+
+## An ablative pocket is a plate carrier (round 449)
+
+`item_pocket::can_contain`'s ablative branch (`item_pocket.cpp:1529-1554`) sits **after** the ammunition rule and **before** the holster rule, and it does not ask the room at all: an
+empty ablative pocket takes a plate whatever its volume, a second **different** plate is refused with "ablative pocket already contains a plate", and the same kind may join so its
+charges combine. The port read `ablative` into `PocketSpec` and then dropped it - the flag never reached the two rules that ask.
+
+It reaches both now, `check_in` (the container-level path) and `put_in_pocket` (the pocket-level one), and both refuse with the carrier's own answer.
+
+**The test needed the kinds to differ, and that is a lesson about fixtures.** The first version passed `chunky` as its facts closure - a constant - so every item had the same id
+and "a second different plate" was the same plate as far as the rule could see. The mutation was invisible because the fixture had erased the distinction the rule is about. The test
+now answers each entity with the kind it was dropped as, and the three cases separate.
+
+**Two rule paths, one answer**: `insert_into` and `put_in_pocket` both ask `check_in`/`fits`, which is a second fit rule where the architecture wants one. It is not hidden - the
+ablative branch is in both on purpose for this round - and folding them into one is the next round's work on this file.

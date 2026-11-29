@@ -17,8 +17,8 @@ use crate::pockets::Pocket;
 /// The pockets of an item, as the fit rule wants them.
 ///
 /// Reference: `itype::pockets` -> `pocket_data`. The four fields kept are the four `item_pocket::can_contain` reads when
-/// a pocket is empty; the rest of the record (sealing, restrictions, ablative plates) is for rules that do not exist
-/// here yet, and carrying it would be a lie dressed as completeness.
+/// a pocket is empty; the rest of the record (sealing, restrictions) is for rules that do not exist here yet, and carrying
+/// it would be a lie dressed as completeness. The ablative flag travels because the fit rule reads it (`containment::put_in_pocket`).
 #[must_use]
 pub fn pockets_of(specs: &[PocketSpec]) -> Vec<Pocket> {
     specs
@@ -37,6 +37,7 @@ pub fn pockets_of(specs: &[PocketSpec]) -> Vec<Pocket> {
             #[allow(clippy::cast_possible_truncation)]
             min_item_length_mm: spec.min_length_mm as i32,
             holster: spec.holster,
+            ablative: spec.ablative,
         })
         .collect()
 }

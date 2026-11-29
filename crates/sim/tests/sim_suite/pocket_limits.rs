@@ -120,3 +120,53 @@ fn a_liquid_is_not_measured_for_length() {
         Ok(())
     );
 }
+
+/// **An ablative pocket is a plate carrier**, and its branch in `can_contain` runs before the room checks and bypasses them.
+///
+/// Reference: `item_pocket::can_contain` (`item_pocket.cpp:1529-1554`): an empty ablative pocket takes a plate whatever its volume, a second **different** plate is refused with
+/// "ablative pocket already contains a plate", and a plate of the same kind is allowed to join so its charges combine. The branch sits after the ammunition rule and before the
+/// holster rule, which is why it can ignore the capacity the pocket states.
+#[test]
+fn an_ablative_pocket_takes_one_plate_of_any_size_and_refuses_a_second_different_one() {
+    let mut world = World::new();
+    let vest = drop_item(&mut world, (5, 5), ItemTypeId(9), 1);
+    world
+        .entity_mut(vest)
+        .insert(Container::with_pockets(vec![PocketData {
+            capacity_ml: 1,
+            ablative: true,
+            ..pocket(1)
+        }]));
+    // A plate far bigger than the pocket's one millilitre, which the room check would refuse; a second plate of another kind; and a third of the first kind.
+    let plate = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let other = drop_item(&mut world, (5, 5), ItemTypeId(2), 1);
+    let same = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    // **The kinds have to differ for the rule to be visible**, and they are the item's own, not a fixture's idea: the facts closure answers by what each entity was dropped as.
+    let kinds = [(plate, "plate"), (other, "other"), (same, "plate")];
+    let facts = |entity: Entity| {
+        let kind = kinds
+            .iter()
+            .find(|(which, _)| *which == entity)
+            .map_or("plate", |(_, kind)| *kind);
+        ItemFacts {
+            id: kind.to_owned(),
+            length_mm: 100,
+            ..ItemFacts::solid_weighing(1_000, 900)
+        }
+    };
+    assert_eq!(
+        insert_into(&mut world, vest, plate, facts),
+        Ok(()),
+        "**the ablative branch bypasses the room check**, so a plate goes into a one-millilitre pocket"
+    );
+    assert_eq!(
+        insert_into(&mut world, vest, other, facts),
+        Err(InsertError::HolsterOccupied),
+        "a second different plate is refused"
+    );
+    assert_eq!(
+        insert_into(&mut world, vest, same, facts),
+        Ok(()),
+        "the same kind may join the plate already in the carrier"
+    );
+}
