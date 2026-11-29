@@ -43261,3 +43261,16 @@ and it replaced the `&Streets` argument rather than joining it - seven arguments
 
 The city-building arc is done: specials read, picker, ground check, placement, and the street's own call. What remains of the **town** is the reference's manhole rule (`:6283-6285`)
 and the buildings' own mapgen - the specials' tiles are written as overmap terrain, and turning those into a map chunk is the mapgen layer's job.
+
+## Only a four-way crossing may become a manhole (round 466)
+
+`build_city_street`'s sprout branch ends with one last rule (`overmap.cpp:6281-6285`): `if( one_in( 2 ) && oter->get_line() == 15 && oter->type_is( oter_type_id( "road" ) ) )` the
+tile becomes `road_nesw_manhole`. Both halves matter and both are refusals for everything else: the tile must be **this connection's road**, and its line must be **15** - all four
+segments, a crossroads. A bend (`road_ne`) and a straight road (`road_ew`) are not crossings, so neither becomes a manhole however the coin lands.
+
+The coin is the caller's (`rolls.one_in(2)`), and [`maybe_manhole`] takes the answer rather than rolling, so both of its branches are testable without hunting for a seed that lands.
+The mutation that accepts any line at all makes a bend into a manhole, which is exactly the mistake the line test exists to prevent.
+
+**The town's street pass is complete**: walk, write, sprout, manhole, buildings, turn at the edge. What remains between the port and a generated town is the **four streets from a
+city's centre** - the reference's `do { build_city_street( local_road, tmp.pos, tmp.size, cur_dir, ... ) } while( ( cur_dir = om_direction::turn_right( cur_dir ) ) != start_dir )`
+(`:6146-6155`) - which is the next round's rule.

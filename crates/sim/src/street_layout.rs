@@ -457,6 +457,11 @@ pub fn build_city_street(
                 rolls,
             );
         }
+        // **The crossing may be a manhole** (`:6283-6285`): one time in two, on a road whose line is all four directions, the tile becomes the manhole terrain. The reference
+        // writes it after the side streets have grown, so the crossing is final by then.
+        if rolls.one_in(2) {
+            let _ = maybe_manhole(world, *at, connection, locations);
+        }
         // **A building may hang on either side of this square** (`:6288-6293`): the reference asks `!one_in( BUILDINGCHANCE )` twice, once for each side, so a square can carry
         // a building on both sides, on one, or on neither. The direction handed over is the **turn**, not the street's own way: the building stands beside the street and faces
         // back at it, and `place_building` is what turns that into a square and a facing.
@@ -504,4 +509,30 @@ pub fn build_city_street(
         }
     }
     laid
+}
+
+/// **A four-way road crossing may be a manhole**, at the reference's one-in-two within the sprout branch.
+///
+/// Reference: `overmap.cpp:6281-6285` - `if( one_in( 2 ) && oter->get_line() == 15 && oter->type_is( oter_type_id( "road" ) ) ) { ter_set( rp, oter_road_nesw_manhole.id() ); }`.
+/// The line of 15 is all four segments: a crossing, not a bend. The port asks the same two questions - is this terrain this connection's, and is its line the four-way one - and
+/// writes the manhole id when both are true. The coin is the caller's, so the rule can be tested on both of its answers without a seed that happens to land.
+pub fn maybe_manhole(
+    world: &mut World,
+    at: (i32, i32),
+    connection: &Connection,
+    locations: &BTreeMap<String, Location>,
+) -> bool {
+    let Some(ground) = crate::overmap::terrain_at(world, at).map(str::to_owned) else {
+        return false;
+    };
+    // `oter->type_is( oter_type_id( "road" ) )`: the tile is already this connection's terrain. The port asks the connection for the subtype that fits it.
+    if pick_subtype(connection, locations, &ground).is_none() {
+        return false;
+    }
+    // `get_line() == 15`: every direction, which is a crossroads. A bend (`_ne`, `_sw`) is not a manhole.
+    if line_of(&ground) != Some(15) {
+        return false;
+    }
+    crate::overmap::set_terrain(world, at, "road_nesw_manhole");
+    true
 }

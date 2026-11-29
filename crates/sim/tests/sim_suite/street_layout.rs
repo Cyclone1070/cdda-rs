@@ -488,3 +488,35 @@ fn a_city_street_hangs_buildings_on_its_sides() {
         "and they are buildings, not the whole map: {buildings} squares"
     );
 }
+
+/// **A four-way crossing may become a manhole; a bend and a plain road do not.**
+///
+/// Reference: `overmap.cpp:6281-6285` - the tile must be this connection's road **and** carry line 15, which is all four segments. The port asks both, and the test asks the two
+/// refusals as well: a bend (`road_ne`) and a straight road (`road_ew`) are not crossings, so neither becomes a manhole however the coin lands.
+#[test]
+fn only_a_four_way_crossing_may_become_a_manhole() {
+    let mut world = a_world(&[
+        ((20, 20), "road_nesw"),
+        ((20, 21), "road_ne"),
+        ((20, 22), "road_ew"),
+    ]);
+    let connection = a_road();
+    let locations = the_locations();
+    assert!(
+        cdda_sim::street_layout::maybe_manhole(&mut world, (20, 20), &connection, &locations),
+        "**the crossing became a manhole**"
+    );
+    assert_eq!(
+        cdda_sim::overmap::terrain_at(&world, (20, 20)),
+        Some("road_nesw_manhole"),
+        "and the terrain says so"
+    );
+    assert!(
+        !cdda_sim::street_layout::maybe_manhole(&mut world, (20, 21), &connection, &locations),
+        "a bend is not a crossing"
+    );
+    assert!(
+        !cdda_sim::street_layout::maybe_manhole(&mut world, (20, 22), &connection, &locations),
+        "a straight road is not a crossing either"
+    );
+}
