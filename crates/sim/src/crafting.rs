@@ -98,20 +98,10 @@ pub fn finish_craft(
             return None;
         }
     }
-    // Reference: `Character::craft_consume_tools` (`crafting.cpp:2352-2400`) spends a tool's charges for the batch - `count * batch_size`, with the start
-    // remainder added on the first call. **The amount is exact here; the moment is not:** the reference divides it into twenty 5% instalments as the craft
-    // progresses, and the port's craft is a single timer with no progress hook, so it spends the whole lot when the thing is made. A craft abandoned halfway
-    // costs nothing in the port and some charges in the reference, which is recorded in `docs/parity.md` rather than papered over.
-    // Reference: the step that completes the craft is not charged (`activity_actor.cpp:4250-4253`), so the last twentieth is owed here - which is exactly what the
-    // start's `% 20` remainder was holding.
-    spend_tool_charges(
-        world,
-        crafter,
-        &making.recipe,
-        making.batch,
-        names,
-        ChargeShare::Rest,
-    );
+    // **The finish owes nothing.** Reference: `craft_consume_tools` (`crafting.cpp:2362-2381`) is paid at the start (a twentieth plus the remainder that is
+    // `( charges * batch ) % 20`) and on every fifth-percent step (`activity_actor.cpp:4255-4264`), and the step that **completes** the craft is skipped
+    // (`:4250-4253`) - which is exactly what the start's remainder was holding. So by the time the work is done the twentieths have paid the whole, and spending
+    // anything here pays it twice: with a hundred charges owed and two hundred on hand, the survivor was left with nothing instead of half a tool.
     // The craft's **practice** and its **proficiencies** are both laid on by the turn hook (`crate::creature::spend_a_turn_on`), which is the reference's own timing
     // (`activity_actor.cpp:4232-4245`): a craft that finishes without running its turns - a test that jumps straight to the end - teaches nothing, on purpose.
     // Reference: `create_result` (`recipe.cpp:768-771`) - a `contained` recipe makes **the container**, with the result inside it, so a canned good's product is the can
@@ -201,8 +191,6 @@ pub enum ChargeShare {
     Start,
     /// One twentieth for each fifth-percent step the turn crossed.
     Steps(i32),
-    /// Everything still owed: what a finished craft has left, which is what the start's remainder by twenty was for.
-    Rest,
 }
 
 /// Spends the charges for the fifth-percent steps a turn crossed.
@@ -249,7 +237,6 @@ fn spend_tool_charges(
             let mut remaining = match share {
                 ChargeShare::Start => whole / 20 + whole % 20,
                 ChargeShare::Steps(steps) => whole.saturating_mul(steps.max(0)) / 20,
-                ChargeShare::Rest => whole,
             };
             if remaining <= 0 {
                 continue;

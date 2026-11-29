@@ -42727,3 +42727,18 @@ unexplained (`content_suite::crafting_results`). The table now says that instead
 **Two test-only corrections**: a second craft in one test needs the creature's `Doing` cleared, because the turn that completes a craft is what clears it and that test finishes the
 work without running turns; and a jar built by a local table cannot be joined to the pocket table, which is keyed by the **registry's** codes - so the test installs the kinds in the
 world first.
+
+## The finish owed nothing, and was paying anyway (round 430)
+
+**A real bug, found by asking what a craft that runs its turns costs.** `finish_craft` still spent `ChargeShare::Rest` - the whole of what the recipe's tools owe - from the round
+where the craft was a single timer with no progress hook. The hook exists now and pays a twentieth at the start (plus `( charges * batch ) % 20`) and a twentieth per fifth-percent
+step, skipping the completing step (`crafting.cpp:2362-2381`, `activity_actor.cpp:4250-4264`). So a finished craft paid **twice**, and the bug was invisible while a test's tool
+held no more than the craft owed: the second charge ran out of charges, not out of arithmetic.
+
+**The test that exposes it gives the tool twice what it owes** - two hundred charges for a craft of a hundred - and asserts half the tool survives. Before the fix it asserted five
+hundredths of a second later that the tool was empty. `Rest` is gone from the enum, because a share of "everything still owed" is not a share the rule has.
+
+**One mutation fails**: an extra whole share spent at the finish, which is exactly the bug restored.
+
+**Corpus lesson**: this is the class of bug a comment can hide. The comment said the port "spends the whole lot when the thing is made" - true when it was written, false when the hook
+landed, and nobody re-read it because the tests all still passed.

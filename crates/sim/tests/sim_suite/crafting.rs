@@ -2083,3 +2083,69 @@ fn a_leaky_container_is_not_given_a_liquid_result() {
         "**a watertight jar holds it**"
     );
 }
+
+/// **A craft that runs to the end through its turns spends its tool charges exactly once.**
+///
+/// Reference: `craft_consume_tools` (`crafting.cpp:2362-2381`) spends one twentieth plus the remainder at the start, one twentieth per fifth-percent step
+/// (`activity_actor.cpp:4255-4264`), and **nothing** on the turn that completes the craft (`:4250-4253`). So a craft of a hundred charges has spent a hundred when it finishes -
+/// not two hundred, which is what spending the whole lot again at the finish would cost.
+#[test]
+fn a_craft_that_runs_its_turns_spends_its_charges_once() {
+    let mut world = World::new();
+    let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let mut recipe = recipe(20_000, "rag", 1);
+    recipe.result = "rag".to_owned();
+    recipe.components = Vec::new();
+    // **A tool that burns a hundred charges**, in a world that knows the tool by name so the turn hook can find it.
+    recipe.tools = vec![vec![cdda_content::recipes::Tool {
+        item: "soldering_iron".to_owned(),
+        count: 100,
+    }]];
+    let rag = cdda_sim::item_registry::Kind {
+        id: "rag",
+        volume_ml: 250,
+        weight_g: 5,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 1.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    };
+    let iron = cdda_sim::item_registry::Kind {
+        id: "soldering_iron",
+        ..rag
+    };
+    cdda_sim::item_registry::set_item_types(&mut world, &[rag, iron]);
+    let iron = cdda_sim::item_registry::id_of(&mut world, "soldering_iron").expect("the iron");
+    // **Twice what the craft owes**, so a second charge at the finish is visible as a hundred missing charges rather than as a tool that happened to run dry.
+    let tool = cdda_sim::drop_item(&mut world, (0, 0), iron, 200);
+    world.entity_mut(tool).remove::<cdda_sim::Position>();
+    world
+        .entity_mut(tool)
+        .insert(cdda_sim::creature::Carried(crafter));
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    cdda_sim::recipes_known::learn(&mut world, crafter, &recipe.id, false, false);
+    // **The carried path**, because that is the one that spends the start's share: `begin_craft` is the bare rule and leaves the paying to its caller.
+    assert_eq!(
+        cdda_sim::crafting::begin_craft_from_carried(&mut world, crafter, &recipe, 1, &names),
+        Craft::Started
+    );
+    // A hundred moves a turn until the craft ends, which is the reference's own `game::do_turn` grant.
+    for _ in 0..4_000 {
+        cdda_sim::creature::give_moves(&mut world, crafter, 100);
+        if cdda_sim::creature::spend_a_turn_on(&mut world, crafter) {
+            break;
+        }
+    }
+    // **The activity's own finisher**, because that is what turns a completed activity into a made thing - and what a finished craft owes is what this test is about.
+    cdda_sim::creature::finish_activity(&mut world, crafter, "craft", None);
+    let left = world
+        .get::<cdda_sim::GroundItem>(tool)
+        .map_or(0, |stack| stack.charges);
+    assert_eq!(
+        left, 100,
+        "**a hundred charges were owed of the two hundred on hand**, so half the tool is left and not none of it"
+    );
+    assert!(names.id_of("soldering_iron").is_some(), "the tool is known");
+}
