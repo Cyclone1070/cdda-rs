@@ -42683,3 +42683,16 @@ Two closes on the container model:
 
 **A process note worth keeping**: the round's test outgrew the linter's 130-line rule and the split left a function unclosed - `cargo check` said so at once, and the fix was to close
 the brace, not to raise the limit. Splitting a test in two is cheaper than a 137-line one, and the second half now names its own behaviour.
+
+## A kind knows what it is made of (round 427)
+
+`Phase` (`Solid`, `Liquid`, `Gas`) reaches the store from the data's own `itype::phase` string (`phase_named`, `set_phases`, `phase_of`), and the **liquid/gas exemption** on a pocket's
+item-volume limit is real now (`item_pocket.cpp:1408-1416`): water goes into a pocket that refuses a solid of the same volume, while the pocket's **room** and its **weight** still
+apply to both. Two mutations fail: every phase exempt, and no exemption.
+
+**What the exemption is not**: it is from *one* check, not from the pocket. A liquid bigger than the pocket is still `NoRoom`, and the test says so in its own case - which is the
+difference between "exempt" and "excepted".
+
+**A gate surprise worth recording**: the focused gate reported green while the new test module did not compile, because the focused run judges the files that changed **since the last
+sync** and my edit had already been synced by the previous command. The compile error was in the tree and the gate had nothing to look at. The lesson is mechanical - a `--sync`
+after an edit, then a gate - and the full gate is the backstop that cannot miss it.

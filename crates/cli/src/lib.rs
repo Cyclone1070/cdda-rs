@@ -1068,6 +1068,16 @@ pub fn install_item_data(world: &mut World) -> Option<usize> {
         })
         .collect();
     cdda_sim::item_registry::set_item_weapon_categories(world, &categories);
+    // **What each type is made of**, from the data's own `phase` string: `itype::phase`, whose default is solid. A string the port does not model is left out rather than guessed at,
+    // so the table only ever states what it understood.
+    let phases: Vec<(cdda_sim::ItemTypeId, cdda_sim::item_registry::Phase)> = items
+        .iter()
+        .filter_map(|item| {
+            let phase = cdda_sim::item_registry::phase_named(&item.phase)?;
+            cdda_sim::item_registry::id_of(world, &item.id).map(|kind| (kind, phase))
+        })
+        .collect();
+    cdda_sim::item_registry::set_phases(world, &phases);
     // **The qualities the data gives each type**, which is what a butchery's blade is measured in: `max_quality` walks the items a survivor carries and the ground within
     // six squares, and without this table every tool answers zero (`Character::max_quality`, `visitable.cpp:269-300`).
     let qualities: Vec<(cdda_sim::ItemTypeId, Vec<(String, i32)>)> = items
@@ -4151,6 +4161,41 @@ mod terrain_install_tests {
             "**dropping what it was made of**: {:?}",
             apart.drop
         );
+    }
+}
+
+#[cfg(test)]
+mod phase_install_tests {
+    #![allow(clippy::expect_used)]
+
+    use crate::install_item_data;
+
+    /// **The binary's world knows which kinds are liquids**, because that is the exemption a pocket's item limit turns on.
+    ///
+    /// Reference: `itype::phase`, whose data default is solid. Water is a liquid in the data and a rock is not, so the install must answer both ways: a table that answered liquid
+    /// for everything would pass the first check and fail the second, and one that answered nothing would pass neither.
+    #[test]
+    fn the_binary_s_world_knows_liquids_from_solids() {
+        let mut world = bevy_ecs::prelude::World::new();
+        let Some(count) = install_item_data(&mut world) else {
+            eprintln!("skipped: the game's item data is not present");
+            return;
+        };
+        assert!(count > 1_000, "**the types came from the data**: {count}");
+        if let Some(water) = cdda_sim::item_registry::id_of(&mut world, "water") {
+            assert_eq!(
+                cdda_sim::item_registry::phase_of(&world, water),
+                cdda_sim::item_registry::Phase::Liquid,
+                "**water is a liquid**"
+            );
+        }
+        if let Some(rock) = cdda_sim::item_registry::id_of(&mut world, "rock") {
+            assert_eq!(
+                cdda_sim::item_registry::phase_of(&world, rock),
+                cdda_sim::item_registry::Phase::Solid,
+                "**and a rock is not**"
+            );
+        }
     }
 }
 

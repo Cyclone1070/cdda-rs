@@ -522,3 +522,86 @@ fn a_container_is_as_heavy_as_what_it_holds() {
         "**and a bag of rock weighs both**"
     );
 }
+
+/// **A liquid or a gas is exempt from a pocket's item-volume limit, and from nothing else.**
+///
+/// Reference: `item_pocket::can_contain` asks `!it.made_of( phase_id::LIQUID ) && !it.made_of( phase_id::GAS ) && !it.is_frozen_liquid()` before the `max_item_volume` test
+/// (`item_pocket.cpp:1408-1416`). So water goes into a pocket that would refuse a solid of the same volume, while the pocket's **room** and its **weight** still apply to both.
+#[test]
+fn a_liquid_is_exempt_from_a_pocket_s_item_volume() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["bottle", "water", "rock"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: match id {
+                "bottle" => 15_000,
+                _ => 250,
+            },
+            weight_g: match id {
+                "rock" => 1_000,
+                _ => 800,
+            },
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let bottle_kind = cdda_sim::item_registry::id_of(&mut world, "bottle").expect("the bottle");
+    let water = cdda_sim::item_registry::id_of(&mut world, "water").expect("the water");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    // **The data says which is liquid**, and a kind the data said nothing about is solid.
+    cdda_sim::item_registry::set_phases(
+        &mut world,
+        &[
+            (water, cdda_sim::item_registry::Phase::Liquid),
+            (rock, cdda_sim::item_registry::Phase::Solid),
+        ],
+    );
+    assert_eq!(
+        cdda_sim::item_registry::phase_of(&world, water),
+        cdda_sim::item_registry::Phase::Liquid,
+        "**water is a liquid**"
+    );
+    assert_eq!(
+        cdda_sim::item_registry::phase_of(&world, bottle_kind),
+        cdda_sim::item_registry::Phase::Solid,
+        "**and a kind the data did not mention is solid, which is the reference's default**"
+    );
+    let bottle = cdda_sim::drop_item(&mut world, (0, 0), bottle_kind, 1);
+    let dropped_water = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
+    let solid = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    // **A pocket that refuses a solid of two hundred and fifty millilitres takes the same volume of water.**
+    let strict = cdda_sim::pockets::Pocket {
+        capacity_ml: 10_000,
+        max_weight_g: 10_000,
+        max_item_ml: Some(25),
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
+        holster: false,
+    };
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, solid, bottle, 0, strict, None),
+        Err(cdda_sim::pockets::Fits::TooBigForThePocket),
+        "**the solid is refused by the item limit**"
+    );
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, dropped_water, bottle, 0, strict, None),
+        Ok(()),
+        "**and the liquid is exempt from it**"
+    );
+    // **But the pocket's room still applies**: a liquid bigger than the pocket is refused by room, not by the item limit.
+    let tiny = cdda_sim::pockets::Pocket {
+        capacity_ml: 10,
+        ..strict
+    };
+    let more_water = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, more_water, bottle, 1, tiny, None),
+        Err(cdda_sim::pockets::Fits::NoRoom),
+        "**the exemption is from the item limit, not from the pocket**"
+    );
+}

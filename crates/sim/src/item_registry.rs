@@ -1314,3 +1314,59 @@ pub fn pocket_specs_of(world: &World, kind: ItemTypeId) -> Vec<cdda_content::poc
         .and_then(|table| table.0.get(&kind).cloned())
         .unwrap_or_default()
 }
+
+/// **What a kind is made of**, which decides whether a size limit applies to it at all.
+///
+/// Reference: `phase_id` (`enums.h`), the member `itype::phase` (`itype.h`), whose data default is `solid`. It is not a property of an instance: a bottle of water and a bottle of
+/// bleach are different **types**, and the phase is a fact about the type, which is why it lives beside the name rather than on the item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Phase {
+    /// Anything you can pick up and put down.
+    #[default]
+    Solid,
+    /// Poured; measured in charges and millilitres, and exempt from a pocket's item-volume limit (`item_pocket.cpp:1408-1416`).
+    Liquid,
+    /// Breathed; the reference treats it like a liquid for that one check and unlike one for everything else.
+    Gas,
+}
+
+/// The phase of every kind the data states, by code.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct KindPhases(pub std::collections::BTreeMap<ItemTypeId, Phase>);
+
+/// Marks the entity holding the phase table.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Copy, Default)]
+pub struct TheKindPhases;
+
+/// Installs the phase of each kind from the data's own `phase` strings.
+///
+/// A string this crate does not know is **left out** rather than guessed at, so a kind the data calls `plasma` answers [`Phase::Solid`] only because it is absent from the table -
+/// which is the default the reference gives a type that states no phase at all, and is different from a type that states one.
+pub fn set_phases(world: &mut World, phases: &[(ItemTypeId, Phase)]) {
+    let holder = singletons::singleton::<KindPhases, TheKindPhases>(world);
+    let mut table = std::collections::BTreeMap::new();
+    for (kind, phase) in phases {
+        table.insert(*kind, *phase);
+    }
+    world.entity_mut(holder).insert(KindPhases(table));
+}
+
+/// What a kind is made of; [`Phase::Solid`] when the data said nothing the port understands.
+#[must_use]
+pub fn phase_of(world: &World, kind: ItemTypeId) -> Phase {
+    singletons::holder::<TheKindPhases>(world)
+        .and_then(|holder| world.get::<KindPhases>(holder))
+        .and_then(|table| table.0.get(&kind).copied())
+        .unwrap_or_default()
+}
+
+/// The phase a data string names, or [`None`] for one this port does not model.
+#[must_use]
+pub fn phase_named(name: &str) -> Option<Phase> {
+    match name {
+        "solid" | "" => Some(Phase::Solid),
+        "liquid" => Some(Phase::Liquid),
+        "gas" => Some(Phase::Gas),
+        _ => None,
+    }
+}

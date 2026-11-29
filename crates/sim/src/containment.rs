@@ -196,6 +196,18 @@ pub fn put_in_pocket(
         )
         .unwrap_or(i32::MAX);
     }
+    // **A liquid or a gas is exempt from the pocket's item-volume limit**, and from nothing else: the reference asks
+    // `!it.made_of( phase_id::LIQUID ) && !it.made_of( phase_id::GAS ) && !it.is_frozen_liquid()` before the `max_item_volume` test
+    // (`item_pocket.cpp:1408-1416`), so a bottle's worth of water goes into a pocket that would refuse a solid of the same volume, while its weight and the pocket's room still apply.
+    let shape = match crate::item_registry::phase_of(world, item.kind) {
+        crate::item_registry::Phase::Solid => shape,
+        crate::item_registry::Phase::Liquid | crate::item_registry::Phase::Gas => {
+            crate::pockets::Pocket {
+                max_item_ml: None,
+                ..shape
+            }
+        }
+    };
     match crate::pockets::fits(shape, held, volume_ml, weight_g, thing_length_mm) {
         crate::pockets::Fits::Yes => {
             if !put_inside(world, thing, container) {
