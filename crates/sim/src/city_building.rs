@@ -98,3 +98,78 @@ pub fn pick_building<'a>(
     }
     None
 }
+
+/// **Whether a special may be put down at a tile, facing a direction.**
+///
+/// Reference: `overmap::can_place_special` (`overmap.cpp:7162-7231`), the half that is a question about **this overmap**: the special must be known, its tiles must be inside the
+/// map with a tile to spare, and each tile's own **ground requirement** must be met by what stands there already - the special's `locations` entries tested against the terrain,
+/// which is `overmap_special_locations::can_be_placed_on` (`:7227`).
+///
+/// The uniqueness flags are the **caller's** set rather than a global buffer: `GLOBALLY_UNIQUE` is a question about every overmap and `OVERMAP_UNIQUE` about this one, and a port
+/// with one overmap answers both from the same set. The reference's EOC condition and its `SAFE_AT_WORLDGEN` sweep are not ported here and are named in the module's docs.
+#[must_use]
+pub fn can_place(
+    world: &bevy_ecs::prelude::World,
+    special: &OvermapSpecial,
+    locations: &[cdda_content::overmap_special::OvermapLocation],
+    at: (i32, i32, i32),
+    direction: crate::street_layout::Direction,
+    already_placed: &std::collections::BTreeSet<String>,
+) -> bool {
+    if special.id.is_empty() {
+        return false;
+    }
+    // A globally or overmap unique special that is already placed is not placed again (`:7170-7174`).
+    let unique = special
+        .flags
+        .iter()
+        .any(|flag| flag == "GLOBALLY_UNIQUE" || flag == "OVERMAP_UNIQUE" || flag == "CITY_UNIQUE");
+    if unique && already_placed.contains(&special.id) {
+        return false;
+    }
+    special.overmaps.iter().all(|tile| {
+        let offset = turn_offset(tile.offset, direction);
+        let square = (at.0 + offset.0, at.1 + offset.1, at.2 + offset.2);
+        // **One tile of margin**: the reference's `inbounds( rp, 1 )` refuses the overmap's edge, because a special that hangs over it would be clipped (`:7209`).
+        if !(1..OVERMAP_SIDE - 1).contains(&square.0) || !(1..OVERMAP_SIDE - 1).contains(&square.1)
+        {
+            return false;
+        }
+        // A ground requirement that named no location asks for nothing.
+        if tile.locations.is_empty() {
+            return true;
+        }
+        let ground =
+            crate::overmap::terrain_at(world, (square.0, square.1)).unwrap_or(DEFAULT_GROUND);
+        tile.locations.iter().any(|wanted| {
+            locations
+                .iter()
+                .find(|location| &location.id == wanted)
+                .is_some_and(|location| location.test(ground, &[]))
+        })
+    })
+}
+
+/// The side of an overmap, in overmap tiles (`map_scale_constants.h:37`).
+const OVERMAP_SIDE: i32 = 180;
+
+/// The ground a tile has when nothing has set it: the regional settings' `default_oter` for the surface.
+const DEFAULT_GROUND: &str = "field";
+
+/// Turns a footprint offset to face a direction, which is `om_direction::rotate` (`overmap.cpp:7010-7030`).
+///
+/// The reference's turns are **counter-clockwise on the grid as written**: east sends `(x, y)` to `(-y, x)`, south to `(-x, -y)`, west to `(y, -x)`. Getting this backwards
+/// would build every rotated special mirrored, which is the kind of error a single-tile test can never see - hence a test with a two-tile footprint.
+#[must_use]
+pub fn turn_offset(
+    offset: (i32, i32, i32),
+    direction: crate::street_layout::Direction,
+) -> (i32, i32, i32) {
+    use crate::street_layout::Direction;
+    match direction {
+        Direction::North => offset,
+        Direction::East => (-offset.1, offset.0, offset.2),
+        Direction::South => (-offset.0, -offset.1, offset.2),
+        Direction::West => (offset.1, -offset.0, offset.2),
+    }
+}

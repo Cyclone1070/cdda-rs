@@ -43194,3 +43194,19 @@ not: a bin whose every entry is rejected would spin forever, and "no building" i
 **stale binary**: `--sync` left mtimes such that the remote build did not recompile, so the old code ran under the new test. Forcing the rebuild (`touch` + `cargo build`) made the
 same mutation fail exactly where it should. **A mutation result is only as good as the proof that the mutation was compiled**, and from here on a mutation run touches the file it
 changed.
+
+## A special may only stand on ground it allows (round 462)
+
+`overmap::can_place_special` (`overmap.cpp:7162-7231`) is the question `place_building` asks ten times before giving up. The port now answers the half that is about **this overmap**:
+the id must exist, a unique already placed is refused, every tile of the footprint must be inside the map with **one tile of margin**, and each tile's own **ground requirement** -
+the special's `locations` entries - must be met by the terrain standing there.
+
+**The data change that made it possible**: a footprint tile now carries its `locations` (`overmap_special_locations::can_be_placed_on`, `omdata.h:596-604`). The reader had the
+special's top-level `locations` and threw away the per-tile ones, which are the only ones placement tests.
+
+**Rotation is the reference's own, and it is not the obvious one**: `om_direction::rotate` (`:7010-7030`) sends `(x, y)` to `(-y, x)` for east, so a two-tile footprint facing east
+occupies its origin and the tile **south**. The test asserts that offset directly, and the mirrored rotation fails it - a one-tile footprint could never see the difference, which is
+why the test's special is two tiles wide.
+
+**Not ported, named in the function's docs**: the reference's EOC condition (`has_eoc`), its `SAFE_AT_WORLDGEN` sweep over the monster spawn radius, and the "must be unexplored" test
+against generated submaps. The first two need subsystems the port does not have; the third needs the submap layer.

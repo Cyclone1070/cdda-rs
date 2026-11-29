@@ -13,6 +13,7 @@ fn a_special(id: &str, city_sizes: (i32, i32), flags: &[&str]) -> OvermapSpecial
     OvermapSpecial {
         id: id.to_owned(),
         overmaps: vec![SpecialTerrain {
+            locations: Vec::new(),
             offset: (0, 0, 0),
             terrain: format!("{id}_north"),
         }],
@@ -160,4 +161,98 @@ fn a_building_outside_this_town_s_size_is_passed_over() {
             "**a size-4 town gets no mall**; seed {seed}"
         );
     }
+}
+
+/// **A special may only stand on ground it allows, inside the map, and turned the way it is placed.**
+///
+/// Reference: `overmap::can_place_special` (`overmap.cpp:7203-7229`): each tile's own `locations` are tested against the terrain standing there, with one tile of margin from the
+/// map's edge. The two-tile footprint is what makes the **rotation** visible: a north-facing special occupies its origin and the tile east of it, and the same special facing east
+/// occupies the origin and the tile **south** of it, which is `om_direction::rotate`'s `(x, y) -> (-y, x)`.
+#[test]
+fn a_special_may_only_stand_on_ground_it_allows() {
+    use cdda_content::overmap_special::{OvermapLocation, SpecialTerrain};
+    use cdda_sim::street_layout::Direction;
+
+    let mut special = a_special("house_two", (0, 1000), &[]);
+    special.overmaps = vec![
+        SpecialTerrain {
+            offset: (0, 0, 0),
+            terrain: "house_north".to_owned(),
+            locations: vec!["field".to_owned()],
+        },
+        SpecialTerrain {
+            offset: (1, 0, 0),
+            terrain: "house_east".to_owned(),
+            locations: vec!["field".to_owned()],
+        },
+    ];
+    let locations = vec![OvermapLocation {
+        id: "field".to_owned(),
+        terrains: vec!["field".to_owned()],
+        flags: Vec::new(),
+    }];
+    let none = BTreeSet::new();
+
+    // All field: placeable.
+    let mut world = bevy_ecs::prelude::World::new();
+    cdda_sim::overmap::set_terrain(&mut world, (90, 90), "field");
+    cdda_sim::overmap::set_terrain(&mut world, (91, 90), "field");
+    assert!(
+        cdda_sim::city_building::can_place(
+            &world,
+            &special,
+            &locations,
+            (90, 90, 0),
+            Direction::North,
+            &none
+        ),
+        "**the ground allows it**"
+    );
+
+    // The second tile stands in a forest: refused, because one tile of the footprint is unmet.
+    cdda_sim::overmap::set_terrain(&mut world, (91, 90), "forest");
+    assert!(
+        !cdda_sim::city_building::can_place(
+            &world,
+            &special,
+            &locations,
+            (90, 90, 0),
+            Direction::North,
+            &none
+        ),
+        "one tile of forest refuses the whole special"
+    );
+
+    // **Facing east the second tile is south**, so the field to the east is no longer the tile that matters.
+    cdda_sim::overmap::set_terrain(&mut world, (91, 90), "field");
+    cdda_sim::overmap::set_terrain(&mut world, (91, 91), "field");
+    assert_eq!(
+        cdda_sim::city_building::turn_offset((1, 0, 0), Direction::East),
+        (0, 1, 0),
+        "east turns the footprint's second tile south"
+    );
+    assert!(
+        cdda_sim::city_building::can_place(
+            &world,
+            &special,
+            &locations,
+            (90, 90, 0),
+            Direction::East,
+            &none
+        ),
+        "the turned footprint stands on its own two tiles"
+    );
+
+    // Off the map's edge: refused, because a special that hangs over the edge would be clipped.
+    assert!(
+        !cdda_sim::city_building::can_place(
+            &world,
+            &special,
+            &locations,
+            (0, 90, 0),
+            Direction::North,
+            &none
+        ),
+        "the map's edge keeps one tile clear"
+    );
 }

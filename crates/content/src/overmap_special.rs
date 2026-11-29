@@ -17,6 +17,11 @@ pub struct SpecialTerrain {
     pub offset: (i32, i32, i32),
     /// The terrain placed there.
     pub terrain: String,
+    /// The **ground it may be placed on**, by overmap location id (`field`, `forest`, `land`). Empty means the tile asks for nothing particular, which is how a special that
+    /// only cares about its own interior writes it.
+    ///
+    /// Reference: `overmap_special_locations::can_be_placed_on` (`omdata.h:596-604`), which is what `can_place_special` tests each tile against (`overmap.cpp:7203-7229`).
+    pub locations: Vec<String>,
 }
 
 /// A connection a special makes to a road or a subway, which the world has to join up.
@@ -138,6 +143,7 @@ pub fn read_special(value: &Value) -> Option<OvermapSpecial> {
             Some(SpecialTerrain {
                 offset: point(tile.get("point")),
                 terrain: text(tile.get("overmap"), ""),
+                locations: list(tile.get("locations")),
             })
         })
         .collect();

@@ -14,10 +14,12 @@ fn special(id: &str, terrain: &str, flags: &[&str]) -> OvermapSpecial {
         id: id.to_string(),
         overmaps: vec![
             SpecialTerrain {
+                locations: Vec::new(),
                 offset: (0, 0, 0),
                 terrain: terrain.to_string(),
             },
             SpecialTerrain {
+                locations: Vec::new(),
                 offset: (1, 0, 0),
                 terrain: terrain.to_string(),
             },
