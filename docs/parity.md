@@ -43057,3 +43057,17 @@ update prove it did something.
 
 **An old test asserted the invention** (`a_mapgen_update_writes_its_terrain_where_the_speaker_stands`) and was corrected to the reference's answer, with the round recorded in the
 comment. A test can be as wrong as the code it guards, and the only thing that catches it is reading the reference again.
+
+## A manual item menu is a question, not an interface (round 453)
+
+`u_run_inv_eocs`'s `"manual"` mode was a refusal: the port had no menu, so it answered `CannotAnswer`. But the port **does** have a chooser - the queued answers `run_eoc_selector` already
+reads - and a menu is a question with a queued answer, not a piece of UI. The mode now takes its pick from that queue, runs the programs on **that one item**, and spends the answer.
+
+**The two behaviours that matter and are both tested**: no queued answer is a refusal (a question the game could not ask is not a player pressing escape), and a cancel is `Done`, because
+walking away from the menu is not a failure in the reference either.
+
+**The first test could not fail, and that is the round's lesson.** It asserted `Done` and that the answer was spent - both of which a rule that ignored the pick also satisfies. The
+mutation (run every match) passed. What distinguishes them is **how many times the program ran**, so the test now counts the lines said: one, not three. With that in, the mutation fails.
+
+That is the fourth time this pattern has appeared in the last ten rounds, and the shape is always the same: an assertion on the *return* of a rule instead of on its *effect*. A return
+value that is `Done` when it should not be is invisible; a count of what happened is not.

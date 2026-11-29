@@ -119,7 +119,7 @@ fn a_program_runs_on_every_item_the_data_asks_for() {
 }
 
 #[test]
-fn a_manual_pick_refuses_because_the_port_has_no_chooser() {
+fn a_manual_pick_with_no_answer_queued_refuses() {
     let mut world = World::new();
     let items = a_survivor_with(&mut world, &["rock"]);
     let Some(speaker) = world
@@ -142,7 +142,54 @@ fn a_manual_pick_refuses_because_the_port_has_no_chooser() {
     assert_eq!(
         applied,
         cdda_sim::dialogue_effects::Applied::CannotAnswer,
-        "a menu the port cannot show is a refusal, not a guess"
+        "a question nobody answered is a refusal, not a guess"
+    );
+}
+
+/// **A manual pick acts on the item the chooser named**, which is what the reference's multi-select menu does (`npctalk.cpp:6793-6800`).
+///
+/// The answer is the index into the matches, and the program sees that item as its other participant - not the first match, and not every match.
+#[test]
+fn a_manual_pick_acts_on_the_item_the_chooser_named() {
+    let mut world = World::new();
+    let items = a_survivor_with(&mut world, &["rock", "rock", "rock"]);
+    let Some(speaker) = world
+        .get::<cdda_sim::creature::Carried>(items[0])
+        .map(|carried| carried.0)
+    else {
+        panic!("the item knows whose it is");
+    };
+    // The second of the three matches.
+    cdda_sim::choices::set_choices(&mut world, [1]);
+    let text = r#"{"u_run_inv_eocs": "manual", "true_eocs": [ { "effect": [ { "u_message": "picked" } ] } ]}"#;
+    let value = cdda_json::parse(text.as_bytes()).expect("json");
+    let Some(effect) = cdda_content::dialogue::read_effect(&value) else {
+        panic!("the reader reads the mode");
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effects(
+            &mut world,
+            speaker,
+            None,
+            std::slice::from_ref(&effect)
+        ),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "the answer was queued, so the menu ran"
+    );
+    assert_eq!(
+        cdda_sim::choices::queued(&world),
+        0,
+        "**and the answer was spent**, so the next menu asks a fresh question"
+    );
+    // **One item, not three**: the program ran once, so one line was said. Running on every match would say it three times, which is the mistake the
+    // first version of this test could not see.
+    assert_eq!(
+        cdda_sim::messages::lines(&world)
+            .iter()
+            .filter(|line| line.as_str() == "picked")
+            .count(),
+        1,
+        "the program ran on the one item the chooser named"
     );
 }
 

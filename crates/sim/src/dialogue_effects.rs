@@ -1280,11 +1280,7 @@ fn run_inv_eocs(
     else {
         return Applied::CannotAnswer;
     };
-    // A `manual` menu asks the player which items to act on, and the port has no chooser: refusing is the honest answer, where picking for the player would run the
-    // program on items they did not choose.
-    if *manual {
-        return Applied::CannotAnswer;
-    }
+
     // **`npc_run_inv_eocs` works on the listener's items**, which is the only difference between the two members: the same rule, aimed at the other creature. The scope name
     // is the dialogue's own way of saying whose items are being asked about.
     let scope = if *on_listener { "n_val" } else { "u_val" };
@@ -1346,6 +1342,21 @@ fn run_inv_eocs(
             let _ = crate::eoc_registry::run_ref(world, speaker, listener, program, 1);
         }
         return Applied::Done;
+    }
+    // **The `"manual"` mode asks the player which of the matches to act on** (`npctalk.cpp:6793-6800` opens a multi-select menu over exactly this list). The port's
+    // chooser is the queued answer a script or a screen fills in - the same one the program selector uses - and a question nobody answered refuses rather than picking
+    // for the player. A cancel is the player walking away, which the reference treats as nothing done and no failure.
+    if *manual {
+        let Some(answer) = crate::choices::take(world) else {
+            return Applied::CannotAnswer;
+        };
+        if answer == crate::choices::CANCELLED {
+            return Applied::Done;
+        }
+        let Ok(picked) = usize::try_from(answer) else {
+            return Applied::CannotAnswer;
+        };
+        matches = matches.get(picked).cloned().into_iter().collect();
     }
     // Reference: the `"random"` mode picks **one** of the matching items with the game's dice; `"all"` runs on every one.
     if *random {
