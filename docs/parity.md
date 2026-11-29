@@ -42636,3 +42636,19 @@ last-candidate case never had two candidates that were both available. With thos
 
 **Correction found by the first run**: a stale assertion from the earlier version of the test expected the first candidate to win after the rags had already been spent. It failed
 loudly rather than silently, which is the point of asserting on the patch that was taken.
+
+## A container's pockets are its data's (round 424)
+
+The pocket specs now travel from the dump into the store (`item_registry::KindPockets`, `pocket_specs_of`) and into the shape the fit rule asks about
+(`containment::shape_of`), so a container's capacity and weight limit are **the type's own** rather than a caller's idea of them - which is what the reference does when
+`item_factory` gives a type its `pocket_data` (`item_factory.cpp:3350-3360`) and `item_pocket::can_contain` reads the limits from it (`item_pocket.cpp:1435-1610`).
+
+**The length limit is deliberately not copied.** `pocket_data::max_item_length` is a **length** compared against the item's longest side; the port's `Pocket::max_item_ml` is a
+**volume**. Copying millimetres into millilitres would compare two different measures and answer confidently, so the shape states `None` and the gap is named in the code.
+
+**Two mutations passed at first because the test's items fit either way**: the rock fitted both pockets whether or not the limits survived. A boulder now refuses on the first
+pocket's *weight* and on the second pocket's *capacity*, one case per limit, and both mutations fail. That is the third time this pattern has appeared, and it is now the habit:
+a mutation that passes is almost always a case the test does not have.
+
+**Also corrected**: putting the same thing into a second pocket is a **move**, not a duplicate - `can_contain` asks about the pocket, not about where the thing came from. The test
+asserts one rock and a pocket index that changed, which is what the reference's `put_in` would do.

@@ -203,3 +203,140 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
         "**and the second in the second**"
     );
 }
+
+/// **A container's limits are its own data's**, not a number a caller made up.
+///
+/// Reference: `item_factory` gives a type its `pocket_data` (`item_factory.cpp:3350-3360`), and `item_pocket::can_contain` (`item_pocket.cpp:1435-1610`) reads the capacity and the weight
+/// limit from it. The port's bridge turns the data's spec into the shape the fit rule asks about; **the length is deliberately not copied**, because the data's limit is a length and the
+/// rule's field is a volume.
+#[test]
+fn a_container_s_limits_come_from_its_data() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["backpack", "rock", "boulder"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: match id {
+                "rock" => 500,
+                "boulder" => 12_000,
+                _ => 15_000,
+            },
+            weight_g: match id {
+                "rock" => 1_000,
+                "boulder" => 2_000,
+                _ => 800,
+            },
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let spec =
+        |kind: &str, capacity: i64, weight: i64, holster: bool| cdda_content::pockets::PocketSpec {
+            kind: kind.to_owned(),
+            watertight: false,
+            airtight: false,
+            rigid: false,
+            max_volume_ml: capacity,
+            max_weight_grams: weight,
+            max_length_mm: 0,
+            min_length_mm: 0,
+            min_volume_ml: 0,
+            holster,
+            ablative: false,
+            max_item_volume_ml: None,
+            sealed: false,
+            items: Vec::new(),
+            flags: Vec::new(),
+            materials: Vec::new(),
+            ammo: Vec::new(),
+        };
+    cdda_sim::item_registry::set_pockets(
+        &mut world,
+        &[(
+            "backpack".to_owned(),
+            vec![
+                spec("CONTAINER", 10_000, 1_500, false),
+                spec("CONTAINER", 1_000, 3_000, false),
+            ],
+        )],
+    );
+    let backpack = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the backpack");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let specs = cdda_sim::item_registry::pocket_specs_of(&world, backpack);
+    assert_eq!(
+        specs.len(),
+        2,
+        "**a backpack's two pockets are its data's**"
+    );
+    assert_eq!(
+        specs.get(1).map(|pocket| pocket.max_weight_grams),
+        Some(3_000),
+        "**and the second's weight limit is its own**"
+    );
+    // **The first pocket takes the rock, the second is too heavy for it**, and both limits came from the spec above.
+    let bag = cdda_sim::drop_item(&mut world, (0, 0), backpack, 1);
+    let first_rock = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    let tight = cdda_sim::containment::shape_of(&specs[0]);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, first_rock, bag, 0, tight),
+        Ok(()),
+        "**the first pocket has room and weight to spare**"
+    );
+    // **Moving a thing to another pocket is a move, not a duplicate**: the reference's `can_contain` asks about the pocket, not about where the thing came from, so the second pocket
+    // has its own room and takes it.
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(
+            &mut world,
+            first_rock,
+            bag,
+            1,
+            cdda_sim::containment::shape_of(&specs[1])
+        ),
+        Ok(()),
+        "**the second pocket has its own room**"
+    );
+    assert_eq!(
+        cdda_sim::containment::contents_of(&world, bag).len(),
+        1,
+        "**and there is still one rock, not two**"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::containment::InWhichPocket>(first_rock)
+            .map(|which| which.0),
+        Some(1),
+        "**which moved into the second pocket**"
+    );
+    // **And the data's own two limits are what refuse**, each on its own: a boulder is too heavy for the first pocket and too big for the second, so dropping either limit from the
+    // shape turns one of these into an acceptance.
+    let boulder = cdda_sim::item_registry::id_of(&mut world, "boulder").expect("the boulder");
+    let heavy = cdda_sim::drop_item(&mut world, (0, 0), boulder, 1);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 0, tight),
+        Err(cdda_sim::pockets::Fits::TooHeavy),
+        "**the first pocket's weight limit refuses it**"
+    );
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(
+            &mut world,
+            heavy,
+            bag,
+            1,
+            cdda_sim::containment::shape_of(&specs[1])
+        ),
+        Err(cdda_sim::pockets::Fits::NoRoom),
+        "**and the second pocket's capacity refuses it**"
+    );
+    // **The length is not copied across units**: a spec that states a hundred millimetres gives a shape with no volume limit.
+    let mut long = spec("CONTAINER", 5_000, 5_000, false);
+    long.max_length_mm = 100;
+    assert_eq!(
+        cdda_sim::containment::shape_of(&long).max_item_ml,
+        None,
+        "**millimetres are not millilitres**"
+    );
+}

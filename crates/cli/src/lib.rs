@@ -986,6 +986,9 @@ pub fn install_kind_predicates(world: &mut World) -> Option<usize> {
     let guns =
         cdda_json::parse(std::fs::read(root.join("items/guns.json")).ok()?.as_slice()).ok()?;
     let containers = cdda_content::pockets::container_kinds(&pockets);
+    // **And the pockets themselves**, because a container's capacity and weight limit are its data's own, not a caller's idea of them.
+    let specs = cdda_content::pockets::specs_of_dump(&pockets);
+    cdda_sim::item_registry::set_pockets(world, &specs);
     let guns = cdda_content::guns::load_dump(&guns).ok()?;
     let gun_ids: Vec<String> = guns.into_iter().map(|gun| gun.id).collect();
     let count = containers.len() + gun_ids.len();
@@ -4200,6 +4203,12 @@ mod predicate_install_tests {
             !cdda_sim::item_registry::is_container(&world, rock)
                 && !cdda_sim::item_registry::is_gun(&world, rock),
             "**a rock is neither**"
+        );
+        // **And the container's own pockets came with it**, which is where its limits live: a backpack holds things in more than one place.
+        assert!(
+            cdda_sim::item_registry::pocket_specs_of(&world, backpack).len() > 1,
+            "**a backpack's pockets are its data's**: {:?}",
+            cdda_sim::item_registry::pocket_specs_of(&world, backpack)
         );
     }
 }

@@ -1280,3 +1280,37 @@ pub fn kind_by_name(world: &World, name: &str) -> Option<ItemTypeId> {
     let holder = singletons::holder::<TheItemTypes>(world)?;
     world.get::<ItemTypes>(holder)?.by_name.get(name).copied()
 }
+
+/// **The pockets each kind's data states**, which is where a container's own limits come from.
+///
+/// Reference: `item_factory` reads each type's `pocket_data` (`item_factory.cpp:3350-3360`), and `item::is_container` is nothing more than the presence of a `CONTAINER` pocket among them
+/// (`item.cpp:10238-10241`). The port keeps the specs by kind so that a pocket's capacity, weight limit and shape are the **type's**, not a caller's idea of them.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct KindPockets(
+    pub std::collections::BTreeMap<ItemTypeId, Vec<cdda_content::pockets::PocketSpec>>,
+);
+
+/// Marks the entity holding the pocket table.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Copy, Default)]
+pub struct TheKindPockets;
+
+/// Installs the pocket table, resolving the dump's names to the store's codes.
+pub fn set_pockets(world: &mut World, kinds: &[(String, Vec<cdda_content::pockets::PocketSpec>)]) {
+    let holder = singletons::singleton::<KindPockets, TheKindPockets>(world);
+    let mut table = std::collections::BTreeMap::new();
+    for (name, pockets) in kinds {
+        if let Some(kind) = id_of(world, name) {
+            table.insert(kind, pockets.clone());
+        }
+    }
+    world.entity_mut(holder).insert(KindPockets(table));
+}
+
+/// The pockets a kind's data states, in the order the data gives them, with their **full** limits rather than the store's reduced shape.
+#[must_use]
+pub fn pocket_specs_of(world: &World, kind: ItemTypeId) -> Vec<cdda_content::pockets::PocketSpec> {
+    singletons::holder::<TheKindPockets>(world)
+        .and_then(|holder| world.get::<KindPockets>(holder))
+        .and_then(|table| table.0.get(&kind).cloned())
+        .unwrap_or_default()
+}

@@ -206,3 +206,31 @@ pub fn put_in_pocket(
         refusal => Err(refusal),
     }
 }
+
+/// **The shape a rule needs from a pocket's data**, which is the slice [`crate::pockets::fits`] asks about.
+///
+/// Reference: `pocket_data`'s own members (`item_pocket.h`), of which the fit rule reads four: the capacity, the weight limit, the biggest single thing, and whether it takes exactly one
+/// (a holster). The rest of a pocket - watertight, airtight, rigid, its material and ammunition restrictions - decides what may go in **once something is already there**, which is a
+/// different rule with a different receiver.
+#[must_use]
+pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Pocket {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a pocket's capacity in millilitres is a small count, and the reference's own limits fit an i32"
+    )]
+    let capacity_ml = spec.max_volume_ml as i32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a pocket's weight limit in grams is a small count"
+    )]
+    let max_weight_g = spec.max_weight_grams as i32;
+    crate::pockets::Pocket {
+        capacity_ml,
+        max_weight_g,
+        // **The length limit is a length, and this shape asks for a volume.** `pocket_data::max_item_length` is compared against the item's longest side
+        // (`item_pocket.cpp:1550-1560`), while [`crate::pockets::Pocket::max_item_ml`] is a cubic measure the port's fit rule has no counterpart for; copying one into the other
+        // would compare millimetres against millilitres and answer confidently. Declared, not faked: the weight and the capacity are exact, and the length is not yet modelled.
+        max_item_ml: None,
+        holster: spec.holster,
+    }
+}

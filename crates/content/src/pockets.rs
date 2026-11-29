@@ -275,3 +275,33 @@ pub fn container_kinds(value: &cdda_json::Value) -> Vec<String> {
         })
         .collect()
 }
+
+/// **Every type's pockets, by id**, which is what a container's own limits come from.
+///
+/// Reference: `item_factory` reads each type's `pocket_data` (`item_factory.cpp:3350-3360`) and the item carries the pockets its type states; the dump records them per type. A type that states no
+/// pockets is **absent** rather than present with an empty list, so a reader can tell "no pockets" from "not in this dump".
+#[must_use]
+pub fn specs_of_dump(value: &cdda_json::Value) -> Vec<(String, Vec<PocketSpec>)> {
+    let cdda_json::Value::Object(root) = value else {
+        return Vec::new();
+    };
+    let Some(cdda_json::Value::Array(types)) = root.get("types") else {
+        return Vec::new();
+    };
+    types
+        .iter()
+        .filter_map(|entry| {
+            let cdda_json::Value::Object(entry) = entry else {
+                return None;
+            };
+            let cdda_json::Value::Str(id) = entry.get("id")? else {
+                return None;
+            };
+            let pockets = match entry.get("pockets") {
+                Some(cdda_json::Value::Array(pockets)) => specs_of(pockets),
+                _ => Vec::new(),
+            };
+            (!pockets.is_empty()).then(|| (id.clone(), pockets))
+        })
+        .collect()
+}
