@@ -1257,7 +1257,7 @@ fn a_spawned_monster_starts_with_its_type_s_morale_and_anger() {
 
     assert_eq!(
         world
-            .get::<cdda_sim::creature::Morale>(zombie)
+            .get::<cdda_sim::creature::MonsterMorale>(zombie)
             .map(|carried| carried.0),
         Some(zombie_type.morale),
         "the monster's morale is its type's"
@@ -1319,7 +1319,7 @@ fn a_frightened_monster_runs_from_the_survivor_instead_of_walking_to_its_goal() 
     world
         .entity_mut(bold)
         .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 })
-        .insert(cdda_sim::creature::Morale(10))
+        .insert(cdda_sim::creature::MonsterMorale(10))
         .insert(cdda_sim::creature::Anger(100));
     cdda_sim::creature::set_goal(&mut world, bold, (7, 2, 0));
     cdda_sim::creature::set_speed(&mut world, bold, 100, 0);
@@ -1332,7 +1332,7 @@ fn a_frightened_monster_runs_from_the_survivor_instead_of_walking_to_its_goal() 
     world
         .entity_mut(scared)
         .insert(cdda_sim::creature::Health { hp: 10, max_hp: 80 })
-        .insert(cdda_sim::creature::Morale(-10))
+        .insert(cdda_sim::creature::MonsterMorale(-10))
         .insert(cdda_sim::creature::Anger(5));
     cdda_sim::creature::set_goal(&mut world, scared, (0, 1, 0));
     cdda_sim::creature::set_speed(&mut world, scared, 100, 0);
@@ -1520,7 +1520,7 @@ fn the_turn_gives_a_monster_its_nerve_back() {
     world
         .entity_mut(calm)
         .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 })
-        .insert(cdda_sim::creature::Morale(10))
+        .insert(cdda_sim::creature::MonsterMorale(10))
         .insert(cdda_sim::creature::Anger(10))
         .insert(cdda_sim::creature::Nerve {
             morale: 20,
@@ -1534,7 +1534,7 @@ fn the_turn_gives_a_monster_its_nerve_back() {
     world
         .entity_mut(hurt)
         .insert(cdda_sim::creature::Health { hp: 79, max_hp: 80 })
-        .insert(cdda_sim::creature::Morale(10))
+        .insert(cdda_sim::creature::MonsterMorale(10))
         .insert(cdda_sim::creature::Anger(10))
         .insert(cdda_sim::creature::Nerve {
             morale: 10,
@@ -1546,7 +1546,7 @@ fn the_turn_gives_a_monster_its_nerve_back() {
 
     // Regrowth gives one, and the drift of round 1131 may give another: eleven or twelve, never ten.
     let calm_morale = world
-        .get::<cdda_sim::creature::Morale>(calm)
+        .get::<cdda_sim::creature::MonsterMorale>(calm)
         .map(|carried| carried.0);
     assert!(
         matches!(calm_morale, Some(11 | 12)),
@@ -1554,7 +1554,7 @@ fn the_turn_gives_a_monster_its_nerve_back() {
     );
     assert_eq!(
         world
-            .get::<cdda_sim::creature::Morale>(hurt)
+            .get::<cdda_sim::creature::MonsterMorale>(hurt)
             .map(|carried| carried.0),
         Some(10),
         "a wounded monster does not calm down - one hit point short is short"
@@ -1598,7 +1598,7 @@ fn a_cornered_fighter_loses_its_nerve_and_then_finds_it_again() {
     for entity in [crowded, neighbour, alone] {
         world
             .entity_mut(entity)
-            .insert(cdda_sim::creature::Morale(0))
+            .insert(cdda_sim::creature::MonsterMorale(0))
             .insert(cdda_sim::creature::Anger(5))
             .insert(cdda_sim::creature::Nerve {
                 morale: 20,
@@ -1630,13 +1630,13 @@ fn a_cornered_fighter_loses_its_nerve_and_then_finds_it_again() {
 
     // Now that it has been spooked before, the next turn snaps its nerve back to its type's values instead of spooking it again.
     let _ = cdda_sim::applied_effects::remove(&mut world, crowded, "spooked");
-    if let Some(mut morale) = world.get_mut::<cdda_sim::creature::Morale>(crowded) {
+    if let Some(mut morale) = world.get_mut::<cdda_sim::creature::MonsterMorale>(crowded) {
         morale.0 = -30;
     }
     cdda_sim::turn::run_turn(&mut world);
     assert_eq!(
         world
-            .get::<cdda_sim::creature::Morale>(crowded)
+            .get::<cdda_sim::creature::MonsterMorale>(crowded)
             .map(|carried| carried.0),
         Some(20),
         "a monster that was spooked recently snaps back to its type's morale and fights"
@@ -1682,7 +1682,7 @@ fn a_cornered_fighter_is_daunted_by_the_survivor_standing_close() {
     for (entity, anger) in [(timid, 5), (bold, 50)] {
         world
             .entity_mut(entity)
-            .insert(cdda_sim::creature::Morale(0))
+            .insert(cdda_sim::creature::MonsterMorale(0))
             .insert(cdda_sim::creature::Anger(anger))
             .insert(cdda_sim::creature::Nerve {
                 morale: 20,

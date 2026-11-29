@@ -2307,7 +2307,7 @@ pub fn spawn_monster_of_type(
             points: monster_type.dodge,
         },
         AttackCost(monster_type.attack_cost),
-        Morale(monster_type.morale),
+        MonsterMorale(monster_type.morale),
         Anger(monster_type.aggression),
         Nerve {
             morale: monster_type.morale,
@@ -2902,7 +2902,7 @@ pub fn cornered_fighters_lose_their_nerve(world: &mut World) {
         .query::<(
             Entity,
             &Position,
-            &Morale,
+            &MonsterMorale,
             &crate::creature_flags::CreatureFlags,
         )>()
         .iter(world)
@@ -2935,7 +2935,9 @@ pub fn cornered_fighters_lose_their_nerve(world: &mut World) {
                     let (hp, max_hp) = world
                         .get::<Health>(entity)
                         .map_or((0, 0), |health| (health.hp, health.max_hp));
-                    let morale = world.get::<Morale>(entity).map_or(0, |morale| morale.0);
+                    let morale = world
+                        .get::<MonsterMorale>(entity)
+                        .map_or(0, |morale| morale.0);
                     let anger = world.get::<Anger>(entity).map_or(0, |anger| anger.0);
                     matches!(
                         attitude(hp, max_hp, morale, anger),
@@ -2952,7 +2954,7 @@ pub fn cornered_fighters_lose_their_nerve(world: &mut World) {
         if crate::applied_effects::has(world, entity, "spooked_recent") {
             let nerve = world.get::<Nerve>(entity).copied();
             if let Some(nerve) = nerve {
-                if let Some(mut morale) = world.get_mut::<Morale>(entity)
+                if let Some(mut morale) = world.get_mut::<MonsterMorale>(entity)
                     && morale.0 < nerve.morale
                 {
                     morale.0 = nerve.morale;
@@ -2990,7 +2992,7 @@ pub fn regen_everyones_nerve(world: &mut World) {
             .map(|(_, place)| (place.x, place.y, place.z))
     };
     let ready: Vec<Nerves> = world
-        .query::<(Entity, &Morale, &Anger, &Nerve, &Health, &Position)>()
+        .query::<(Entity, &MonsterMorale, &Anger, &Nerve, &Health, &Position)>()
         .iter(world)
         .map(|(entity, morale, anger, nerve, health, place)| {
             (
@@ -3011,7 +3013,7 @@ pub fn regen_everyones_nerve(world: &mut World) {
         let fleeing = is_fleeing(hp, max_hp, morale, anger, distance);
         let (next_morale, next_anger) = regen_nerve(hp, max_hp, morale, anger, nerve, fleeing);
         if next_morale != morale
-            && let Some(mut slot) = world.get_mut::<Morale>(entity)
+            && let Some(mut slot) = world.get_mut::<MonsterMorale>(entity)
         {
             slot.0 = next_morale;
         }
@@ -3027,7 +3029,7 @@ pub fn regen_everyones_nerve(world: &mut World) {
         };
         let (drifted, drift_anger) = {
             let morale = world
-                .get::<Morale>(entity)
+                .get::<MonsterMorale>(entity)
                 .map_or(next_morale, |morale| morale.0);
             let anger = world
                 .get::<Anger>(entity)
@@ -3039,7 +3041,7 @@ pub fn regen_everyones_nerve(world: &mut World) {
         };
         crate::singletons::put_rolls(world, rolls);
         if drifted != next_morale
-            && let Some(mut slot) = world.get_mut::<Morale>(entity)
+            && let Some(mut slot) = world.get_mut::<MonsterMorale>(entity)
         {
             slot.0 = drifted;
         }
@@ -3053,13 +3055,13 @@ pub fn regen_everyones_nerve(world: &mut World) {
 
 /// Every creature that is frightened of the survivor, and the square it is running to.
 ///
-/// Reference: `monmove.cpp:489`, where `is_fleeing` is asked of every monster that moves. The port asks it of every creature carrying `Morale` and `Anger`, because those two are what
+/// Reference: `monmove.cpp:489`, where `is_fleeing` is asked of every monster that moves. The port asks it of every creature carrying `MonsterMorale` and `Anger`, because those two are what
 /// the attitude is made of and nothing else in the port has them.
 #[must_use]
 pub fn fleeing_creatures(world: &mut World) -> Vec<(Entity, (i32, i32, i32))> {
     let candidates: Vec<Entity> = world
         .query_filtered::<Entity, (
-            bevy_ecs::prelude::With<Morale>,
+            bevy_ecs::prelude::With<MonsterMorale>,
             bevy_ecs::prelude::With<Anger>,
         )>()
         .iter(world)
@@ -3077,7 +3079,7 @@ pub fn fleeing_creatures(world: &mut World) -> Vec<(Entity, (i32, i32, i32))> {
 /// A creature with no morale and no anger components is not asked: the reference asks the question of every monster, but a component-less creature in this port is a fixture, and
 /// giving it an attitude would be inventing one.
 fn fleeing_from_a_scared_monster(world: &mut World, entity: Entity) -> Option<(i32, i32, i32)> {
-    let morale = world.get::<Morale>(entity)?.0;
+    let morale = world.get::<MonsterMorale>(entity)?.0;
     let anger = world.get::<Anger>(entity)?.0;
     let (hp, max_hp) = {
         let health = world.get::<Health>(entity)?;
@@ -3203,7 +3205,7 @@ fn weapon_skill_of(world: &World, holder: Entity) -> Option<&'static str> {
 
 /// The nerve a monster was born with: the morale and anger its type states, and whether it can get them back.
 ///
-/// Reference: `mtype::morale`, `mtype::agro` and `mtype::regen_morale`, read by `monster::process_turn` (`monster.cpp:3493-3512`). `Morale` and `Anger` are what the monster feels *now*;
+/// Reference: `mtype::morale`, `mtype::agro` and `mtype::regen_morale`, read by `monster::process_turn` (`monster.cpp:3493-3512`). `MonsterMorale` and `Anger` are what the monster feels *now*;
 /// this is what it returns to.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Nerve {
@@ -3356,11 +3358,12 @@ pub fn attitude(hp: i32, max_hp: i32, morale: i32, anger: i32) -> Attitude {
     Attitude::Attack
 }
 
-/// A monster's morale, which starts at its type's and is what `attitude` reads.
+/// **A monster's morale**, which starts at its type's and is what `attitude` reads.
 ///
-/// Reference: `monster::morale`, set from `type->morale` when a monster is made (`monster.cpp:283`).
+/// Reference: `monster::morale`, set from `type->morale` when a monster is made (`monster.cpp:283`). This is **not** the survivor's morale, which is the list of points in
+/// [`crate::morale`] that decays and stacks (`Character::morale`): the two are different rules that happen to share a word, and the names now say which is which.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Morale(pub i32);
+pub struct MonsterMorale(pub i32);
 
 /// A monster's anger, set from its type's aggression.
 ///

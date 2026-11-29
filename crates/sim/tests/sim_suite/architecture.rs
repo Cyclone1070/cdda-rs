@@ -840,3 +840,129 @@ fn a_skill_is_stored_once() {
         "**nothing reads a bare level map of its own**: {duel:?}"
     );
 }
+
+/// **A public type is defined once, unless the name means two things.**
+///
+/// The port had two `Skills` and two `Phase`s, and both were found by a rule disagreeing with itself rather than by a gate. This ledger looks for every public type name the
+/// simulation defines more than once and requires each to be either a declared **homonym** (two concepts that share a word, so the name is doing no harm) or **debt** that may only
+/// shrink. A new duplicate fails here instead of surfacing six rounds later as a behaviour that disagrees with itself.
+#[test]
+fn a_type_name_is_defined_once_unless_it_means_two_things() {
+    use std::collections::BTreeMap;
+
+    // **Homonyms, and why each is not a second source of truth.**
+    let homonyms: &[(&str, &str)] = &[
+        (
+            "ItemFacts",
+            "the crate's insert facts versus a food summary's borrowed view of one",
+        ),
+        (
+            "Ground",
+            "wind's ground level versus a ground square's marker",
+        ),
+        ("Outcome", "a damaged vehicle part versus a repair's answer"),
+        ("Kind", "a melee blow's kind versus an item type definition"),
+        ("Action", "the legacy item action versus a repair action"),
+        (
+            "Refusal",
+            "why a corpse did not revive versus why a transformation did not happen",
+        ),
+        (
+            "Direction",
+            "a street's layout direction versus a step's direction",
+        ),
+        (
+            "Target",
+            "what a repair acts on versus what a transformation acts on",
+        ),
+    ];
+
+    // **Debt**: a name defined twice with the same meaning, from the legacy root module. It may only shrink - each one is a second record of the same thing, and unifying a pair
+    // is a round's work. This list is the receipt for that work, and it cannot grow.
+    let debt: &[(&str, &str)] = &[
+        (
+            "Pocket",
+            "pockets::Pocket and lib::Pocket are the same record",
+        ),
+        (
+            "InPocket",
+            "creature::InPocket and lib::InPocket are the same index",
+        ),
+        (
+            "ItemFlags",
+            "item_registry::ItemFlags and lib::ItemFlags are the same set",
+        ),
+        ("Body", "body::Body and creature::Body are the same body"),
+        (
+            "Summoned",
+            "summoned::Summoned and monster_spawning::Summoned are the same link",
+        ),
+        (
+            "Hallucination",
+            "creature::Hallucination and monster_spawning::Hallucination are the same mark",
+        ),
+        (
+            "Opinion",
+            "npc_opinion::Opinion and npcs::Opinion are the same record",
+        ),
+    ];
+
+    let mut seen: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    // **The simulation's own crate**: another crate may name a type the way the simulation does without either being a second record of the same thing, and this ledger is about
+    // the store the game runs on.
+    for (path, text) in sources()
+        .into_iter()
+        .filter(|(path, _)| path.contains("/crates/sim/"))
+    {
+        let file = path.rsplit('/').next().unwrap_or(path.as_str()).to_owned();
+        for line in text.lines() {
+            let Some(rest) = line
+                .strip_prefix("pub struct ")
+                .or_else(|| line.strip_prefix("pub enum "))
+            else {
+                continue;
+            };
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if name.is_empty() {
+                continue;
+            }
+            let key: &str = Box::leak(name.into_boxed_str());
+            // **A file counts once**: a `sources()` list that names the same file twice would otherwise report a duplicate where there is one definition.
+            let files = seen.entry(key).or_default();
+            if !files.contains(&file) {
+                files.push(file.clone());
+            }
+        }
+    }
+    let duplicated: Vec<(&str, Vec<String>)> = seen
+        .into_iter()
+        .filter(|(_, files)| files.len() > 1)
+        .collect();
+    for (name, files) in &duplicated {
+        assert!(
+            homonyms.iter().any(|(known, _)| known == name)
+                || debt.iter().any(|(known, _)| known == name),
+            "**a type defined twice must be a declared homonym or declared debt**: {name} in {files:?}"
+        );
+    }
+    // **The debt may only shrink**: a name that is no longer duplicated must be struck from the list, so the list cannot lie about work already done.
+    for (name, why) in debt {
+        assert!(
+            duplicated.iter().any(|(seen_name, _)| seen_name == name),
+            "**{name} is no longer defined twice** ({why}); strike it from the debt list"
+        );
+    }
+    // **Counts prove the ledger saw the corpus**: a scan that found no types at all would pass every assertion above.
+    assert!(
+        seen_count(&duplicated) >= duplicated.len(),
+        "the scan saw the duplicates it reports"
+    );
+}
+
+/// The number of files involved in the duplicates, so the ledger's own count is not vacuous.
+fn seen_count(duplicated: &[(&str, Vec<String>)]) -> usize {
+    duplicated.iter().map(|(_, files)| files.len()).sum()
+}

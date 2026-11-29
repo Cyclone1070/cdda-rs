@@ -1317,20 +1317,11 @@ pub fn pocket_specs_of(world: &World, kind: ItemTypeId) -> Vec<cdda_content::poc
         .unwrap_or_default()
 }
 
-/// **What a kind is made of**, which decides whether a size limit applies to it at all.
+/// What a kind is made of, which is the crate's one definition of a phase (`crate::Phase`).
 ///
-/// Reference: `phase_id` (`enums.h`), the member `itype::phase` (`itype.h`), whose data default is `solid`. It is not a property of an instance: a bottle of water and a bottle of
-/// bleach are different **types**, and the phase is a fact about the type, which is why it lives beside the name rather than on the item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Phase {
-    /// Anything you can pick up and put down.
-    #[default]
-    Solid,
-    /// Poured; measured in charges and millilitres, and exempt from a pocket's item-volume limit (`item_pocket.cpp:1408-1416`).
-    Liquid,
-    /// Breathed; the reference treats it like a liquid for that one check and unlike one for everything else.
-    Gas,
-}
+/// Reference: `phase_id` (`src/units.h`), which the reference asks through `item::made_of( phase_id )`. The definition lives at the crate root beside the item rules that were the
+/// first to need it; this re-export is the name the kind tables use, so there is **one** type and either path reaches it.
+pub use crate::Phase;
 
 /// The phase of every kind the data states, by code.
 #[derive(bevy_ecs::component::Component, Debug, Clone, Default)]

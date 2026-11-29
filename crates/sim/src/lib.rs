@@ -4850,9 +4850,10 @@ impl Container {
 ///
 /// Reference: `phase_id` (`src/units.h`), which the reference asks through `item::made_of( phase_id )`. Liquids and gases are stored as charges and take room a charge at a
 /// time; the phase also decides which pockets will take them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
-    /// A solid.
+    /// A solid, which is what a type that states no phase is.
+    #[default]
     Solid,
     /// A liquid, which needs a watertight pocket.
     Liquid,

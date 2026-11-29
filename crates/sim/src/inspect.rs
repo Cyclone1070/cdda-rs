@@ -50,7 +50,7 @@ named_components! {
     "AttackCost" => crate::creature::AttackCost,
     "Skills" => crate::skills_of::Skills,
     "Stamina" => crate::creature::Stamina,
-    "Morale" => crate::creature::Morale,
+    "Morale" => crate::creature::MonsterMorale,
     "Anger" => crate::creature::Anger,
     "Nerve" => crate::creature::Nerve,
     "Armour" => crate::creature::Armour,

@@ -283,7 +283,7 @@ fn a_frightened_monster_walks_away_from_the_noise_and_an_uninterested_one_does_n
         cdda_sim::creature_flags::add_flag(&mut world, zombie, "HEARS");
         world
             .entity_mut(zombie)
-            .insert(cdda_sim::creature::Morale(morale))
+            .insert(cdda_sim::creature::MonsterMorale(morale))
             .insert(cdda_sim::creature::Anger(anger));
         // A loud shout to the east, at a square whose x differs by four, so the mirror point is unambiguous.
         cdda_sim::sounds::make_a_sound_of_kind(

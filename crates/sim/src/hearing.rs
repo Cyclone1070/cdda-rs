@@ -161,7 +161,7 @@ pub fn hear_sounds(world: &mut World) -> usize {
             //
             // **A frightened monster flees the noise and an uninterested one ignores it**, and a port that always walked towards the sound would have both wrong in the same line.
             let morale = world
-                .get::<crate::creature::Morale>(entity)
+                .get::<crate::creature::MonsterMorale>(entity)
                 .map_or(0, |morale| morale.0);
             let anger = world
                 .get::<crate::creature::Anger>(entity)

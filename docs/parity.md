@@ -42820,3 +42820,23 @@ Two tests that asked "did twenty blows teach anything" started answering zero, b
 
 **A new architecture gate**: `a_skill_is_stored_once` - one file may define `pub struct Skills(`, and no file may read a bare level map of its own. The gate caught its own first
 draft (it flagged the definer), which is the right way for a ledger to fail.
+
+## A type name means one thing (round 436)
+
+`Skills` and `Phase` were each defined twice, and both were caught by a rule disagreeing with itself rather than by a gate. **`Phase` is now one type** - the crate root's, where the
+first item rule to need it lives - and `item_registry` re-exports it, so `item_registry::Phase` still names it while there is only one definition to teach.
+
+**`creature::Morale` is now `creature::MonsterMorale`.** It was a bare `i32` from `monster::morale` (`monster.cpp:283`) sitting beside `morale::Morale`, the survivor's list of
+points that stacks and decays (`Character::morale`). Two different rules sharing one word is not itself a second source of truth, but it is how one hides: the name now says which
+creature it belongs to.
+
+**A new architecture gate**: `a_type_name_is_defined_once_unless_it_means_two_things`. Every public type the simulation defines more than once must be a declared **homonym** (with
+the reason the word is doing no harm) or declared **debt**. The debt list may only shrink - a name that is no longer duplicated fails the gate until it is struck - so the list
+cannot lie about work already done.
+
+**The gate found seven real duplicates on its first run**, all from the legacy root module: `Pocket`, `InPocket`, `ItemFlags`, `Body`, `Summoned`, `Hallucination` and `Opinion` are
+each defined twice **with the same meaning**. They are on the debt list as named work, not as an exemption. That is the shape of the rest of the alignment: the legacy `lib.rs`
+still holds records its own modules now define properly.
+
+**Mutation-checked**: two files given a `pub struct Zzz` fail the gate by name; the scan counts only the simulation's own crate and only counts a file once, both of which it had to
+learn from its own first draft.
