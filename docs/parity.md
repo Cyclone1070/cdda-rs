@@ -43288,3 +43288,20 @@ the reference's `!= start_dir`.
 **A generated town is now a place**: cities placed (`place_cities`), each grown into a cross of streets with buildings beside them, its squares city ground, and its specials recorded
 square by square. What is still missing from `place_cities` itself is that **it** does not call `grow_city` - the generator that does is not written, and the two are deliberately
 apart: placement is a rule about the overmap, growth is a rule about a town, and a caller that wants both calls both.
+
+## Making a world: the towns (round 468)
+
+The port had every pass of the town half and **nothing that ran them together**, so a world had cities or streets but never both. `overmap_generation::generate_towns` is the driver,
+in the reference's order: place the cities (`place_cities`), grow each one (`grow_city`, four streets and their buildings), then fill the enclosed holes (`fill_enclosed_tiles`) -
+last, because a hole between two towns is enclosed only once both are there (`overmap.cpp:6158`).
+
+It answers a `Generated { cities, tiles }`, because a generator that answers nothing cannot be checked.
+
+**Two things the test taught about the world's own state:**
+- The overmap starts **empty**, not filled with `field`. An unset tile reads as the region's default ground, and a city centre may only stand where nothing has claimed the tile
+  (`:6134`); a test that pre-filled fields had every placement refused, and the port was right to refuse it.
+- **The cities are placed with the world's dice**, not the caller's: `place_cities` takes the store's rolls, so a seed places the same towns. The caller's dice grow them. The first
+  run placed zero towns because the world had no dice at all, which is the difference between "no seed" and "a seed chosen badly".
+
+**What the driver does not do, named in its own docs**: forests (`place_forests`), the standalone specials (`place_specials`), rivers and lakes, and the roads **between** towns
+(`place_roads`). Each is a pass with its own rules and its own oracle, and each now has a place to be added as a step rather than as a rewrite.
