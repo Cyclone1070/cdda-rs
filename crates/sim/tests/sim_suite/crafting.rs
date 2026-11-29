@@ -401,6 +401,8 @@ fn a_crafted_thing_lands_in_a_pocket() {
     // A pack with one two-litre pocket, and the rope is half a litre.
     let pack = cdda_sim::pockets::Pocket {
         capacity_ml: 2_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 0,
         max_item_ml: None,
         max_item_length_mm: 0,

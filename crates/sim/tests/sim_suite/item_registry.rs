@@ -38,6 +38,8 @@ fn bag(id: &str, volume_ml: i64, weight_g: i64, pocket_ml: i64) -> (String, i64,
         if pocket_ml > 0 {
             vec![Pocket {
                 capacity_ml: i32::try_from(pocket_ml).expect("a pocket that fits in an i32"),
+                watertight: false,
+                airtight: false,
                 max_weight_g: 0,
                 max_item_ml: None,
                 max_item_length_mm: 0,
@@ -530,6 +532,8 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
     // that takes more than a hundred millilitres.
     let small = Pocket {
         capacity_ml: 100,
+        watertight: false,
+        airtight: false,
         max_weight_g: 0,
         max_item_ml: Some(100),
         max_item_length_mm: 0,
@@ -538,6 +542,8 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
     };
     let wanted = Pocket {
         capacity_ml: 4_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 0,
         max_item_ml: None,
         max_item_length_mm: 0,
@@ -617,6 +623,8 @@ fn a_pocket_fills_up() {
 
     let one_litre = Pocket {
         capacity_ml: 1_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 0,
         max_item_ml: None,
         max_item_length_mm: 0,
