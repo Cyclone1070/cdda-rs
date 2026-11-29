@@ -42931,3 +42931,18 @@ through it and that every declared stage has at least one system. A second order
 
 **Mutation-checked**: putting `needs` and `digest` back where they were fails the gate by naming the stage and the order. **A count guards the check**: twelve systems over eight
 stages, so a list that shrank to nothing cannot pass.
+
+## The store answers for itself (round 444)
+
+The last per-square array in the simulation is `MapFacts`: four square-keyed maps built at the start of every turn and thrown away at the end. **`StoreMap` is the replacement** -
+it holds a borrow of the world and no data, so every question is a query and a component changed between two questions changes the second answer.
+
+**The two fire-fuel rules now live in one place** - `merge_terrain` for a square's ground plus whatever stands on it, `ground_of` for the precedence plain `FLAMMABLE`, then hard,
+then ash. `MapFacts` calls them too, so the map being replaced and the map replacing it cannot disagree about the rule while both exist.
+
+**A differential test guards the replacement**: `the_store_answers_every_question_the_same_way` builds one world, asks **eight questions over sixteen squares** through both, and
+compares. **Mutation-checked**: swapping ash and plain flammability in `StoreMap::neighbour` fails it by name.
+
+**Declared, not hidden**: the turn still runs on `MapFacts`. The switch needs `run_field_sweep` to hold its map without holding the world at the same time - a borrow the sweep's
+signature cannot express while it mutates between reads - and that refactor is the next round's work. Until then the ledger keeps `MapFacts` on the per-square list, where it may
+only shrink.

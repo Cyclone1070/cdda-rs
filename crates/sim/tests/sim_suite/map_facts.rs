@@ -208,3 +208,92 @@ fn a_square_takes_its_flags_from_its_terrain_and_its_furniture_together() {
         "nothing overhead is a ceiling"
     );
 }
+
+/// **The store's answers and the turn's snapshot have to agree**, or the replacement is a second rule wearing a new name. This is a differential test: it builds one world,
+/// asks every question through both, and compares - so the day the two drift, the comparison says which question and which square.
+#[test]
+fn the_store_answers_every_question_the_same_way() {
+    use cdda_sim::{FIRE, Field, MapFacts, Position, StoreMap, TerrainFacts};
+
+    let mut world = bevy_ecs::prelude::World::new();
+    // Ground and furniture on the same square: the merge is what makes a bench on a floor burn.
+    cdda_sim::fire_facts::set_fire_facts(
+        &mut world,
+        (1, 1, 0),
+        TerrainFacts {
+            flammable: false,
+            flammable_ash: true,
+            flammable_hard: true,
+            fire_container: false,
+            no_floor: false,
+            suppress_smoke: false,
+        },
+    );
+    cdda_sim::fire_facts::set_fire_facts(
+        &mut world,
+        (2, 2, 0),
+        TerrainFacts {
+            flammable: true,
+            ..TerrainFacts::default()
+        },
+    );
+    // A fire, so the adjacency and the neighbourhood have something to answer about.
+    world.spawn((
+        Field {
+            id: FIRE,
+            entry: cdda_core_types::field::FieldEntry::new(3, 1_000_000, false, true),
+            priority: 0,
+        },
+        Position { x: 2, y: 2, z: 0 },
+    ));
+    let snapshot = MapFacts::from_world(&world);
+    let store = StoreMap::new(&world);
+    let mut asked = 0;
+    for x in 0..4 {
+        for y in 0..4 {
+            let square = (x, y, 0);
+            assert_eq!(
+                store.adjacent_fires(square),
+                snapshot.adjacent_fires(square),
+                "**adjacent fires at {square:?}**"
+            );
+            assert_eq!(
+                store.can_burn(square),
+                snapshot.can_burn(square),
+                "**can burn at {square:?}**"
+            );
+            assert_eq!(
+                store.ground(square),
+                snapshot.ground(square),
+                "**the ground at {square:?}**"
+            );
+            assert_eq!(
+                store.can_spread(square),
+                snapshot.can_spread(square),
+                "**can spread at {square:?}**"
+            );
+            assert_eq!(
+                store.neighbour(square),
+                snapshot.neighbour(square),
+                "**the neighbour at {square:?}**"
+            );
+            assert_eq!(
+                store.suppress_smoke(square),
+                snapshot.suppress_smoke(square),
+                "**smoke at {square:?}**"
+            );
+            assert_eq!(
+                store.no_floor(square),
+                snapshot.no_floor(square),
+                "**the floor at {square:?}**"
+            );
+            assert_eq!(
+                store.smoke_ceiling_open(square),
+                snapshot.smoke_ceiling_open(square),
+                "**the ceiling at {square:?}**"
+            );
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 16, "**sixteen squares, eight questions each**");
+}

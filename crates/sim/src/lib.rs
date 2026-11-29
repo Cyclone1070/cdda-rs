@@ -553,14 +553,7 @@ impl MapFacts {
     pub fn terrain_at(&self, square: (i32, i32, i32)) -> TerrainFacts {
         let under = self.terrain.get(&square).copied().unwrap_or_default();
         match self.furniture.get(&square) {
-            Some(standing) => TerrainFacts {
-                flammable: under.flammable || standing.flammable,
-                flammable_ash: under.flammable_ash || standing.flammable_ash,
-                flammable_hard: under.flammable_hard || standing.flammable_hard,
-                fire_container: under.fire_container || standing.fire_container,
-                no_floor: under.no_floor || standing.no_floor,
-                suppress_smoke: under.suppress_smoke || standing.suppress_smoke,
-            },
+            Some(standing) => merge_terrain(under, *standing),
             None => under,
         }
     }
@@ -624,23 +617,9 @@ impl FireMap for MapFacts {
     }
 
     fn ground(&self, square: (i32, i32, i32)) -> cdda_core_types::fire::Ground {
-        let facts = self.terrain_at(square);
-        if facts.fire_container {
-            // A container holds its fire and does not feed it, so as fuel it is nothing at all.
-            return cdda_core_types::fire::Ground::Inert;
-        }
-        // The order is the reference's (`map_field.cpp:1054-1104`) and it decides which rule runs: plain `FLAMMABLE` first and without a die, then
-        // `FLAMMABLE_HARD` behind `one_in( 3 )`, then `FLAMMABLE_ASH`. A bench on a tiled floor is therefore *hard* ground, not ash - the harder flag wins
-        // because it is asked first, which is exactly the kind of precedence a state dump never shows and a dice replay does.
-        if facts.flammable {
-            cdda_core_types::fire::Ground::Flammable
-        } else if facts.flammable_hard {
-            cdda_core_types::fire::Ground::FlammableHard
-        } else if facts.flammable_ash {
-            cdda_core_types::fire::Ground::FlammableAsh
-        } else {
-            cdda_core_types::fire::Ground::Inert
-        }
+        // **One rule, shared with [`StoreMap`]**: the precedence lives in [`ground_of`], so the map being replaced and the map replacing it cannot disagree about it while both
+        // exist.
+        ground_of(self.terrain_at(square))
     }
 
     fn can_spread(&self, square: (i32, i32, i32)) -> bool {
@@ -672,6 +651,147 @@ impl FireMap for MapFacts {
 
     fn smoke_ceiling_open(&self, square: (i32, i32, i32)) -> bool {
         self.terrain_at((square.0, square.1, square.2 + 1)).no_floor
+    }
+}
+
+/// **The map, asked of the store itself**: terrain, furniture, items and fires go in, the fire rules' answers come out, and nothing is kept between questions.
+///
+/// This is the shape [`MapFacts`] is being replaced by. `MapFacts` builds four square-keyed maps at the start of every turn and throws them away at the end - a per-square array
+/// the architecture does not allow, even one that is derived and short-lived. `StoreMap` holds a borrow and no data: each question is a query, so a component changed between two
+/// questions changes the second answer.
+pub struct StoreMap<'a> {
+    world: &'a bevy_ecs::prelude::World,
+}
+
+impl<'a> StoreMap<'a> {
+    /// Asks the store.
+    #[must_use]
+    pub fn new(world: &'a bevy_ecs::prelude::World) -> Self {
+        Self { world }
+    }
+
+    /// Every [`FireFacts`] at a square, merged the way a square's answers are: terrain under, furniture standing on the same place.
+    fn facts_at(&self, square: (i32, i32, i32)) -> TerrainFacts {
+        let mut merged = TerrainFacts::default();
+        let Some(mut query) = self
+            .world
+            .try_query::<(&Position, &fire_facts::FireFacts)>()
+        else {
+            return merged;
+        };
+        for (position, held) in query.iter(self.world) {
+            if (position.x, position.y, position.z) == square {
+                merged = merge_terrain(merged, held.facts);
+            }
+        }
+        merged
+    }
+
+    /// The fire on a square, as its intensity and age.
+    fn fire_at(&self, square: (i32, i32, i32)) -> Option<(i32, i64)> {
+        let mut query = self.world.try_query::<(&Position, &Field)>()?;
+        query
+            .iter(self.world)
+            .find(|(position, field)| {
+                (position.x, position.y, position.z) == square && field.id == FIRE
+            })
+            .map(|(_, field)| (field.entry.intensity(), field.entry.age()))
+    }
+
+    /// Whether anything burnable lies on a square.
+    fn items_at(&self, square: (i32, i32, i32)) -> bool {
+        let Some(mut query) = self.world.try_query::<(&Position, &GroundItem)>() else {
+            return false;
+        };
+        query.iter(self.world).any(|(position, item)| {
+            (position.x, position.y, position.z) == square && item.burn.is_some()
+        })
+    }
+}
+
+impl FireMap for StoreMap<'_> {
+    fn adjacent_fires(&self, square: (i32, i32, i32)) -> i32 {
+        let mut count = 0;
+        for offset in EIGHT_NEIGHBOURS {
+            let beside = (square.0 + offset.0, square.1 + offset.1, square.2);
+            if self.fire_at(beside).is_some() {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    fn can_burn(&self, square: (i32, i32, i32)) -> bool {
+        self.facts_at(square).can_burn()
+    }
+
+    fn ground(&self, square: (i32, i32, i32)) -> cdda_core_types::fire::Ground {
+        ground_of(self.facts_at(square))
+    }
+
+    fn can_spread(&self, square: (i32, i32, i32)) -> bool {
+        !self.facts_at(square).fire_container
+    }
+
+    fn neighbour(&self, square: (i32, i32, i32)) -> cdda_core_types::fire::Neighbour {
+        let facts = self.facts_at(square);
+        let fire = self.fire_at(square).unwrap_or((0, 0));
+        cdda_core_types::fire::Neighbour {
+            has_fire: self.fire_at(square).is_some(),
+            fire_intensity: fire.0,
+            fire_age: fire.1,
+            items: self.items_at(square),
+            web: false,
+            flammable: facts.flammable,
+            flammable_ash: facts.flammable_ash,
+            flammable_hard: facts.flammable_hard,
+        }
+    }
+
+    fn suppress_smoke(&self, square: (i32, i32, i32)) -> bool {
+        self.facts_at(square).suppress_smoke
+    }
+
+    fn no_floor(&self, square: (i32, i32, i32)) -> bool {
+        self.facts_at(square).no_floor
+    }
+
+    fn smoke_ceiling_open(&self, square: (i32, i32, i32)) -> bool {
+        self.facts_at((square.0, square.1, square.2 + 1)).no_floor
+    }
+}
+
+/// One square's answers from two sources: the ground's flags and whatever stands on them.
+///
+/// Reference: the reference asks `ter_furn_has_flag( ter, frn, flag )`, which reads both, so a bench on a tiled floor burns like a bench and a locker on one does not burn at all.
+#[must_use]
+pub fn merge_terrain(under: TerrainFacts, standing: TerrainFacts) -> TerrainFacts {
+    TerrainFacts {
+        flammable: under.flammable || standing.flammable,
+        flammable_ash: under.flammable_ash || standing.flammable_ash,
+        flammable_hard: under.flammable_hard || standing.flammable_hard,
+        fire_container: under.fire_container || standing.fire_container,
+        no_floor: under.no_floor || standing.no_floor,
+        suppress_smoke: under.suppress_smoke || standing.suppress_smoke,
+    }
+}
+
+/// How a square's flags read as fire fuel, in the reference's own precedence.
+///
+/// Reference: `map_field.cpp:1054-1104`. Plain `FLAMMABLE` is asked first and without a die, then the hard flag, then ash - so a bench on a tiled floor is **hard** ground, not ash.
+#[must_use]
+pub fn ground_of(facts: TerrainFacts) -> cdda_core_types::fire::Ground {
+    if facts.fire_container {
+        return cdda_core_types::fire::Ground::Inert;
+    }
+    if facts.flammable {
+        cdda_core_types::fire::Ground::Flammable
+    } else if facts.flammable_hard {
+        cdda_core_types::fire::Ground::FlammableHard
+    } else if facts.flammable_ash {
+        cdda_core_types::fire::Ground::FlammableAsh
+    } else {
+        cdda_core_types::fire::Ground::Inert
     }
 }
 
