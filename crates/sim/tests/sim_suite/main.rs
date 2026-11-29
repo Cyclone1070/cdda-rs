@@ -37,6 +37,7 @@ mod butcher_finish;
 mod butchery;
 mod butchery_activity;
 mod character_swing;
+mod city_building;
 mod city_placement;
 mod clear_path;
 mod constructions;

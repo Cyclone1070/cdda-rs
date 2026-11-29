@@ -43176,3 +43176,21 @@ counts grows is working; one that does not would mean the new files carried noth
 **The dump and the data now disagree in a way worth writing down.** The reference's registry holds **742**; the core data tree declares **292**. The difference is not missing files: the
 reference creates `FakeSpecial_*` entries at runtime from region settings, so a dump of the registry is *not* the same set as the data. The dump is still the only place to ask
 "does the reference have this id", which is what the cross-check test uses it for.
+
+## Which building a town puts on a square (round 461)
+
+`overmap::pick_random_building_to_place` (`overmap.cpp:6164-6205`) is three rules, and the port had none of them:
+
+1. **How far shops and parks reach this town**: `max( radius, normal_roll( radius, sigma ) )`. The maximum is the point - the radius is a floor, so a low roll cannot put shops in
+   the countryside, and a sigma of zero means "no spread", not "none".
+2. **Which bin**: shops while the rolled shop distance reaches the square, then parks, then houses.
+3. **Which special**: drawn by weight from that bin, and **rejected while it is a unique already placed or its `city_size` does not contain this town's size** - a rejected draw is
+   drawn again, because the bin's weights are the answer.
+
+`city_building::pick_building` is that rule, over the 292 specials and the region's `CitySettings` the port already reads. The port bounds the redraw loop, which the reference does
+not: a bin whose every entry is rejected would spin forever, and "no building" is better than hanging.
+
+**The round's real find is a mutation that passed and should not have.** Swapping the shop and park bins left all three tests green. The cause was not a weak test - it was a
+**stale binary**: `--sync` left mtimes such that the remote build did not recompile, so the old code ran under the new test. Forcing the rebuild (`touch` + `cargo build`) made the
+same mutation fail exactly where it should. **A mutation result is only as good as the proof that the mutation was compiled**, and from here on a mutation run touches the file it
+changed.

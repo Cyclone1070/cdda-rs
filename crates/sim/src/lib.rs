@@ -15,6 +15,7 @@ pub mod burning;
 pub mod calendar;
 pub mod camps;
 pub mod cities;
+pub mod city_building;
 pub mod city_placement;
 pub mod constructions;
 pub mod dialogue_context;
