@@ -1412,14 +1412,15 @@ fn a_mapgen_update_writes_its_terrain_where_the_speaker_stands() {
         "the next row was left alone"
     );
 
-    // A mapgen the world does not hold refuses rather than doing nothing quietly.
+    // **A mapgen the world does not hold does nothing quietly, and that is the reference's own behaviour**: `f_mapgen_update` is a void lambda
+    // (`npctalk.cpp:4818-4874`), so an id that resolves to nothing logs and returns. This assertion used to demand the opposite - the port's invention, corrected in round 452.
     let missing = cdda_content::dialogue::read_effect(
         &cdda_json::parse(br#"{"mapgen_update": "no_such_update"}"#.as_slice()).expect("json"),
     )
     .expect("readable");
     assert_eq!(
         cdda_sim::dialogue_effects::run_effect(&mut world, survivor, None, &missing),
-        Applied::CannotAnswer
+        Applied::Done
     );
 
     // An update aimed by a member the port has not built is refused rather than applied in the wrong place. This list keeps shrinking as the aiming
@@ -4948,5 +4949,30 @@ fn an_outdoor_only_search_skips_the_offers_under_a_roof() {
         cdda_sim::dialogue_values::value_of(&world, speaker, "storm"),
         Some(cdda_sim::dialogue_values::Value::Position { x: 3, y: 3, z: 0 }),
         "**the two roofed offers were skipped**, so the square is the one under the sky"
+    );
+}
+
+/// **A mapgen update completes even when there is no mapgen to apply.**
+///
+/// Reference: `f_mapgen_update` (`npctalk.cpp:4818-4874`) is a `void` lambda - it aims, schedules or calls `run_mapgen_update_func`, and **carries on**. A `mapgen_update` naming an
+/// id the data does not define logs and returns; the effect does not refuse. The port answered `CannotAnswer` when `apply` found nothing and again when the update placed no fields,
+/// which turned two things the reference shrugs at into a program-level failure - the seven `mapgen_update` refusals the census reports are this, not a missing overmap.
+#[test]
+fn a_mapgen_update_completes_even_when_nothing_is_filed_under_its_name() {
+    let mut world = World::new();
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "builder", (5, 5, 0));
+    let effect = cdda_content::dialogue::Effect::MapgenUpdate {
+        updates: vec![cdda_content::dialogue::StringSource::Literal(
+            "no_such_update_mapgen".to_owned(),
+        )],
+        target: None,
+        om_terrain: None,
+        time_in_future: cdda_content::dialogue::EffectDuration::Turns(None),
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "**the reference's effect is void**: nothing to apply is nothing to fail"
     );
 }

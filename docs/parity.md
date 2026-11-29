@@ -43042,3 +43042,18 @@ smaller vocabulary over the same body. `shape_of` still exists because the tests
 
 **The lesson of the three failures last round holds**: every time the collapse was blocked, the blocker was a *meaning* - zero versus unlimited, unmeasured versus zero-length, per-item
 versus running weight - and not a signature. The meanings are now written where the translation happens rather than implied by whichever copy of the rule a caller happened to reach.
+
+## The mapgen update is void, as the reference's is (round 452)
+
+`f_mapgen_update` (`npctalk.cpp:4818-4874`) is a **`void` lambda**: it aims, schedules or applies, and carries on. An id nothing is filed under logs and returns; a mapgen that writes
+terrain and places no fields is still an update. The port had invented two refusals - `CannotAnswer` when `apply` found no mapgen, and again when no fields were placed - which turned
+two things the reference shrugs at into program-level failures.
+
+**That invention was the whole `mapgen_update` bucket.** The census's seven refusals were not a missing overmap and not missing aiming forms: they were the port demanding that an
+update prove it did something.
+
+**The census moved, and the movement is the receipt**: 506 -> **507** programs run in a fresh world, 512 -> **513** in a built world, refusals 186 -> **185**, silent 363 -> **364**. The
+`u_teleport` bucket grew 15 -> 17, which is the honest consequence: programs that used to fail at their mapgen update now reach the teleport and refuse there instead.
+
+**An old test asserted the invention** (`a_mapgen_update_writes_its_terrain_where_the_speaker_stands`) and was corrected to the reference's answer, with the round recorded in the
+comment. A test can be as wrong as the code it guards, and the only thing that catches it is reading the reference again.

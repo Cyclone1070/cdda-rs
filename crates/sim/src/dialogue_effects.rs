@@ -2878,23 +2878,17 @@ fn run_mapgen_update(
         }
         return Applied::Done;
     }
+    // **The effect is void in the reference** (`npctalk.cpp:4818-4874`): it aims, then applies, and a name with nothing filed under it logs and returns. Refusing here turned
+    // "the data names a mapgen this world does not carry" into a program-level failure, which is why the census counted seven `mapgen_update` refusals that are not gaps.
     for name in &names {
-        if crate::mapgen_update::apply(world, name, place).is_none() {
-            return Applied::CannotAnswer;
-        }
+        // The count of squares written is not the effect's business: the reference's function answers nothing at all.
+        let _ = crate::mapgen_update::apply(world, name, place);
     }
     // An update may place fields as well as terrain, and an update that does only one is still an update.
-    let mut placed_fields = false;
     for name in &names {
-        if crate::mapgen_update::place_fields(world, name, place).is_some() {
-            placed_fields = true;
-        }
+        crate::mapgen_update::place_fields(world, name, place);
     }
-    if placed_fields {
-        Applied::Done
-    } else {
-        Applied::CannotAnswer
-    }
+    Applied::Done
 }
 
 /// Makes a sound where its maker stands, saying its words or a line from its snippet category.
