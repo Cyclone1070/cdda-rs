@@ -139,3 +139,70 @@ pub fn spill_contents(world: &mut World, container: Entity, square: (i32, i32, i
     }
     spilled
 }
+
+/// **Which pocket of its container a thing went into**, because a container's pockets do not share their limits.
+///
+/// Reference: `item::put_in` chooses a pocket with `item_pocket::can_contain`, and each `pocket_data` carries its own capacity, weight limit and shape
+/// (`item_pocket.cpp:1435-1610`). A container built from several pockets therefore accepts different things in different places, which is why the pocket is part of the
+/// record rather than a detail of the container.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InWhichPocket(pub usize);
+
+/// Puts a thing into one of a container's pockets, if it fits.
+///
+/// Reference: `item::put_in( container, count )` (`item.cpp`) for the move, and `item_pocket::can_contain` (`item_pocket.cpp:1435-1610`) for the answer - which the port asks with
+/// [`crate::pockets::fits`], over what the pocket **already holds**. A pocket that is half full can refuse a thing the same pocket took when it was empty, and that is the whole
+/// reason the check is here rather than at the container.
+///
+/// # Errors
+///
+/// Returns the reason the thing did not go in, as [`Fits`]. `AlreadyFull` covers a holster that already holds something as well as a container that already holds this very thing.
+pub fn put_in_pocket(
+    world: &mut World,
+    thing: bevy_ecs::prelude::Entity,
+    container: bevy_ecs::prelude::Entity,
+    pocket: usize,
+    shape: crate::pockets::Pocket,
+) -> Result<(), crate::pockets::Fits> {
+    let Some(item) = world.get::<GroundItem>(thing).cloned() else {
+        return Err(crate::pockets::Fits::TooBigForThePocket);
+    };
+    let volume_ml = crate::item_registry::volume_of(world, item.kind);
+    let weight_g =
+        i32::try_from(crate::item_registry::weight_of(world, item.kind) * i64::from(item.charges))
+            .unwrap_or(i32::MAX);
+    // **What the pocket already holds**, which is every contained thing that went into the same pocket.
+    let mut held = crate::pockets::Contents::default();
+    let mut query = world.query::<(
+        bevy_ecs::prelude::Entity,
+        &ContainedIn,
+        &InWhichPocket,
+        &GroundItem,
+    )>();
+    let already: Vec<bevy_ecs::prelude::Entity> = query
+        .iter(world)
+        .filter(|(_, inside, which, _)| inside.0 == container && which.0 == pocket)
+        .map(|(entity, _, _, _)| entity)
+        .collect();
+    for inner in already {
+        let Some(inner_item) = world.get::<GroundItem>(inner).cloned() else {
+            continue;
+        };
+        held.count += 1;
+        held.volume_ml += crate::item_registry::volume_of(world, inner_item.kind);
+        held.weight_g += i32::try_from(
+            crate::item_registry::weight_of(world, inner_item.kind) * i64::from(inner_item.charges),
+        )
+        .unwrap_or(i32::MAX);
+    }
+    match crate::pockets::fits(shape, held, volume_ml, weight_g) {
+        crate::pockets::Fits::Yes => {
+            if !put_inside(world, thing, container) {
+                return Err(crate::pockets::Fits::AlreadyFull);
+            }
+            world.entity_mut(thing).insert(InWhichPocket(pocket));
+            Ok(())
+        }
+        refusal => Err(refusal),
+    }
+}

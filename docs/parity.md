@@ -42531,3 +42531,21 @@ types), both installed into the binary's world and both gated by a corpus count.
 
 The content test lives in `item_pockets` - and the first attempt appended it to a file called `pockets.rs`, which is **not** a module of that suite, so `cargo test` filtered it out and
 printed "0 passed" while the file existed. A test that does not compile into the binary proves nothing, and the count line is what showed it.
+
+## Contents have a pocket (round 417)
+
+The container's **contents** now know which pocket they went into, and the pocket's own limits decide: `containment::put_in_pocket` asks `pockets::fits` - the rule that was already
+ported from `item_pocket::can_contain` (`item_pocket.cpp:1435-1610`) - over **what that pocket already holds**, which is the half a container-wide capacity cannot answer. Two
+thousand-gram pockets do not add up to four thousand: each pocket is its own allowance, which is why the reference keeps `pocket_data` per pocket and why the port records
+`InWhichPocket` beside `ContainedIn`.
+
+The arithmetic is the reference's own order: the one-thing pocket, the thing's own size, the weight (what is held plus what would be), then the room left. `AlreadyFull` covers a
+holster that already holds something and a thing that is already inside the container.
+
+Two mutations: the held weight not counted, and the pocket not recorded. Both fail.
+
+**A boundary the test had wrong first**: two one-thousand-gram rocks in a two-thousand-gram pocket **fit**, because the rule refuses what goes **over**. The test now uses a
+fifteen-hundred-gram pocket, so the answer is about the rule rather than about `>` versus `>=`.
+
+Also: the test was first appended to `containment.rs` in the suite, which is not a module - the same trap as the last round's `pockets.rs`. The count line caught it again; the test
+lives in `containers.rs`, which is compiled.

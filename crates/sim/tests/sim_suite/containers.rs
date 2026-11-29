@@ -96,3 +96,110 @@ fn something_that_is_not_a_container_takes_nothing() {
         })
     );
 }
+
+/// **A pocket's own limits decide what goes in, and what it already holds changes the answer.**
+///
+/// Reference: `item::put_in` asks `item_pocket::can_contain` (`item_pocket.cpp:1435-1610`), whose order the port keeps in [`cdda_sim::pockets::fits`]: the one-thing pocket
+/// first, then the thing's own size, then the weight, then the room left. A pocket that took a rock when it was empty refuses the rock that would exceed its weight, which is
+/// the behaviour a container that only knew its capacity would miss.
+#[test]
+fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "rock",
+                volume_ml: 500,
+                weight_g: 1_000,
+                pockets: &[],
+                thrown_damage: 8.0,
+                melee_bash: 7.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "boulder",
+                volume_ml: 5_000,
+                weight_g: 30_000,
+                pockets: &[],
+                thrown_damage: 12.0,
+                melee_bash: 12.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "backpack",
+                volume_ml: 2_000,
+                weight_g: 500,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let boulder = cdda_sim::item_registry::id_of(&mut world, "boulder").expect("the boulder");
+    let backpack = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the backpack");
+    let bag = cdda_sim::drop_item(&mut world, (0, 0), backpack, 1);
+    let first = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    let second = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    let heavy = cdda_sim::drop_item(&mut world, (0, 0), boulder, 1);
+    // **A pocket fifteen hundred grams wide takes one rock and refuses the second**: two rocks are two thousand, and the rule refuses what would go **over**.
+    let pocket = cdda_sim::pockets::Pocket {
+        capacity_ml: 10_000,
+        max_weight_g: 1_500,
+        max_item_ml: None,
+        holster: false,
+    };
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, first, bag, 0, pocket),
+        Ok(()),
+        "**the first rock goes in**"
+    );
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 0, pocket),
+        Err(cdda_sim::pockets::Fits::TooHeavy),
+        "**and the second would make it too heavy**"
+    );
+    // **Another pocket has its own room**, so the same rock goes there.
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, second, bag, 1, pocket),
+        Ok(()),
+        "**a second pocket is a second allowance**"
+    );
+    // **And the thing's own size is asked before the room**: a boulder than no pocket of this shape takes is refused for its size, not for its weight.
+    let snug = cdda_sim::pockets::Pocket {
+        capacity_ml: 10_000,
+        max_weight_g: 100_000,
+        max_item_ml: Some(1_000),
+        holster: false,
+    };
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, heavy, bag, 2, snug),
+        Err(cdda_sim::pockets::Fits::TooBigForThePocket),
+        "**the shape comes first**"
+    );
+    // **What went in is in the pocket it went into**, which is the record the refusal was built on.
+    let contents = cdda_sim::containment::contents_of(&world, bag);
+    assert_eq!(contents.len(), 2, "**two rocks in the bag**");
+    assert_eq!(
+        world
+            .get::<cdda_sim::containment::InWhichPocket>(first)
+            .map(|which| which.0),
+        Some(0),
+        "**the first in the first pocket**"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::containment::InWhichPocket>(second)
+            .map(|which| which.0),
+        Some(1),
+        "**and the second in the second**"
+    );
+}
