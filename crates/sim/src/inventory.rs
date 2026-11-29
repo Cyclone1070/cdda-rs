@@ -67,11 +67,17 @@ pub fn weight_carried(
     names: &crate::item_registry::ItemNames,
 ) -> i64 {
     let mut total = 0;
-    let mut query = world.query::<(&Carried, &GroundItem)>();
-    for (carried, item) in query.iter(world) {
+    let mut held: Vec<bevy_ecs::prelude::Entity> = Vec::new();
+    let mut query = world.query::<(bevy_ecs::prelude::Entity, &Carried)>();
+    for (entity, carried) in query.iter(world) {
         if carried.0 == creature {
-            total += names.weight_of(item.kind) * i64::from(item.charges.max(1));
+            held.push(entity);
         }
+    }
+    for entity in held {
+        // **A container's contents are carried with it.** Reference: `item::weight( true )` walks the contents (`src/item.cpp`), which is why `containment::weight_of` has the
+        // same `include_contents` switch - a bag of rocks weighs what the bag and the rocks weigh, and a survivor who could carry the bag could otherwise carry the rocks for free.
+        total += crate::containment::weight_of(world, entity, names, true);
     }
     total
 }

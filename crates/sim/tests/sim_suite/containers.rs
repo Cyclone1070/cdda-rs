@@ -55,6 +55,71 @@ fn a_full_box_refuses_and_says_how_much_room_is_left() {
     );
 }
 
+/// **A pocket's item-volume limit is its own number, not its capacity.**
+///
+/// Reference: `item_pocket::can_contain` (`item_pocket.cpp:1408-1416`): a pocket that states `max_item_volume` refuses a single thing bigger than it, whatever room the pocket has
+/// left - which is how a backpack holds fifteen litres and still refuses a branch.
+#[test]
+fn a_pocket_s_item_volume_limit_is_its_own_number() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["bag", "rock"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: if id == "rock" { 500 } else { 15_000 },
+            weight_g: 800,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let spec = cdda_content::pockets::PocketSpec {
+        kind: "CONTAINER".to_owned(),
+        watertight: false,
+        airtight: false,
+        rigid: false,
+        max_volume_ml: 10_000,
+        max_weight_grams: 10_000,
+        max_length_mm: 0,
+        min_length_mm: 0,
+        min_volume_ml: 0,
+        max_item_volume_ml: Some(25),
+        holster: false,
+        ablative: false,
+        sealed: false,
+        items: Vec::new(),
+        flags: Vec::new(),
+        materials: Vec::new(),
+        ammo: Vec::new(),
+    };
+    let bag_kind = cdda_sim::item_registry::id_of(&mut world, "bag").expect("the bag");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let bag = cdda_sim::drop_item(&mut world, (0, 0), bag_kind, 1);
+    let thing = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    let shape = cdda_sim::containment::shape_of(&spec);
+    assert_eq!(
+        shape.max_item_ml,
+        Some(25),
+        "**the limit comes from the data, not from the capacity**"
+    );
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, thing, bag, 0, shape, None),
+        Err(cdda_sim::pockets::Fits::TooBigForThePocket),
+        "**a thing bigger than the pocket's item limit is refused by size, not by room**"
+    );
+    // **A spec that states no item limit says so**, rather than borrowing the capacity for it.
+    let mut open = spec;
+    open.max_item_volume_ml = None;
+    assert_eq!(
+        cdda_sim::containment::shape_of(&open).max_item_ml,
+        None,
+        "**no stated limit is no limit**"
+    );
+}
+
 #[test]
 fn taking_something_out_frees_the_room_again() {
     let mut world = World::new();
@@ -337,14 +402,6 @@ fn a_container_s_limits_come_from_its_data() {
         Err(cdda_sim::pockets::Fits::NoRoom),
         "**and the second pocket's capacity refuses it**"
     );
-    // **The length is not copied across units**: a spec that states a hundred millimetres gives a shape with no volume limit.
-    let mut long = spec("CONTAINER", 5_000, 5_000, false);
-    long.max_length_mm = 100;
-    assert_eq!(
-        cdda_sim::containment::shape_of(&long).max_item_ml,
-        None,
-        "**millimetres are not millilitres**"
-    );
 }
 
 /// **A pocket's shape is a length as well as a width and a weight**, and a thing of unknown length is not measured as zero.
@@ -406,5 +463,62 @@ fn a_pocket_measures_length_as_its_own_limit() {
         cdda_sim::pockets::fits(fragile, room, 1_000, 5_000, Some(900)),
         cdda_sim::pockets::Fits::TooLong,
         "**the shape is asked before the weight**"
+    );
+}
+
+/// **What is inside a container is carried with it**, which is the difference between a bag of rocks and an empty bag.
+///
+/// Reference: `item::weight( true )` walks the contents, and the port's `containment::weight_of` carries the same switch. A survivor who could carry the bag but not the rocks would
+/// be carrying the rocks for free, which is the whole reason a container has a weight.
+#[test]
+fn a_container_is_as_heavy_as_what_it_holds() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["backpack", "rock"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: if id == "rock" { 500 } else { 15_000 },
+            weight_g: if id == "rock" { 1_000 } else { 800 },
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    let bag_kind = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the bag");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    let bag = cdda_sim::drop_item(&mut world, (0, 0), bag_kind, 1);
+    world
+        .entity_mut(bag)
+        .insert(cdda_sim::creature::Carried(vlad));
+    assert_eq!(
+        cdda_sim::inventory::weight_carried(&mut world, vlad, &names),
+        800,
+        "**an empty bag weighs its own weight**"
+    );
+    // **The rock inside makes it heavier**, whether it was put in before or after the bag was picked up.
+    let rock_entity = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    let shape = cdda_sim::pockets::Pocket {
+        capacity_ml: 10_000,
+        max_weight_g: 10_000,
+        max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
+        holster: false,
+    };
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, rock_entity, bag, 0, shape, None),
+        Ok(()),
+        "**the rock goes in the bag**"
+    );
+    assert_eq!(
+        cdda_sim::inventory::weight_carried(&mut world, vlad, &names),
+        1_800,
+        "**and a bag of rock weighs both**"
     );
 }

@@ -42669,3 +42669,17 @@ zero would be shorter than any minimum and would refuse everything a caller coul
 
 **A process note**: this round's call-site churn is what makes a wide rule change expensive - `fits` and `put_in_pocket` each gained a parameter, and five test modules had to be
 threaded. It was mechanical, and it is worth doing for a rule rather than bolting a second overload beside the first.
+
+## The last pocket limit, and weight that follows its contents (round 426)
+
+Two closes on the container model:
+
+- **`max_item_volume`** - the pocket's own item-volume limit, asked before the length and the weight (`item_pocket.cpp:1408-1416`) and **not** the pocket's capacity: a backpack
+  holds fifteen litres and still refuses a branch. `shape_of` copies it, and two mutations fail: the limit taken from the capacity, and the limit dropped.
+- **Carried weight follows contents** - `inventory::weight_carried` now sums `containment::weight_of(..., include_contents)`, because a survivor who could carry the bag but not the
+  rocks would be carrying the rocks for free. One mutation fails: the switch turned off.
+
+**Declared**: the reference's liquid/gas/frozen exemption from the item-volume check (`!it.made_of( phase_id::LIQUID )`), because the port's kinds have no phase yet.
+
+**A process note worth keeping**: the round's test outgrew the linter's 130-line rule and the split left a function unclosed - `cargo check` said so at once, and the fix was to close
+the brace, not to raise the limit. Splitting a test in two is cheaper than a 137-line one, and the second half now names its own behaviour.

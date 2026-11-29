@@ -240,9 +240,13 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
         max_weight_g,
         max_item_length_mm,
         min_item_length_mm,
-        // **The shape's volume limit stays unknown.** `pocket_data::max_item_length` is a length and is now compared as one, in millimetres; the reference's other size limit is
-        // an **item volume** (`max_item_volume`, `item_pocket.cpp:1408-1416`), which the port's `Pocket` has no field for, so it is left unset rather than filled with a length.
-        max_item_ml: None,
+        // **The pocket's own item-volume limit**, which is a different number from its capacity: a backpack holds fifteen litres but refuses anything bigger than a large book, and
+        // that is `pocket_data::max_item_volume` (`item_pocket.cpp:1408-1416`), asked before the length and the weight.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an item-volume limit is a small count in millilitres"
+        )]
+        max_item_ml: spec.max_item_volume_ml.map(|most| most as i32),
         holster: spec.holster,
     }
 }
