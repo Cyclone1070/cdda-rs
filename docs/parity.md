@@ -42549,3 +42549,18 @@ fifteen-hundred-gram pocket, so the answer is about the rule rather than about `
 
 Also: the test was first appended to `containment.rs` in the suite, which is not a module - the same trap as the last round's `pockets.rs`. The count line caught it again; the test
 lives in `containers.rs`, which is compiled.
+
+## A repair's chances (round 418)
+
+`repair_item_actor::repair_chance` and the three-way roll it feeds are ported (`sim_suite::crafting::a_repair_s_chances_are_the_reference_s_own_numbers`): the two lines
+(`iuse_actor.cpp:3406-3407`) and the **two clamps** (`:3404-3405`) that reading the lines alone loses - the damage chance first, then the success chance to `1 - damage`.
+
+The red gate is the reference's own worked example table, transcribed from the comment above its formula (`:3386-3404`): a hoodie at damage level one, a skillless tailor with eight
+dexterity and a plain tool succeeds four times in a hundred and hurts the hoodie fourteen times in a thousand; two levels of skill triple the odds and cut the damage chance to four
+in a thousand. No dump can pin arithmetic like this, and the reference's own numbers can.
+
+**Two mutations fail** - one skill term for both lines, and the clamps dropped. **A third is equivalent and passes**: swapping the roll's arms cannot change an answer, because the
+success clamp guarantees `success + damage <= 1`, so the arms are disjoint. That is recorded in the module rather than papered over with a test that would pass either way.
+
+**Found by the transcription**: the first cut bound `(skill - difficulty) * 2` once and used it in both lines, which made the damage chance 7.4% where the reference says 1.4%. The
+reference's two lines use **different** skill terms; the fix keeps them apart and says why.

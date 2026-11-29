@@ -1906,3 +1906,80 @@ fn a_proficiency_gets_an_even_share_doubled_by_a_knowledgeable_helper() {
         "and an uneven division truncates: a quarter of ten is two"
     );
 }
+
+/// **A repair's chances are the reference's own numbers, and its roll has three answers.**
+///
+/// Reference: `repair_item_actor::repair_chance` (`iuse_actor.cpp:3406-3407`) and `repair` (`:3514-3520`). The expected values are **transcribed from the reference's own worked
+/// examples** in the comment above its formula (`:3386-3404`), which is the red gate for arithmetic with no dump: a hoodie at damage level one, a skillless tailor with eight
+/// dexterity and a plain tool should succeed four times in a hundred and hurt the hoodie fourteen times in a thousand.
+#[test]
+fn a_repair_s_chances_are_the_reference_s_own_numbers() {
+    // Hoodie | Damage 1 | Skill 0 | Dex 8 | Success 4.0% | Failure 1.4%
+    let hoodie = cdda_sim::repair::chances(0, 3, 0, 8);
+    assert!(
+        (hoodie.success - 0.04).abs() < 1e-9,
+        "**four in a hundred**: {}",
+        hoodie.success
+    );
+    assert!(
+        (hoodie.damage - 0.014).abs() < 1e-9,
+        "**and fourteen in a thousand**: {}",
+        hoodie.damage
+    );
+    // Hoodie | Refit | Skill 0 | Dex 8 | Success 2.0% | Failure 2.4%
+    let refit = cdda_sim::repair::chances(0, 4, 0, 8);
+    assert!((refit.success - 0.02).abs() < 1e-9, "**two in a hundred**");
+    assert!(
+        (refit.damage - 0.024).abs() < 1e-9,
+        "**and twenty-four in a thousand**"
+    );
+    // Hoodie | Refit | Skill 2 | Dex 8 | Success 6.0% | Failure 0.4%
+    let skilled = cdda_sim::repair::chances(2, 4, 0, 8);
+    assert!(
+        (skilled.success - 0.06).abs() < 1e-9,
+        "**two levels of skill triple the odds**"
+    );
+    assert!(
+        (skilled.damage - 0.004).abs() < 1e-9,
+        "**and cut the damage chance**"
+    );
+    // **The clamps are the part reading the two lines loses**: damage is clamped to `[0, 1]` first, and success to `[0, 1 - damage]`, so the two cannot both be certain.
+    let hopeless = cdda_sim::repair::chances(0, 200, 0, 8);
+    assert!(
+        (hopeless.success - 0.0).abs() < 1e-9,
+        "**a hopeless attempt has no success chance**"
+    );
+    assert!(
+        hopeless.damage <= 1.0,
+        "**and its damage chance stops at certainty**: {}",
+        hopeless.damage
+    );
+    let masterful = cdda_sim::repair::chances(50, 0, 40, 20);
+    assert!(
+        (masterful.damage - 0.0).abs() < 1e-9,
+        "**a master with a good tool cannot break what it repairs**: {}",
+        masterful.damage
+    );
+    assert!(
+        (masterful.success - 1.0).abs() < 1e-9,
+        "**and never fails**: {}",
+        masterful.success
+    );
+    // **The roll's answer**, in the reference's order. Failure is tested first; the clamp makes the arms disjoint, so the order cannot change an answer - see `repair::roll`.
+    let pair = cdda_sim::repair::chances(0, 3, 0, 8);
+    assert_eq!(
+        cdda_sim::repair::roll(pair, 0.01),
+        cdda_sim::repair::Roll::Success,
+        "**low rolls succeed**"
+    );
+    assert_eq!(
+        cdda_sim::repair::roll(pair, 0.5),
+        cdda_sim::repair::Roll::Neutral,
+        "**the middle teaches nothing**"
+    );
+    assert_eq!(
+        cdda_sim::repair::roll(pair, 0.995),
+        cdda_sim::repair::Roll::Failure,
+        "**high rolls hurt the item**"
+    );
+}

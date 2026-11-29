@@ -107,6 +107,7 @@ pub mod monster_spawning;
 pub mod pathfinding;
 pub mod pockets;
 pub mod reading;
+pub mod repair;
 pub mod routing;
 pub mod sight;
 pub mod signage;
