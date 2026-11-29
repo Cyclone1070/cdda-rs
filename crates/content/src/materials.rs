@@ -39,6 +39,13 @@ pub struct Material {
     pub burn: Vec<BurnData>,
     /// What burning it leaves behind, as an item id and an efficiency (`material.h:115-116`).
     pub burn_products: Vec<(String, f64)>,
+    /// The item a torn thing of this material is patched with (`material_type::repaired_with`, `material.h:135`).
+    ///
+    /// `null` when the data names none, which is the reference's own default (`material.h:81`): a material that states no patch has no patch, and a repair that offered an
+    /// invented one would let a survivor mend a wool coat with a rock.
+    pub repaired_with: String,
+    /// How hard the material is to patch (`material_type::repair_difficulty`, `material.h:143`), which `find_repair_difficulty` takes the **hardest** of.
+    pub repair_difficulty: i32,
     /// Whether things made of it are soft (`material.h:95`, loaded from `"soft"`). Read by `item::is_soft`, which decides whether an item has a length at all.
     pub soft: bool,
     /// The energy in one millilitre when this material is burned as fuel, in joules - the reference's `fuel_data::energy` (`material.h`), which the JSON writes as a
@@ -92,6 +99,8 @@ fn defaults(id: &str) -> Material {
         burn: Vec::new(),
         burn_products: Vec::new(),
         soft: false,
+        repaired_with: "null".to_owned(),
+        repair_difficulty: 10,
         fuel_energy_j: None,
         vitamins: std::collections::BTreeMap::new(),
     }
@@ -266,6 +275,17 @@ fn apply(material: &mut Material, object: &Object) -> Result<(), LoadError> {
     if let Some(heat) = number(object, "latent_heat") {
         material.latent_heat = heat;
     }
+    if let Some(Value::Str(patch)) = object.get("repaired_with") {
+        material.repaired_with.clone_from(patch);
+    }
+    if let Some(difficulty) = number(object, "repair_difficulty") {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a material's repair difficulty is a small level, not a measurement"
+        )]
+        let level = difficulty as i32;
+        material.repair_difficulty = level;
+    }
     let burn_key = if object.get("burn_data").is_some() {
         "burn_data"
     } else {
@@ -431,4 +451,43 @@ pub fn fuel_energy_per_charge(material_energy_j: f64, volume_ml: i64, count: i64
     #[allow(clippy::cast_precision_loss)]
     let charge_ml = volume_ml as f64 / count as f64;
     Some(material_energy_j * charge_ml / 1000.0)
+}
+
+/// **A materials dump, as the harness writes it**, one record per material in the dump's own order.
+///
+/// The twin of [`load_paths`] for the corpus: the harness writes the reference's finished registry rather than its JSON files, so a material that inherits from another arrives
+/// already resolved. A dump whose records are not objects is refused rather than half-read.
+///
+/// # Errors
+///
+/// Fails when the value is not a materials dump or one of its records cannot be resolved.
+pub fn from_dump(value: &Value) -> Result<Vec<Material>, LoadError> {
+    let Value::Object(root) = value else {
+        return Err(LoadError {
+            message: "a materials dump is an object".to_owned(),
+        });
+    };
+    let Some(Value::Array(records)) = root.get("prototypes") else {
+        return Err(LoadError {
+            message: "a materials dump has a prototypes list".to_owned(),
+        });
+    };
+    let mut objects: BTreeMap<String, Object> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for record in records {
+        let Value::Object(object) = record else {
+            continue;
+        };
+        let Some(Value::Str(id)) = object.get("id") else {
+            continue;
+        };
+        objects.insert(id.clone(), object.clone());
+        order.push(id.clone());
+    }
+    let mut out = Vec::new();
+    for id in &order {
+        let mut seen = Vec::new();
+        out.push(resolve(id, &objects, &mut seen)?);
+    }
+    Ok(out)
 }

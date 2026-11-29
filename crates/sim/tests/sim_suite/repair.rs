@@ -266,3 +266,51 @@ fn an_attempt_ends_in_the_item_being_repaired_hurt_or_untouched() {
         "**a failed practice attempt can still ruin the garment**"
     );
 }
+
+/// **A repair spends one repair item per two hundred and fifty millilitres, and never less than one.**
+///
+/// Reference: `repair_item_actor::handle_components` (`iuse_actor.cpp:3191-3193`): `max( 1, ceil( base_volume * cost_scaling / 250_ml ) )` when checking, the same with
+/// `roll_remainder` when spending. The floor of one is what makes a torn sock cost a whole patch, and the ceiling is what a caller who is only asking must assume.
+#[test]
+fn a_repair_spends_a_patch_per_two_hundred_and_fifty_millilitres() {
+    // **One for anything up to a quarter of a litre**, which is the floor of one.
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(100, 1.0, true),
+        1,
+        "**a small garment needs one patch**"
+    );
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(250, 1.0, true),
+        1,
+        "**and exactly a quarter of a litre still needs one**"
+    );
+    // **Four for a litre.**
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(1_000, 1.0, true),
+        4,
+        "**a litre needs four**"
+    );
+    // **And the tool's scaling multiplies the bill**, which is what a tool with `cost_scaling` above one is for.
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(1_000, 2.0, true),
+        8,
+        "**a wasteful tool doubles the bill**"
+    );
+    // **Checking asks for the ceiling; spending rolls the fraction**, so a thing of 375 ml is two patches when asked about and one when done.
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(375, 1.0, true),
+        2,
+        "**checking assumes the worst**"
+    );
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(375, 1.0, false),
+        1,
+        "**spending rolls the fraction and sometimes pays less**"
+    );
+    // **A thing with no volume still needs one**: the floor comes before the arithmetic's answer.
+    assert_eq!(
+        cdda_sim::repair::repair_items_needed(0, 1.0, true),
+        1,
+        "**nothing to patch still needs a patch**"
+    );
+}

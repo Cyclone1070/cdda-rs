@@ -42607,3 +42607,19 @@ passes**: swapping the failure and success arms cannot change an answer, because
 **A harness lesson worth more than the round's rule.** The mutation run first reported these as *passing* because it printed `grep -E 'PASS|FAIL|Summary' | head -3`, and the verdict
 line for the failing test was the fourth line - the head cut it off. The run was redone with the summary line as the verdict: one mutation failed as written, the other is genuinely
 equivalent. A mutation harness that can hide a failure is worse than none, because it reports confidence it did not earn.
+
+## What a repair spends, and what patches it (round 422)
+
+Two pieces of the repair action's cost side:
+
+- **The patch count** (`repair::repair_items_needed`): `max( 1, ceil( base_volume * cost_scaling / 250_ml ) )` when asking, the same with `roll_remainder` when spending
+  (`iuse_actor.cpp:3191-3193`). Three mutations fail: the floor of one, spending assuming the ceiling, and the tool's scaling ignored.
+- **What patches a material**: the materials dump now carries `repaired_with` and `repair_difficulty` (version two, `oracle/src/src/harness.cpp`), which `handle_components` and
+  `find_repair_difficulty` read. **61 of the 193 materials name a patch and 60 of those state a difficulty of their own**, which is the count that keeps the join from passing by
+  loading nothing.
+
+**Correction from the data, once more**: the test expected cotton to be patched with a `rag`; the dump says `cotton_patchwork`. The patch a survivor makes of cloth patches cloth, which
+is also why the reference refuses to repair a repair material with itself.
+
+**Declared**: which of several valid patch items a repair picks (the reference builds a `std::vector` of every patch the survivor has and consumes one), and the `is_crafting_component`
+filter for a filthy item.

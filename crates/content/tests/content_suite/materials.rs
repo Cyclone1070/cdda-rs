@@ -248,3 +248,48 @@ fn a_charge_of_diesel_carries_the_energy_of_eight_tenths_of_a_ml() {
         "no count, no charge"
     );
 }
+
+/// **The data says what patches each material, and how hard it is to patch.**
+///
+/// Reference: `material_type::repaired_with` and `repair_difficulty` (`material.h:135,143`), read by `repair_item_actor::handle_components` (`iuse_actor.cpp:3165-3203`) and
+/// `find_repair_difficulty` (`:3247-3260`). **Counts prove non-vacuity**: 61 of the dump's 193 materials name a patch, and 60 of those differ from the default difficulty of ten -
+/// a reader that dropped the fields would read as zero patches and every difficulty at ten.
+#[test]
+fn the_data_s_says_what_patches_a_material() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/materials.json");
+    let text = std::fs::read_to_string(path).expect("the materials dump exists");
+    let value = cdda_json::parse(text.as_bytes()).expect("the dump is valid JSON");
+    let materials = cdda_content::materials::from_dump(&value).expect("the dump loads");
+    let patched = materials
+        .iter()
+        .filter(|material| material.repaired_with != "null")
+        .count();
+    assert_eq!(
+        patched,
+        61,
+        "**61 of the {} materials name a patch**",
+        materials.len()
+    );
+    let defined = materials
+        .iter()
+        .filter(|material| material.repaired_with != "null" && material.repair_difficulty != 10)
+        .count();
+    assert_eq!(
+        defined, 60,
+        "**and 60 of the 61 state a difficulty of their own**"
+    );
+    // **Cotton is patched with the patchwork a tailor makes of it**, which is the pair a survivor's first repair uses - not with a raw rag, and the data says which.
+    let cotton = materials
+        .iter()
+        .find(|material| material.id == "cotton")
+        .expect("cotton");
+    assert_eq!(
+        cotton.repaired_with, "cotton_patchwork",
+        "**cotton is patched with cotton patchwork**"
+    );
+    assert!(
+        cotton.repair_difficulty > 0,
+        "**and states how hard that is**: {}",
+        cotton.repair_difficulty
+    );
+}

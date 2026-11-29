@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-11-28 23:33:15
-@@ -0,0 +1,9957 @@
++++ oracle/src/src/harness.cpp	2026-11-29 14:27:13
+@@ -0,0 +1,9962 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -4083,21 +4083,26 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
 +        return;
 +    }
-+    std::fprintf( out, "{\"harness\":\"materials\",\"version\":1,\n\"prototypes\":[\n" );
++    // **Version two carries how a material is repaired.** `material_type::repaired_with` (`material.h:135`) is the item a torn thing of this material is patched with, and
++    // `repair_difficulty` (`:143`) is how hard it is to patch; `repair_item_actor::handle_components` (`src/iuse_actor.cpp:3165-3203`) and `find_repair_difficulty` (`:3247-3260`)
++    // read both, so without them a port cannot tell what a repair spends or how hard it is.
++    std::fprintf( out, "{\"harness\":\"materials\",\"version\":2,\n\"prototypes\":[\n" );
 +    bool first = true;
 +    for( const material_type &material : materials::get_all() ) {
 +        std::fprintf( out,
 +                      "%s\n{\"id\":\"%s\",\"name\":\"%s\",\"density\":%.6g,"
 +                      "\"chip_resist\":%d,\"breathability\":%d,"
 +                      "\"specific_heat_liquid\":%.6g,\"specific_heat_solid\":%.6g,"
-+                      "\"latent_heat\":%.6g,\"burn\":",
++                      "\"latent_heat\":%.6g,\"repair_difficulty\":%d,\"repaired_with\":\"%s\",\"burn\":",
 +                      first ? "" : ",", harness_escape( material.id.str() ).c_str(),
 +                      harness_escape( material.name() ).c_str(),
 +                      static_cast<double>( material.density() ), material.chip_resist(),
 +                      material.breathability(),
 +                      static_cast<double>( material.specific_heat_liquid() ),
 +                      static_cast<double>( material.specific_heat_solid() ),
-+                      static_cast<double>( material.latent_heat() ) );
++                      static_cast<double>( material.latent_heat() ),
++                      material.repair_difficulty(),
++                      harness_escape( material.repaired_with().str() ).c_str() );
 +        // Per-intensity burn behaviour: immune, volume per turn, fuel, smoke and burn rates.
 +        std::fprintf( out, "[" );
 +        bool first_burn = true;

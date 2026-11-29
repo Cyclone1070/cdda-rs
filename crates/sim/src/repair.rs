@@ -301,3 +301,37 @@ pub fn attempt(facts: Facts, roll_value: f64) -> Outcome {
         Roll::Neutral => Outcome::Unchanged,
     }
 }
+
+/// How many repair items a repair of a thing that size spends.
+///
+/// Reference: `repair_item_actor::handle_components` (`iuse_actor.cpp:3191-3193`):
+///
+/// ```text
+/// const int items_needed = std::max<int>( 1, just_check ?
+///     std::ceil( fix.base_volume() * cost_scaling / 250_ml ) :
+///     roll_remainder( fix.base_volume() * cost_scaling / 250_ml ) );
+/// ```
+///
+/// **One repair item per two hundred and fifty millilitres of the thing being repaired**, and at least one - a thimble needs as much as a one-millilitre patch, which is why the
+/// maximum is there. `checking` asks for the ceiling: a caller deciding whether it **can** repair must assume the worst, while a caller spending rolls the fraction and sometimes pays
+/// less. One `cost_scaling`, the tool's own (`iuse_actor.h:846`, one by default).
+///
+/// # Panics
+///
+/// Panics never: a negative volume is clamped to nothing and answers the minimum of one.
+#[must_use]
+pub fn repair_items_needed(base_volume_ml: i32, cost_scaling: f64, checking: bool) -> i32 {
+    let wanted = f64::from(base_volume_ml.max(0)) * cost_scaling.max(0.0) / 250.0;
+    let count = if checking {
+        wanted.ceil()
+    } else {
+        // `roll_remainder` takes the fraction as a chance and rounds up when the roll comes in under it.
+        wanted.floor() + if wanted.fract() > 0.5 { 1.0 } else { 0.0 }
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the count is a small item count, and the clamp keeps it in range"
+    )]
+    let needed = count as i32;
+    needed.max(1)
+}
