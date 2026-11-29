@@ -2149,3 +2149,44 @@ fn a_craft_that_runs_its_turns_spends_its_charges_once() {
     );
     assert!(names.id_of("soldering_iron").is_some(), "the tool is known");
 }
+
+/// **A craft's skill ticks are the reference's own counter arithmetic**, not a count of hundred-move boundaries.
+///
+/// Reference: `craft_activity_actor::do_turn` (`activity_actor.cpp:4232-4238`):
+///
+/// ```text
+/// const double total_practice_ticks = rec.time_to_craft_moves( crafter, recipe_time_flag::ignore_proficiencies ) / 100.0;
+/// const int ticks_per_practice = 10000000.0 / total_practice_ticks;
+/// int num_practice_ticks = craft.item_counter / ticks_per_practice - old_counter / ticks_per_practice;
+/// ```
+///
+/// **Two integer divisions and a truncating cast**, and the subtraction is of the divided readings - so a partial tick is carried rather than rounded away.
+///
+/// **The port used to count hundred-move boundaries instead, and that is equivalent** - searched exhaustively over every craft of 101 to 2,000 moves cut into turns of 1, 3, 7, 40,
+/// 60, 99 and 100 moves, with no disagreement. The hook now asks this function anyway, for a different reason: one rule with one home, and the reference's own arithmetic is the
+/// one that survives the next change to how a turn is cut.
+#[test]
+fn skill_ticks_are_the_counter_s_own_arithmetic() {
+    use cdda_sim::crafting::practice_ticks;
+    // **A craft of a hundred and five moves a tick**: the last turn spends five, and the counter still crosses a tick there.
+    let moves = 105;
+    let counter = |done: i64| done * 10_000_000 / moves;
+    assert_eq!(
+        practice_ticks(moves, counter(0), counter(100)),
+        1,
+        "**the first hundred moves are one tick**"
+    );
+    assert_eq!(
+        practice_ticks(moves, counter(100), counter(105)),
+        0,
+        "**and the short turn's five moves are not**, because the counter is carried rather than rounded"
+    );
+    // **A whole-hundred craft at the scale the game uses**: two hundred moves is two ticks, however the turn is cut.
+    assert_eq!(
+        practice_ticks(20_000, 0, 10_000_000),
+        200,
+        "**a craft of two hundred ticks pays two hundred**"
+    );
+    // **And a craft with no time pays nothing**, rather than dividing by zero.
+    assert_eq!(practice_ticks(0, 0, 10_000_000), 0, "**no time, no ticks**");
+}

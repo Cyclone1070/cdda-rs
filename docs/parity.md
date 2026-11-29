@@ -42742,3 +42742,15 @@ hundredths of a second later that the tool was empty. `Rest` is gone from the en
 
 **Corpus lesson**: this is the class of bug a comment can hide. The comment said the port "spends the whole lot when the thing is made" - true when it was written, false when the hook
 landed, and nobody re-read it because the tests all still passed.
+
+## One rule, one home, and the stale comment beside it (round 431)
+
+The craft's skill ticks now come from `crafting::practice_ticks` - the reference's own counter arithmetic (`activity_actor.cpp:4232-4238`) - instead of the hook's count of
+hundred-move boundaries. **The two are equivalent, and that was measured rather than assumed**: every craft of 101 to 2,000 moves cut into turns of 1, 3, 7, 40, 60, 99 and 100 moves
+gives the same count both ways. The function is used anyway so that the rule has one home and the reference's form is what survives the next change to how a turn is cut.
+
+**The comment beside the hook was stale in the same way as the last round's.** It said "the port counted the whole craft at the end; the count is the same, the moment is not" - but
+the port had already been ticking per turn, and the comment had outlived its truth. That is two rounds in a row where a comment described a version of the code that no longer
+existed; the check is now part of the change: **read the comment above the line you are changing.**
+
+**One mutation fails**: the ticks doubled, which the counter test and the practice-limit test both catch.

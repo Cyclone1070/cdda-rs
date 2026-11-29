@@ -1633,9 +1633,9 @@ pub fn spend_a_turn_on(world: &mut World, creature: Entity) -> bool {
                 let seconds = i64::from(doing.moves_total) / 2_000 * crossed;
                 crate::crafting::teach_proficiencies(world, creature, &making.recipe, seconds);
             }
-            // Reference: `num_practice_ticks` (`activity_actor.cpp:4232-4238`) - a **tick a hundred moves**, so the ticks due are the hundred-move boundaries the work
-            // crossed this turn, and `craft_skill_gain` (`crafting.cpp:981-1033`) lays them on. The port counted the whole craft at the end; the count is the same, the
-            // moment is not.
+            // Reference: `num_practice_ticks` (`activity_actor.cpp:4232-4238`) - the craft's own counter, divided by `ticks_per_practice` before and after this turn and
+            // **subtracted as integers**, so a partial tick is carried to the next turn rather than lost. `practice_ticks` is that rule, and the hook asks it rather than
+            // counting hundred-move boundaries: the two agree on every whole-hundred craft tried, but only one of them is the reference's own arithmetic when a turn is short.
             // Reference: `craft_consume_tools` per fifth-percent step (`activity_actor.cpp:4255-4264`), and **not** on the turn that completes the craft
             // (`:4250-4253`): that step's share is the start's remainder, spent by the finish.
             if crossed > 0 && left > 0 {
@@ -1697,7 +1697,16 @@ pub fn spend_a_turn_on(world: &mut World, creature: Entity) -> bool {
                 }
             }
             if !making.recipe.skill.is_empty() {
-                let ticks = done_now / 100 - done_before / 100;
+                // **The craft's counter**, which is what the reference divides: `item_counter` runs to ten million over the craft (`:4232-4238`).
+                let counter_now =
+                    i64::from(done_now) * 10_000_000 / i64::from(doing.moves_total.max(1));
+                let counter_before =
+                    i64::from(done_before) * 10_000_000 / i64::from(doing.moves_total.max(1));
+                let ticks = crate::crafting::practice_ticks(
+                    i64::from(doing.moves_total),
+                    counter_before,
+                    counter_now,
+                );
                 if ticks > 0 {
                     // **The recipe answers its own cap**: a practice recipe stops at its `skill_limit - 1`, an ordinary one at `difficulty * 1.25`
                     // (`recipe.cpp:70-77`). Asking the difficulty directly would let a practice recipe train past the limit its own data sets.
