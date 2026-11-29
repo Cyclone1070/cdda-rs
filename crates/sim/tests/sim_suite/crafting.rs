@@ -2190,3 +2190,62 @@ fn skill_ticks_are_the_counter_s_own_arithmetic() {
     // **And a craft with no time pays nothing**, rather than dividing by zero.
     assert_eq!(practice_ticks(0, 0, 10_000_000), 0, "**no time, no ticks**");
 }
+
+/// **What you are wearing is yours.** A recipe that asks for two rags must be satisfied by rags a survivor is wearing, because the reference's `crafting_inventory` is built
+/// from every `item_location` the character holds (`crafting.cpp:539-566` adds the worn items and the wielded item to the components), not from the carried stack alone.
+///
+/// The port keeps **three** relations - carried, worn, wielded - and its model is that **worn implies carried**: `put_on` adds `WornBy` and leaves `Carried` alone, so the counting
+/// rules see a worn thing exactly once rather than twice or not at all. That is the invariant this test pins, because the other two designs (worn things are separate, or worn
+/// things are counted twice) are both one edit away. It differs from the reference's own structure - which unions the worn list and the carried list when it builds
+/// `crafting_inventory` - and agrees with its answer.
+#[test]
+fn what_you_are_wearing_is_yours_to_craft_with() {
+    use cdda_sim::creature::{WornBy, wear};
+    use cdda_sim::inventory::carried_by_id;
+    let mut world = World::new();
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    // **Enough moves to dress**, which a survivor standing still has: the wear costs its volume in moves and the spawn has none banked.
+    cdda_sim::creature::give_moves(&mut world, survivor, 1_000);
+    let registry = [cdda_sim::item_registry::Kind {
+        id: "rag",
+        volume_ml: 250,
+        weight_g: 100,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 0.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    }];
+    cdda_sim::item_registry::set_item_types(&mut world, &registry);
+    let rag = cdda_sim::item_registry::id_of(&mut world, "rag").expect("the rag");
+    let worn = cdda_sim::drop_item(&mut world, (0, 0), rag, 2);
+    world
+        .entity_mut(worn)
+        .insert(cdda_sim::creature::Garment::default());
+    // **In hand first**: the reference's `wear` takes an `item_location` the character already holds, and the port says the same by asking for `Carried`.
+    world
+        .entity_mut(worn)
+        .insert(cdda_sim::creature::Carried(survivor));
+    let dressed = wear(&mut world, survivor, worn);
+    assert_eq!(
+        dressed,
+        cdda_sim::creature::Wore::Worn,
+        "**the rags are on**"
+    );
+    assert!(
+        world.get::<WornBy>(worn).is_some(),
+        "**and the store says who wears them**"
+    );
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    let counted = carried_by_id(&mut world, survivor, |kind| names.name_of(kind));
+    assert_eq!(
+        counted.get("rag").copied().unwrap_or(0),
+        2,
+        "**two rags are two rags, worn or carried, and counted once**: {counted:?}"
+    );
+    assert!(
+        world.get::<cdda_sim::creature::Carried>(worn).is_some(),
+        "**worn implies carried, which is how the count stays at one**"
+    );
+}

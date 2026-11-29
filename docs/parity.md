@@ -42907,3 +42907,15 @@ container entity and a carried item are both entities; what differs is the compo
 
 **The gate is behavioural, not textual**: `being_inside_something_is_one_relation` puts a thing into a container with the container rule and then walks it out with the containment
 module's own walk - the half that used to see nothing - and demands it finds it. A ledger over names would have passed while the two relations disagreed.
+
+## Worn implies carried (round 442)
+
+The three relations - `Carried`, `WornBy`, `WieldedBy` - were **audited rather than merged**, because they are genuinely different questions: what somebody holds, what somebody
+wears, what is in their hands. What was missing was the **invariant** between them, so nothing said whether a worn thing also counts as carried.
+
+It does: `put_on` adds `WornBy` and leaves `Carried` alone, so a survivor's worn rags are counted **once** by the rules the recipes call. The reference gets the same answer a
+different way - it keeps the worn list and the carried list apart and unions them when it builds `crafting_inventory` (`crafting.cpp:539-566`) - and the port's model agrees with its
+answer while using its own shape.
+
+**A hypothesis that was wrong, recorded**: I expected a bug - worn things invisible to crafting - and the test said `NotInHand` instead, because wearing requires the thing in hand.
+The test that had been written to catch a bug became the test that pins the invariant. **Mutation-checked**: making `put_on` remove `Carried` fails it.
