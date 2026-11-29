@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-11-29 14:27:13
-@@ -0,0 +1,9962 @@
++++ oracle/src/src/harness.cpp	2026-11-30 06:14:37
+@@ -0,0 +1,10012 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -1057,6 +1057,56 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +    std::fprintf( out, "{\"harness\":\"terrain\",\"version\":3,\n\"prototypes\":[\n" );
 +    harness_dump_terrain_prototypes( out );
 +    std::fprintf( out, "]}\n" );
++    std::fclose( out );
++}
++
++/// **What a city is built from**: the reference's own overmap specials, with the fields the city builder asks about.
++///
++/// `overmap::pick_random_building_to_place` chooses a special by the town's distance and size, then `can_place_special`/`place_special` decide whether and where it fits, and the
++/// count of each is bounded by its `occurrences`. Those are the fields here, plus the flags (`CITY_UNIQUE` matters: a unique building is placed at most once per town) and the
++/// terrain rectangle, because a special's footprint is what "fits" means.
++void dump_overmap_specials( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"overmap_specials\",\"version\":1,\n\"special\":[\n" );
++    const auto &all = overmap_specials::get_all();
++    bool first = true;
++    for( const overmap_special &special : all ) {
++        if( !first ) {
++            std::fprintf( out, ",\n" );
++        }
++        first = false;
++        const overmap_special_placement_constraints &c = special.get_constraints();
++        std::fprintf( out, "{\"id\":\"%s\",\"subtype\":%d,\"rotatable\":%s,\"priority\":%d,"
++                  "\"longest_side\":%d,\"requires_city\":%s,"
++                  "\"occurrences\":[%d,%d],\"city_size\":[%d,%d],\"city_distance\":[%d,%d],"
++                  "\"flags\":[",
++                  special.id.c_str(), static_cast<int>( special.get_subtype() ),
++                  special.is_rotatable() ? "true" : "false", special.get_priority(),
++                  special.longest_side(), special.requires_city() ? "true" : "false",
++                  c.occurrences.min, c.occurrences.max,
++                  c.city_size.min, c.city_size.max,
++                  c.city_distance.min, c.city_distance.max );
++        bool first_flag = true;
++        for( const std::string &flag : special.get_flags() ) {
++            std::fprintf( out, "%s\"%s\"", first_flag ? "" : ",", flag.c_str() );
++            first_flag = false;
++        }
++        std::fprintf( out, "],\"terrains\":[" );
++        bool first_terrain = true;
++        for( const overmap_special_terrain &ter : special.preview_terrains() ) {
++            std::fprintf( out, "%s{\"p\":[%d,%d,%d],\"oter\":\"%s\"}",
++                          first_terrain ? "" : ",", ter.p.x(), ter.p.y(), ter.p.z(),
++                          ter.terrain.c_str() );
++            first_terrain = false;
++        }
++        std::fprintf( out, "]}" );
++    }
++    std::fprintf( out, "\n]}\n" );
 +    std::fclose( out );
 +}
 +
@@ -10324,8 +10374,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-11-28 22:18:19
-@@ -0,0 +1,454 @@
++++ oracle/src/src/harness.h	2026-11-30 06:14:24
+@@ -0,0 +1,455 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10439,6 +10489,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +
 +// `--dump-traps <file>`: every trap's resolved fields.
 +void dump_traps( const std::string &path );
++void dump_overmap_specials( const std::string &path );
 +
 +/** Writes every crafting recipe id and result to a JSON file. */
 +void dump_recipes( const std::string &path );
@@ -11067,7 +11118,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-11-28 22:18:12
++++ oracle/src/src/main.cpp	2026-11-30 06:14:37
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11078,7 +11129,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,191 @@
+@@ -272,6 +275,192 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11221,6 +11272,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_mods;
 +    std::string dump_geometry;
 +    std::string dump_traps;
++    std::string dump_overmap_specials;
 +    std::string dump_materials;
 +    std::string dump_flags;
 +    std::string dump_thrown_damage;
@@ -11270,7 +11322,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +488,1680 @@
+@@ -300,6 +489,1690 @@
                  }
              },
              {
@@ -11420,6 +11472,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_traps = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-overmap-specials", "<file>",
++                "Writes the overmap specials a city is built from: constraints, flags and terrain",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_overmap_specials = params[0];
 +                    return 1;
 +                }
 +            },
@@ -12951,7 +13013,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2648,1053 @@
+@@ -786,6 +2659,1059 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13179,6 +13241,12 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +            // is taken under a default that makes the year four days long.
 +            get_options().load();
 +            harness::dump_astronomy( cli.dump_astronomy );
++            exit_handler( 0 );
++        }
++        if( !cli.dump_overmap_specials.empty() ) {
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            harness::dump_overmap_specials( cli.dump_overmap_specials );
 +            exit_handler( 0 );
 +        }
 +        if( !cli.dump_traps.empty() ) {
