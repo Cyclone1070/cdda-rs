@@ -43145,3 +43145,21 @@ Three process notes, each from a mistake this round:
   uncommitted. The patch is the artifact; the tree is not.
 - The new corpus file failed the ledger test - `every_corpus_family_is_read_or_declared_blocked` exists exactly for this - and the honest answer is the **declared** list with the
   reason and the round, not silence. It moves out of that list when the loader reads it.
+
+## I was wrong about the specials loader, and the dump proved it (round 459)
+
+The round began on the premise that the port had **no** overmap specials data. It has had a loader for a long time: `crates/content/src/overmap_special.rs`, 674 lines with `OvermapSpecial`,
+`read_special`, `load_specials`, locations, city settings and the region palettes. I wrote a second module over the top of it and the compiler's duplicate-module error was the only thing
+that caught me. **The file was restored byte for byte from the commit**; nothing was lost but the round's time.
+
+What the new dump is actually for, then, is not writing a loader - it is **checking the one that exists**. `corpus/overmap_specials.json` is the reference's registry after loading
+(742 specials); the port's loader reads 258 from `data/json/overmap/overmap_special`. The new test asserts the part that must be true and counts the part that is not:
+
+- every id the port reads **is** one the reference has - so nothing is invented or read from a file the reference did not load;
+- the port reads **258 of 742**, which is a **484-special gap**, and now a number rather than a feeling.
+
+**Why the gap**: the loader reads one directory. The reference loads every `overmap_special` across the whole data tree, so the missing 484 are in files the port never opens. That is
+the next round's work, and it is a directory list, not a rule.
+
+**The lesson is the one this project keeps re-learning**: before porting something, read the tree that is already there. The dump was still the right thing to take - it is what turned
+"the loader exists" into "the loader is missing two thirds of the reference".

@@ -152,3 +152,54 @@ fn something_that_is_not_a_special_is_not_read_as_one() {
         panic!("an object")
     };
 }
+
+/// **Every special the port reads is one the reference has, and the reference has more.**
+///
+/// The oracle dump (`corpus/overmap_specials.json`, `--dump-overmap-specials`) is the reference's own registry after loading: 742 specials. The port's loader reads 258 from
+/// `data/json/overmap/overmap_special`. Two different questions, and this test answers both:
+///
+/// - **Correctness**: every id the port reads must be in the dump. An id the port invented, or one it built from a file the reference did not load, is a divergence.
+/// - **Coverage**: the count of ids in both is printed, because the difference is the loader's gap and it should be a number, not a feeling.
+#[test]
+fn every_special_the_port_reads_is_one_the_reference_has() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join("corpus/overmap_specials.json")).expect("the dump");
+    let document = cdda_json::parse(&bytes).expect("valid json");
+    let Value::Object(dumped) = &document else {
+        panic!("the dump is an object");
+    };
+    let Some(Value::Array(records)) = dumped.get("special") else {
+        panic!("the dump has specials");
+    };
+    let reference: std::collections::BTreeSet<String> = records
+        .iter()
+        .filter_map(|record| match record {
+            Value::Object(entry) => match entry.get("id") {
+                Some(Value::Str(id)) => Some(id.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reference.len(),
+        742,
+        "the reference's own registry holds 742 specials"
+    );
+
+    let ours = specials();
+    let missing: Vec<&str> = ours
+        .iter()
+        .map(|special| special.id.as_str())
+        .filter(|id| !reference.contains(*id))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "**every id the port reads is one the reference has**; these are not: {missing:?}"
+    );
+    assert_eq!(
+        ours.len(),
+        258,
+        "and the port reads 258 of them today, which is the gap this test leaves named rather than closed"
+    );
+}
