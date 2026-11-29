@@ -42502,3 +42502,20 @@ Both mutations were caught: dropping the string from the drop list, and skipping
 **What is left in the tail, and each one's blocker**: `done_grave` and `done_dig_grave` need **item-group placement** with the reference's probabilities plus corpse morale and monster
 spawning; `done_trunk_plank` needs `cut_log_into_planks`, a use action; `done_extract_maybe_revert_to_dirt` needs a dice roll inside completion, which means threading the RNG into
 `work`; and the stair, roof, ramp and vehicle names wait on z-levels and vehicles.
+
+## Crafting (round 414)
+
+`ACT_MULTIPLE_CRAFT` answers (`activity_item_handling.cpp:1396-1414`): a worker **told what to make** and holding what that recipe still needs. The port keeps the instruction as
+`creature::CraftingAt` (the reference's `npc::item_to_craft`, held by recipe id rather than by an item) and the recipe's needs in one store, and answers with the **same**
+`RequirementData::can_make` the constructions use, over a kit built from what the worker carries (`item_registry::kit_of`). One implementation of "has it", two callers.
+
+Three new pieces, each with its reason: `content::recipes::needs_of` (the conversion that makes one rule possible), `crafting::RecipeNeeds` (the store), and `kit_of` (the bridge from the
+store's items to the requirement rule). The kit carries volume and stack size because the reference's `another` rule reads them; stack size is one for now, which is the honest default
+until the item records carry `stack_size`.
+
+**The first test was too weak, and the mutation run is what found it.** "No target" and "components ignored" both **passed**: the first because a worker with no materials also answers
+no, the second because the mutation cleared a copy instead of the needs. The test now carries everything and *removes* the instruction (so only the target question decides), and the
+mutations clear the real components before asking. Both fail now.
+
+**Declared**: what the craft **spends** as it works, and the in-progress craft item itself. The gate answers "is this worth starting"; the work to spend the components and produce the
+result is the crafting action's own rule, which the port already has as `crafting::craft` for a synchronous craft.

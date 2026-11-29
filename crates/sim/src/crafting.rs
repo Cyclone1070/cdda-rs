@@ -459,6 +459,41 @@ pub fn begin_craft_from_carried(
     started
 }
 
+/// **What each recipe still needs**, keyed by the recipe's id, so a worker that was told what to make can ask the store rather than a copy.
+///
+/// Reference: `Character::get_continue_reqs` (`character.cpp`) builds this from the in-progress craft item; the port keeps the record in one table, because a recipe's needs are
+/// the recipe's, not the item's, and the same `can_make` rule answers for recipes and constructions alike.
+#[derive(Debug, Clone, Default, PartialEq, bevy_ecs::component::Component)]
+pub struct RecipeNeeds(
+    pub std::collections::BTreeMap<String, cdda_content::requirements::RequirementData>,
+);
+
+/// Marks the entity holding the recipe needs.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheRecipeNeeds;
+
+/// Installs what each recipe needs, replacing whatever was there.
+pub fn set_recipe_needs(
+    world: &mut World,
+    needs: &[(String, cdda_content::requirements::RequirementData)],
+) {
+    let holder = crate::singletons::singleton::<RecipeNeeds, TheRecipeNeeds>(world);
+    world
+        .entity_mut(holder)
+        .insert(RecipeNeeds(needs.iter().cloned().collect()));
+}
+
+/// What a recipe still needs, by its id.
+#[must_use]
+pub fn needs_of(
+    world: &World,
+    recipe: &str,
+) -> Option<cdda_content::requirements::RequirementData> {
+    crate::singletons::holder::<TheRecipeNeeds>(world)
+        .and_then(|holder| world.get::<RecipeNeeds>(holder))
+        .and_then(|needs| needs.0.get(recipe).cloned())
+}
+
 /// A craft in progress.
 ///
 /// Reference: the `ACT_CRAFT` activity carries the recipe it is making and how many of it. The port keeps that on the

@@ -205,6 +205,10 @@ pub fn can_work_at(
         // "somebody is already working on this part" bookkeeping and the flyability guard are declared unported: the port has no appliance flag on a live hull, no per-worker part claim,
         // and no flight model, and none of the three can turn a "no" into a "yes".
         "ACT_VEHICLE_REPAIR" => repair_attention(world, npc, square),
+        // **Crafting wants what the recipe still needs.** Reference: `:1396-1414` - the NPC's item-to-craft names the recipe, its continue requirements plus the recipe's own tools
+        // and qualities are the question, and `can_make_with_inventory` over what the worker carries is the answer. A worker nobody told what to make has nothing to craft
+        // (`fail( ALREADY_DONE )`), which is the first arm.
+        "ACT_MULTIPLE_CRAFT" => craft_attention(world, npc),
         // **Reading wants a book the worker can still learn from.** Reference: `:1263-1275` accepts any carried item whose read condition is `SUCCESS` or `TOO_DARK`; the condition's own
         // rule is `Character::check_read_condition` (`character.cpp:12256-12300`), and its mastery half (`book_mastery`) is what the port answers: a book already mastered, or one whose
         // requirement the reader has not met, is not something to read. The darkness, morale, glasses and literacy limbs of the condition are declared unported - none of them can turn a
@@ -353,6 +357,24 @@ fn skills_met(
     wanted
         .iter()
         .all(|(skill, level)| crate::creature::skill_level(world, npc, skill) >= *level)
+}
+
+/// Whether the worker was told what to make and has what that recipe still needs.
+///
+/// Reference: `:1396-1414`. The port asks the **same** `can_make` rule the constructions use (`content::requirements::RequirementData::can_make`), over a kit built from what the
+/// worker carries, so there is one implementation of "has it" for both.
+fn craft_attention(world: &mut bevy_ecs::prelude::World, npc: bevy_ecs::prelude::Entity) -> bool {
+    let Some(target) = world
+        .get::<crate::creature::CraftingAt>(npc)
+        .map(|target| target.0.clone())
+    else {
+        return false;
+    };
+    let Some(needs) = crate::crafting::needs_of(world, &target) else {
+        return false;
+    };
+    let kit = crate::item_registry::kit_of(world, npc);
+    needs.can_make(&kit)
 }
 
 /// Whether the worker has a book it can still learn from.

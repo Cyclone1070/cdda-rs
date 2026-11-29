@@ -1232,3 +1232,44 @@ pub fn kind_by_name(world: &World, name: &str) -> Option<ItemTypeId> {
     let holder = singletons::holder::<TheItemTypes>(world)?;
     world.get::<ItemTypes>(holder)?.by_name.get(name).copied()
 }
+
+/// **What a creature carries, as the requirement rules ask it**: a kit of stacks, each with the count, the qualities it offers and whether it is counted by charge.
+///
+/// Reference: `Character::crafting_inventory` (`character.cpp`), which walks the character's own items, the items around it and the vehicles it can reach, and hands the result to
+/// `requirement_data::can_make_with_inventory`. The port walks the items the creature carries, which is the half a solo crafter has.
+#[must_use]
+pub fn kit_of(
+    world: &mut World,
+    creature: bevy_ecs::prelude::Entity,
+) -> cdda_content::requirements::Kit {
+    let mut kit = cdda_content::requirements::Kit::default();
+    for (kind, count) in crate::creature::carried_items(world, creature) {
+        let Some(name) = name_of(world, kind) else {
+            continue;
+        };
+        let by_charge = kind_traits(world, kind).is_some_and(|(by_charge, _)| by_charge);
+        let volume_ml = i64::from(volume_of(world, kind));
+        // **A stack of charges is one item per charge** unless the kind states a stack size, which the port's item records do not carry yet.
+        let stack_size = 1;
+        let stack =
+            kit.stacks
+                .entry(name)
+                .or_insert_with(|| cdda_content::requirements::KitStack {
+                    count: 0,
+                    qualities: qualities_of(world, kind),
+                    by_charge,
+                    volume_ml,
+                    stack_size,
+                });
+        stack.count += count.max(1);
+    }
+    kit
+}
+
+/// The traits a kind carries: whether it is counted by charge, and whether it is comestible.
+#[must_use]
+pub fn kind_traits(world: &World, kind: ItemTypeId) -> Option<(bool, bool)> {
+    singletons::holder::<TheKindTraits>(world)
+        .and_then(|holder| world.get::<KindTraits>(holder))
+        .and_then(|table| table.0.get(&kind).copied())
+}

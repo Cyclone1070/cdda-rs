@@ -3466,6 +3466,13 @@ pub fn skill_level(world: &World, entity: Entity, skill: &str) -> i32 {
         .unwrap_or(0)
 }
 
+/// **What a worker was told to make**, which is the reference's `npc::item_to_craft` (`npc.h`) held by the recipe's id rather than by an item.
+///
+/// Reference: `Character::get_continue_reqs` reads a craft item the NPC carries, and `ACT_MULTIPLE_CRAFT` asks it which recipe is running (`activity_item_handling.cpp:1396-1408`).
+/// The port has no craft item yet, so the fact lives on the worker and the recipe's needs live in one store; when the craft item lands, this component is what it replaces.
+#[derive(bevy_ecs::component::Component, Debug, Clone, PartialEq, Eq)]
+pub struct CraftingAt(pub String);
+
 /// What a character is holding out to hit with, as the kind of thing it is.
 ///
 /// Reference: `Character::get_wielded_item` (`character.cpp`) is the item a blow is built from, and `melee_attack_abstract` takes the null item when there is none. The port keeps
