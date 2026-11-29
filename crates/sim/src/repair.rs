@@ -150,3 +150,72 @@ pub fn default_action(target: Target, skill: i32, trains_to: i32) -> Action {
     }
     Action::Nothing
 }
+
+/// One damage step, which is what a repair undoes and what a failed attempt adds.
+///
+/// Reference: `itype::damage_scale` (`itype.h:1569`) - the reference's damage is counted in thousandths of an item's health, so one step is a thousand.
+pub const DAMAGE_STEP: i32 = 1_000;
+
+/// What a damage change did to an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Damaged {
+    /// The item's damage after the change.
+    pub damage: i32,
+    /// Whether the change went past what the item could take.
+    pub destroyed: bool,
+}
+
+/// Applies a damage change, in the reference's own arithmetic.
+///
+/// Reference: `item::mod_damage( qty )` (`item.cpp:9441-9465`):
+///
+/// ```text
+/// if( has_flag( flag_UNBREAKABLE ) ) return false;
+/// const bool destroy = ( damage_ + qty ) > max_damage();
+/// set_damage( damage_ + qty );
+/// return destroy;
+/// ```
+///
+/// and `item::set_damage` (`item.cpp:964-967`), which is `std::clamp( qty, degradation_, max_damage() )`. **The floor is the degradation, not zero** - so a worn item can be repaired
+/// only back to the wear it has already taken, which is the reason `repairable_levels` exists and the half a port loses by clamping to zero.
+///
+/// Not modelled: the charges branch (`count_by_charges` loses charges rather than health), the automatic degradation a `qty > 0` adds, and the fault a failure may set - each is a
+/// separate rule with its own receiver.
+#[must_use]
+pub fn mod_damage(
+    damage: i32,
+    degradation: i32,
+    damage_max: i32,
+    qty: i32,
+    unbreakable: bool,
+) -> Damaged {
+    if unbreakable {
+        return Damaged {
+            damage,
+            destroyed: false,
+        };
+    }
+    let destroyed = damage.saturating_add(qty) > damage_max;
+    Damaged {
+        damage: damage
+            .saturating_add(qty)
+            .clamp(degradation, damage_max.max(degradation)),
+        destroyed,
+    }
+}
+
+/// What a **successful** repair does: one damage step off.
+///
+/// Reference: `repair` (`iuse_actor.cpp:3551`) - `fix->mod_damage( -itype::damage_scale )`.
+#[must_use]
+pub fn repair_succeeded(damage: i32, degradation: i32, damage_max: i32) -> Damaged {
+    mod_damage(damage, degradation, damage_max, -DAMAGE_STEP, false)
+}
+
+/// What a **failed** repair does: one damage step on, and the item may break.
+///
+/// Reference: `damage_item` (`iuse_actor.cpp:3447-3486`) - `fix->inc_damage()`, which is `mod_damage( itype::damage_scale )` (`item.cpp:9467-9470`).
+#[must_use]
+pub fn repair_failed(damage: i32, degradation: i32, damage_max: i32) -> Damaged {
+    mod_damage(damage, degradation, damage_max, DAMAGE_STEP, false)
+}

@@ -112,3 +112,63 @@ fn a_repair_does_the_first_thing_that_is_wrong() {
         "**above it, nothing**"
     );
 }
+
+/// **A repair takes a thousandth of an item's health off, and a failed one adds a thousandth that may break it.**
+///
+/// Reference: `item::mod_damage` (`item.cpp:9441-9465`) and `item::set_damage` (`:964-967`): the destroy test is `( damage + qty ) > max_damage`, and the write clamps to
+/// `[degradation, max_damage]`. **The floor is the degradation**, so a worn item can be repaired only back to the wear it has taken - the reason `repairable_levels` exists, and the
+/// half a port loses by clamping to zero.
+#[test]
+fn a_repair_takes_a_step_off_and_a_failure_may_break_the_item() {
+    // **A clean item at three thousand of four thousand**: repair brings it to two thousand.
+    let repaired = cdda_sim::repair::repair_succeeded(3_000, 0, 4_000);
+    assert_eq!(
+        repaired,
+        cdda_sim::repair::Damaged {
+            damage: 2_000,
+            destroyed: false
+        },
+        "**one step off**"
+    );
+    // **But no further than its degradation**: an item worn to twenty-five hundred can only be brought back to twenty-five hundred.
+    let worn = cdda_sim::repair::repair_succeeded(3_000, 2_500, 4_000);
+    assert_eq!(
+        worn.damage, 2_500,
+        "**a repair cannot undo wear the item has taken**"
+    );
+    // **A failure adds a step and does not break an item that can take it.**
+    let failed = cdda_sim::repair::repair_failed(3_000, 0, 4_000);
+    assert_eq!(
+        failed,
+        cdda_sim::repair::Damaged {
+            damage: 4_000,
+            destroyed: false
+        },
+        "**four thousand is not past four thousand**"
+    );
+    // **And it breaks one that cannot**: the destroy test is `>`, so the item is clamped to its maximum and gone at once.
+    let broken = cdda_sim::repair::repair_failed(3_500, 0, 4_000);
+    assert_eq!(
+        broken,
+        cdda_sim::repair::Damaged {
+            damage: 4_000,
+            destroyed: true
+        },
+        "**past the maximum is destroyed**"
+    );
+    // **An unbreakable thing is untouched by either**, which is the reference's first line.
+    assert_eq!(
+        cdda_sim::repair::mod_damage(1_000, 0, 4_000, cdda_sim::repair::DAMAGE_STEP, true),
+        cdda_sim::repair::Damaged {
+            damage: 1_000,
+            destroyed: false
+        },
+        "**an unbreakable thing takes no damage**"
+    );
+    // **And a repair at zero damage stays at zero**: the change is clamped from below by the degradation, and zero is not negative.
+    assert_eq!(
+        cdda_sim::repair::repair_succeeded(0, 0, 4_000).damage,
+        0,
+        "**nothing to repair, nothing below zero**"
+    );
+}

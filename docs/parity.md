@@ -42581,3 +42581,16 @@ have. The `!oversized` guard survived at first because no case was **both** unde
 restored and re-verified - the check that caught it was re-running the test rather than trusting the script's own report.
 
 **Declared**: `can_repair_target`'s component half (`handle_components` needs the repair materials), the tool's own quality, and what a success or failure does to the item's damage.
+
+## What a repair does to the item (round 420)
+
+`item::mod_damage` and the two repair arms of `repair` are ported: a success takes one damage step off (`-itype::damage_scale`, one thousandth), a failure adds one and **may break the
+item**, and the write clamps to `[degradation, max_damage]` - because that is `item::set_damage` (`item.cpp:964-967`), not a clamp to zero. **The floor is the degradation**, which is the
+whole reason `repairable_levels` exists: a worn item can be repaired only back to the wear it has taken.
+
+The destroy test is the reference's own `( damage + qty ) > max_damage`, so an item at its maximum survives one more step and one past it does not - the boundary the `>` carries.
+
+Three mutations: the floor at zero instead of the degradation (fails), the destroy test at `>=` (fails), and unbreakable ignored (fails).
+
+**Declared**: the charges branch (a by-charge stack loses charges rather than health), the automatic degradation a failure adds, the fault it may set, and where a destroyed container's
+contents go - each is a separate rule with its own receiver, and each is named here rather than approximated.
