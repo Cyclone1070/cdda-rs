@@ -3018,13 +3018,13 @@ fn taking_a_part_off_wants_a_removable_part_and_the_skill() {
     );
 }
 
-/// **Crafting is work when the worker has what the recipe still needs.**
+/// **Crafting is work when the worker holds what its craft in progress needs.**
 ///
-/// Reference: `activity_item_handling.cpp:1396-1414` - `ACT_MULTIPLE_CRAFT` asks the NPC's item-to-craft, takes the recipe's **continue requirements** (what is still owed), adds the
-/// recipe's own tools and qualities, and answers "needs craft" when `can_make_with_inventory` passes over what the worker carries. The port keeps the target on the worker as
-/// [`cdda_sim::creature::CraftingAt`] and answers with the same `can_make` rule the constructions use, over a kit built from what it carries.
+/// Reference: `activity_item_handling.cpp:1396-1414` - `ACT_MULTIPLE_CRAFT` asks the NPC's in-progress craft, takes what it still needs, and answers "needs craft" when the inventory
+/// can make it. The port keeps the craft in progress as [`cdda_sim::crafting::Making`] - the reference's fact, in the same store - and answers with the **same** questions the craft's
+/// own start asks ([`cdda_sim::crafting::would_start_from_carried`]), so the errand and the start cannot drift apart.
 #[test]
-fn crafting_wants_what_the_recipe_still_needs() {
+fn crafting_wants_what_its_craft_in_progress_needs() {
     let mut world = World::new();
     cdda_sim::item_registry::set_item_types(
         &mut world,
@@ -3053,22 +3053,37 @@ fn crafting_wants_what_the_recipe_still_needs() {
             },
         ],
     );
-    let rag = cdda_sim::item_registry::id_of(&mut world, "rag").expect("the rag");
-    cdda_sim::item_registry::set_kind_traits(&mut world, &[(rag, false, false)]);
-    // **The recipe's record in the store**: two rags and a thread held.
-    cdda_sim::crafting::set_recipe_needs(
-        &mut world,
-        &[(
-            "sew_rag".to_owned(),
-            cdda_content::requirements::RequirementData {
-                components: vec![vec![("rag".to_owned(), 2, false)]],
-                tools: vec![vec![("thread".to_owned(), -1, false)]],
-                qualities: Vec::new(),
-            },
-        )],
-    );
+    let recipe = cdda_content::recipes::Recipe {
+        id: "sew_rag".to_owned(),
+        result: "rag".to_owned(),
+        blacklisted: false,
+        reversible: false,
+        uncraft_time: 0,
+        never_learn: false,
+        practice: None,
+        components: vec![vec![cdda_content::recipes::Component {
+            item: "rag".to_owned(),
+            count: 2,
+        }]],
+        tools: vec![vec![cdda_content::recipes::Tool {
+            item: "thread".to_owned(),
+            count: -1,
+        }]],
+        qualities: Vec::new(),
+        skill: String::new(),
+        difficulty: 0,
+        time_moves: 20_000,
+        batch_rscale: 0.0,
+        batch_rsize: 0,
+        made_per_batch: 1,
+        byproduct_group: Vec::new(),
+        proficiencies: Vec::new(),
+        container: None,
+        byproducts: Vec::new(),
+    };
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    cdda_sim::recipes_known::learn(&mut world, vlad, &recipe.id, false, false);
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
         activity: "ACT_MULTIPLE_CRAFT".to_owned(),
         moves_left: 0,
@@ -3076,6 +3091,8 @@ fn crafting_wants_what_the_recipe_still_needs() {
         moves_total: 0,
         subject: None,
     });
+    let rag = cdda_sim::item_registry::id_of(&mut world, "rag").expect("the rag");
+    let thread = cdda_sim::item_registry::id_of(&mut world, "thread").expect("the thread");
     let carry = |world: &mut World, kind: cdda_sim::ItemTypeId| {
         world.spawn((
             cdda_sim::GroundItem {
@@ -3089,67 +3106,48 @@ fn crafting_wants_what_the_recipe_still_needs() {
             cdda_sim::creature::Carried(vlad),
         ));
     };
-    // **No target, no work**: an NPC nobody told what to make has nothing to craft.
-    assert!(
-        !cdda_sim::multiple_work::can_work_at(
-            &mut world,
-            vlad,
-            "your_followers",
-            "ACT_MULTIPLE_CRAFT",
-            (0, 0, 0)
-        ),
-        "**a worker with no target is not crafting**"
-    );
-    world
-        .entity_mut(vlad)
-        .insert(cdda_sim::creature::CraftingAt("sew_rag".to_owned()));
-    assert!(
-        !cdda_sim::multiple_work::can_work_at(
-            &mut world,
-            vlad,
-            "your_followers",
-            "ACT_MULTIPLE_CRAFT",
-            (0, 0, 0)
-        ),
-        "**and a target with nothing in hand is not work either**"
-    );
-    // **One rag is not two**, and the thread is the tool.
-    let thread = cdda_sim::item_registry::id_of(&mut world, "thread").expect("the thread");
-    carry(&mut world, thread);
-    carry(&mut world, rag);
-    assert!(
-        !cdda_sim::multiple_work::can_work_at(
-            &mut world,
-            vlad,
-            "your_followers",
-            "ACT_MULTIPLE_CRAFT",
-            (0, 0, 0)
-        ),
-        "**one rag of the two the recipe wants**"
-    );
-    carry(&mut world, rag);
-    assert!(
+    let work = |world: &mut World| {
         cdda_sim::multiple_work::can_work_at(
-            &mut world,
+            world,
             vlad,
             "your_followers",
             "ACT_MULTIPLE_CRAFT",
-            (0, 0, 0)
-        ),
+            (0, 0, 0),
+        )
+    };
+    // **No craft in progress, no work**: an NPC that has not started making anything has nothing to go on with.
+    assert!(
+        !work(&mut world),
+        "**a worker with no craft in progress is not crafting**"
+    );
+    world.entity_mut(vlad).insert(cdda_sim::crafting::Making {
+        recipe: recipe.clone(),
+        batch: 1,
+        next_failure_point: 100,
+    });
+    assert!(
+        !work(&mut world),
+        "**and a craft in progress with nothing in hand is not work either**"
+    );
+    // **One rag is not two**, and a rag without its thread is not enough either.
+    carry(&mut world, rag);
+    assert!(!work(&mut world), "**one rag of the two the recipe wants**");
+    carry(&mut world, rag);
+    assert!(
+        !work(&mut world),
+        "**two rags and no thread is still not a craft**"
+    );
+    carry(&mut world, thread);
+    assert!(
+        work(&mut world),
         "**two rags and a thread, and the work is there**"
     );
-    // **And the materials alone are not the answer**: a worker with everything in hand but no instruction is not crafting, which is the reference's `fail( ALREADY_DONE )`.
+    // **And the materials alone are not the answer**: with the craft forgotten there is nothing to go on with, which is the reference's `fail( ALREADY_DONE )`.
     world
         .entity_mut(vlad)
-        .remove::<cdda_sim::creature::CraftingAt>();
+        .remove::<cdda_sim::crafting::Making>();
     assert!(
-        !cdda_sim::multiple_work::can_work_at(
-            &mut world,
-            vlad,
-            "your_followers",
-            "ACT_MULTIPLE_CRAFT",
-            (0, 0, 0)
-        ),
-        "**everything in hand and nothing to make is not work**"
+        !work(&mut world),
+        "**everything in hand and no craft in progress is not work**"
     );
 }

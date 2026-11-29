@@ -359,22 +359,20 @@ fn skills_met(
         .all(|(skill, level)| crate::creature::skill_level(world, npc, skill) >= *level)
 }
 
-/// Whether the worker was told what to make and has what that recipe still needs.
+/// Whether the worker has a craft in progress and still holds what it needs to go on.
 ///
-/// Reference: `:1396-1414`. The port asks the **same** `can_make` rule the constructions use (`content::requirements::RequirementData::can_make`), over a kit built from what the
-/// worker carries, so there is one implementation of "has it" for both.
+/// Reference: `activity_item_handling.cpp:1396-1414`. The reference keeps the in-progress craft as an **item**; the port keeps it as [`crate::crafting::Making`] on the worker, which
+/// is the same fact in the same store, and asks the **same** four questions the craft's own start asks ([`crate::crafting::would_start_from_carried_named`]) - so "can I work here"
+/// and "can I start" cannot drift apart.
 fn craft_attention(world: &mut bevy_ecs::prelude::World, npc: bevy_ecs::prelude::Entity) -> bool {
-    let Some(target) = world
-        .get::<crate::creature::CraftingAt>(npc)
-        .map(|target| target.0.clone())
+    let Some(making) = world
+        .get::<crate::crafting::Making>(npc)
+        .map(|making| (making.recipe.clone(), making.batch))
     else {
         return false;
     };
-    let Some(needs) = crate::crafting::needs_of(world, &target) else {
-        return false;
-    };
-    let kit = crate::item_registry::kit_of(world, npc);
-    needs.can_make(&kit)
+    let names = crate::item_registry::snapshot(world);
+    crate::crafting::would_start_from_carried_named(world, npc, &making.0, making.1, &names)
 }
 
 /// Whether the worker has a book it can still learn from.

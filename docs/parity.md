@@ -42503,19 +42503,18 @@ Both mutations were caught: dropping the string from the drop list, and skipping
 spawning; `done_trunk_plank` needs `cut_log_into_planks`, a use action; `done_extract_maybe_revert_to_dirt` needs a dice roll inside completion, which means threading the RNG into
 `work`; and the stair, roof, ramp and vehicle names wait on z-levels and vehicles.
 
-## Crafting (round 414)
+## Crafting (round 414, corrected in round 415)
 
-`ACT_MULTIPLE_CRAFT` answers (`activity_item_handling.cpp:1396-1414`): a worker **told what to make** and holding what that recipe still needs. The port keeps the instruction as
-`creature::CraftingAt` (the reference's `npc::item_to_craft`, held by recipe id rather than by an item) and the recipe's needs in one store, and answers with the **same**
-`RequirementData::can_make` the constructions use, over a kit built from what the worker carries (`item_registry::kit_of`). One implementation of "has it", two callers.
+`ACT_MULTIPLE_CRAFT` answers (`activity_item_handling.cpp:1396-1414`): a worker with a **craft in progress** and holding what that craft still needs. The port keeps the craft in progress
+as `crafting::Making` - the reference's fact, in the same store, where the reference keeps it as an item - and answers with the **same questions the craft's own start asks**, extracted as
+`crafting::would_start_from_carried` so that "can I work here" and "can I start" cannot drift apart.
 
-Three new pieces, each with its reason: `content::recipes::needs_of` (the conversion that makes one rule possible), `crafting::RecipeNeeds` (the store), and `kit_of` (the bridge from the
-store's items to the requirement rule). The kit carries volume and stack size because the reference's `another` rule reads them; stack size is one for now, which is the honest default
-until the item records carry `stack_size`.
+**Round 414 got this wrong and said so.** It invented a `CraftingAt` component, a `RecipeNeeds` store, a `recipes::needs_of` conversion and a `kit_of` bridge - four new pieces answering a
+question the port already answered two files away, and a second source of truth for a craft that `crafting::begin_craft` had been starting since the crafting phase. The correction deletes
+all four and asks `Making`. The rule that follows: **before adding a store, look for the component the reference's own fact would already be.**
 
-**The first test was too weak, and the mutation run is what found it.** "No target" and "components ignored" both **passed**: the first because a worker with no materials also answers
-no, the second because the mutation cleared a copy instead of the needs. The test now carries everything and *removes* the instruction (so only the target question decides), and the
-mutations clear the real components before asking. Both fail now.
+**The mutation run found two weak tests in a row.** "No target" passed because a worker with no materials also answers no; "tools ignored" passed because the tool was already in hand when
+the final assertion ran. The test now removes the craft in progress while holding everything, and asks the tool question on its own (two rags, no thread, then the thread). Both mutations
+fail.
 
-**Declared**: what the craft **spends** as it works, and the in-progress craft item itself. The gate answers "is this worth starting"; the work to spend the components and produce the
-result is the crafting action's own rule, which the port already has as `crafting::craft` for a synchronous craft.
+**Declared**: what the craft **spends** as it works. `begin_craft_from_carried` spends the start's share and `finish_craft` produces the result; the errand only chooses the square.

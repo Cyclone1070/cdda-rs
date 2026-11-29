@@ -414,6 +414,59 @@ fn give_to_crafter(
         .id()
 }
 
+/// **Whether a craft from the crafter's own hands would start**, without starting it.
+///
+/// The same four questions [`begin_craft`] asks - components, tools, charges and qualities - over what the creature really carries, which is what
+/// [`begin_craft_from_carried`] builds. Split out because a worker choosing where to work must ask the question **without** the side effect of answering it: the reference's
+/// `ACT_MULTIPLE_CRAFT` asks `can_make_with_inventory` over the same inventory the start would spend (`activity_item_handling.cpp:1401-1410`).
+#[must_use]
+pub fn would_start_from_carried(
+    world: &mut World,
+    crafter: Entity,
+    recipe: &Recipe,
+    batch: i32,
+) -> bool {
+    let names = crate::item_registry::snapshot(world);
+    would_start_from_carried_named(world, crafter, recipe, batch, &names)
+}
+
+/// The same question with the name table already in hand, which is what a caller walking many squares wants.
+#[must_use]
+pub fn would_start_from_carried_named(
+    world: &mut World,
+    crafter: Entity,
+    recipe: &Recipe,
+    batch: i32,
+    names: &crate::item_registry::ItemNames,
+) -> bool {
+    let on_hand = crate::inventory::carried_by_id(world, crafter, |kind| names.name_of(kind));
+    let kinds = crate::inventory::carried_kinds(world, crafter);
+    let levels: Vec<std::collections::BTreeMap<String, i32>> = kinds
+        .iter()
+        .map(|kind| crate::item_registry::qualities_of(world, *kind))
+        .collect();
+    let qualities = |quality: &str, level: i32| -> i32 {
+        let held = levels
+            .iter()
+            .filter(|held| held.get(quality).is_some_and(|own| *own >= level));
+        held.count().try_into().unwrap_or(0)
+    };
+    let learns = crate::recipes_known::knows(world, crafter, &recipe.id);
+    let known = move |_asked: &str| learns;
+    let supplies = Supplies {
+        components: &|item| on_hand.get(item).copied().unwrap_or(0),
+        held: &|item| i32::from(on_hand.contains_key(item)),
+        charges: &|item| on_hand.get(item).copied().unwrap_or(0),
+        qualities: &qualities,
+        known: &known,
+    };
+    let batch = batch.max(1);
+    recipe.components_available(batch, supplies.components)
+        && recipe.tools_available(batch, supplies.held, supplies.charges)
+        && recipe.qualities_available(batch, supplies.qualities)
+        && (supplies.known)(&recipe.id)
+}
+
 /// Starts a craft using what is actually in the crafter's hands.
 ///
 /// The join the port was missing: [`crate::inventory::carried_by_id`] counts the carried items by their data ids, and
@@ -457,41 +510,6 @@ pub fn begin_craft_from_carried(
         spend_tool_charges(world, crafter, recipe, batch, names, ChargeShare::Start);
     }
     started
-}
-
-/// **What each recipe still needs**, keyed by the recipe's id, so a worker that was told what to make can ask the store rather than a copy.
-///
-/// Reference: `Character::get_continue_reqs` (`character.cpp`) builds this from the in-progress craft item; the port keeps the record in one table, because a recipe's needs are
-/// the recipe's, not the item's, and the same `can_make` rule answers for recipes and constructions alike.
-#[derive(Debug, Clone, Default, PartialEq, bevy_ecs::component::Component)]
-pub struct RecipeNeeds(
-    pub std::collections::BTreeMap<String, cdda_content::requirements::RequirementData>,
-);
-
-/// Marks the entity holding the recipe needs.
-#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
-pub struct TheRecipeNeeds;
-
-/// Installs what each recipe needs, replacing whatever was there.
-pub fn set_recipe_needs(
-    world: &mut World,
-    needs: &[(String, cdda_content::requirements::RequirementData)],
-) {
-    let holder = crate::singletons::singleton::<RecipeNeeds, TheRecipeNeeds>(world);
-    world
-        .entity_mut(holder)
-        .insert(RecipeNeeds(needs.iter().cloned().collect()));
-}
-
-/// What a recipe still needs, by its id.
-#[must_use]
-pub fn needs_of(
-    world: &World,
-    recipe: &str,
-) -> Option<cdda_content::requirements::RequirementData> {
-    crate::singletons::holder::<TheRecipeNeeds>(world)
-        .and_then(|holder| world.get::<RecipeNeeds>(holder))
-        .and_then(|needs| needs.0.get(recipe).cloned())
 }
 
 /// A craft in progress.
