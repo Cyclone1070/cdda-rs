@@ -202,3 +202,46 @@ pub fn urbanity_of_position(
         adjust as i32
     }
 }
+
+/// **Grows a placed city into a town**: four streets out of its centre, and the buildings hanging off them.
+///
+/// Reference: `overmap::place_cities`'s per-city block (`overmap.cpp:6140-6156`): once a city is placed and its centre written, the reference picks a **random start direction** and
+/// runs `build_city_street` from the centre that way, then turns right and runs again - `while( ( cur_dir = om_direction::turn_right( cur_dir ) ) != start_dir )` - so a town is
+/// always **four** streets, a cross, whatever direction the dice chose to start.
+///
+/// The streets carry the town with them ([`crate::street_layout::TownPlan`]): each branch knows the town's centre and size, so the buildings it places are the ones a town of that
+/// size gets, and a `CITY_UNIQUE` used on one street is used for the other three.
+///
+/// Answers how many tiles the four streets and their buildings wrote.
+pub fn grow_city(
+    world: &mut World,
+    plan: &mut crate::street_layout::TownPlan<'_>,
+    city: PlacedCity,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> usize {
+    use crate::street_layout::Direction;
+    let start = match rolls.rng(0, 3) {
+        0 => Direction::North,
+        1 => Direction::East,
+        2 => Direction::South,
+        _ => Direction::West,
+    };
+    let mut laid = 0;
+    let mut cur = start;
+    loop {
+        laid += crate::street_layout::build_city_street(
+            world,
+            plan,
+            city.centre,
+            city.size,
+            cur,
+            2,
+            rolls,
+        );
+        cur = cur.turn_right();
+        if cur == start {
+            break;
+        }
+    }
+    laid
+}

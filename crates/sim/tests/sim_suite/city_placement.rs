@@ -200,3 +200,80 @@ fn an_enclosed_hole_between_city_tiles_becomes_city_and_the_open_ground_does_not
         "and the corner of the overmap, which can reach the edge, is not"
     );
 }
+
+/// **A placed city grows four streets out of its centre**, one in each direction, however the dice chose to start.
+///
+/// Reference: `overmap.cpp:6146-6155` - a random start direction, then `build_city_street` and a right turn, repeated until the direction comes back to the start: four streets, and
+/// the town is a cross. The test asks the question a town asks: **is there road in all four directions from the middle**? A city that grew one street, or three, or whose streets
+/// all ran the same way, would fail it - and the loop's `!= start_dir` is the only thing that makes it four rather than one.
+#[test]
+fn a_placed_city_grows_four_streets_from_its_centre() {
+    let mut world = World::new();
+    // Field everywhere the town will reach, so the streets have ground to cross.
+    for x in 70..110 {
+        for y in 70..110 {
+            cdda_sim::overmap::set_terrain(&mut world, (x, y), "field");
+        }
+    }
+    let empty: [cdda_content::overmap_special::OvermapSpecial; 0] = [];
+    let city_settings = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let connection = cdda_content::overmap_connection::Connection {
+        id: "local_road".to_owned(),
+        subtypes: vec![cdda_content::overmap_connection::Subtype {
+            terrain: "road".to_owned(),
+            locations: vec!["field".to_owned()],
+            basic_cost: 5,
+            flags: vec![],
+        }],
+    };
+    let locations = [(
+        "field".to_owned(),
+        cdda_content::overmap_connection::Location {
+            id: "field".to_owned(),
+            terrains: vec!["field".to_owned()],
+        },
+    )]
+    .into_iter()
+    .collect::<std::collections::BTreeMap<_, _>>();
+    let centre = (90, 90);
+    let mut plan = cdda_sim::street_layout::TownPlan {
+        streets: cdda_sim::street_layout::Streets {
+            connection: &connection,
+            locations: &locations,
+        },
+        placement: cdda_sim::city_building::Placement {
+            specials: &empty,
+            locations: &[],
+            city: &city_settings,
+        },
+        town: cdda_sim::city_building::Town { centre, size: 5 },
+        placed_unique: std::collections::BTreeSet::new(),
+    };
+    let laid = cdda_sim::city_placement::grow_city(
+        &mut world,
+        &mut plan,
+        cdda_sim::city_placement::PlacedCity { centre, size: 5 },
+        &mut cdda_core_types::rng::Rolls::new(5),
+    );
+    assert!(laid > 0, "the town wrote terrain");
+    for (dx, dy, name) in [
+        (0, -1, "north"),
+        (1, 0, "east"),
+        (0, 1, "south"),
+        (-1, 0, "west"),
+    ] {
+        let at = (centre.0 + dx, centre.1 + dy);
+        assert!(
+            cdda_sim::overmap::terrain_at(&world, at).is_some_and(|id| id.starts_with("road")),
+            "**there is road to the {name} of the centre**"
+        );
+    }
+}

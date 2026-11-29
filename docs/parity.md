@@ -43274,3 +43274,17 @@ The mutation that accepts any line at all makes a bend into a manhole, which is 
 **The town's street pass is complete**: walk, write, sprout, manhole, buildings, turn at the edge. What remains between the port and a generated town is the **four streets from a
 city's centre** - the reference's `do { build_city_street( local_road, tmp.pos, tmp.size, cur_dir, ... ) } while( ( cur_dir = om_direction::turn_right( cur_dir ) ) != start_dir )`
 (`:6146-6155`) - which is the next round's rule.
+
+## A placed city grows four streets from its centre (round 467)
+
+`overmap::place_cities`'s per-city block (`overmap.cpp:6140-6156`) is short and load-bearing: once the centre is written, a **random start direction** is drawn and
+`build_city_street` runs from the centre that way; then the direction turns right and it runs again, `while( ( cur_dir = om_direction::turn_right( cur_dir ) ) != start_dir )`. A town
+is therefore always **four** streets - a cross - whichever way the dice chose to start, and never one, three or five.
+
+`city_placement::grow_city` is that loop, carrying the [`crate::street_layout::TownPlan`] the whole way, so the branches know the town's centre and size and a `CITY_UNIQUE` used on
+one street is used for the other three. The mutation that breaks after one street fails the test with "there is road to the **east** of the centre" - which is the exact shape of
+the reference's `!= start_dir`.
+
+**A generated town is now a place**: cities placed (`place_cities`), each grown into a cross of streets with buildings beside them, its squares city ground, and its specials recorded
+square by square. What is still missing from `place_cities` itself is that **it** does not call `grow_city` - the generator that does is not written, and the two are deliberately
+apart: placement is a rule about the overmap, growth is a rule about a town, and a caller that wants both calls both.
