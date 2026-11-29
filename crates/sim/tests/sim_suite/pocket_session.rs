@@ -198,7 +198,7 @@ impl Table {
 }
 
 /// What the data says a container's pockets hold, and what they will accept.
-struct Pockets(BTreeMap<String, Vec<cdda_sim::Pocket>>);
+struct Pockets(BTreeMap<String, Vec<cdda_sim::PocketData>>);
 
 impl Pockets {
     fn load() -> Self {
@@ -222,7 +222,7 @@ impl Pockets {
             let Some(cdda_json::Value::Array(pockets)) = entry.get("pockets") else {
                 panic!("pockets")
             };
-            let mut kept: Vec<cdda_sim::Pocket> = Vec::new();
+            let mut kept: Vec<cdda_sim::PocketData> = Vec::new();
             for pocket in pockets {
                 let cdda_json::Value::Object(pocket) = pocket else {
                     panic!("a pocket")
@@ -235,7 +235,7 @@ impl Pockets {
                 }
                 // **A container with several pockets holds what they all hold**, and accepts a liquid if any one of them does - which is how the reference's
                 // `item_contents::insert_item` behaves when it offers the payload to each pocket in turn.
-                kept.push(cdda_sim::Pocket::from_spec(
+                kept.push(cdda_sim::PocketData::from_spec(
                     &cdda_content::pockets::PocketSpec {
                         kind: kind.clone(),
                         watertight: matches!(
@@ -277,7 +277,7 @@ impl Pockets {
         Self(table)
     }
 
-    fn of(&self, id: &str) -> Vec<cdda_sim::Pocket> {
+    fn of(&self, id: &str) -> Vec<cdda_sim::PocketData> {
         self.0
             .get(id)
             .unwrap_or_else(|| panic!("{id} has no pockets entry"))

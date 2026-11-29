@@ -4696,15 +4696,15 @@ pub struct Container {
     ///
     /// **A pocket is its own limit.** The reference's `item_contents::insert_item` offers a payload to each pocket in turn and takes the first that accepts it, so a
     /// backpack whose pockets hold 25,000 + 510 + 5,000 + 5,000 ml **refuses** a 30,000 ml branch (`src/item_pocket.cpp:1435-1560`). One pooled capacity would take it.
-    pub pockets: Vec<Pocket>,
+    pub pockets: Vec<PocketData>,
 }
 
 /// One pocket: how much it holds, and what it will accept.
 ///
-/// Reference: `pocket_data` (`src/item_pocket.h:500-570`). The port keeps the three facts the rules read: the volume, [`Pocket::watertight`] for liquids and
-/// [`Pocket::airtight`] for gases.
+/// Reference: `pocket_data` (`src/item_pocket.h:500-570`). The port keeps the three facts the rules read: the volume, [`PocketData::watertight`] for liquids and
+/// [`PocketData::airtight`] for gases.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pocket {
+pub struct PocketData {
     /// How much volume it holds, in millilitres.
     pub capacity_ml: i64,
     /// How heavy an item it will take, in grams.
@@ -4739,8 +4739,7 @@ pub struct Pocket {
     /// (`src/item_pocket.cpp:1375-1395`).
     pub ammo: Vec<String>,
 }
-
-impl Pocket {
+impl PocketData {
     /// A pocket of a given capacity that takes anything of the right phase.
     #[must_use]
     pub const fn of(capacity_ml: i64) -> Self {
@@ -4792,7 +4791,7 @@ impl Pocket {
 /// not.
 #[must_use]
 pub fn accepts(
-    pocket: &Pocket,
+    pocket: &PocketData,
     id: &str,
     flags: &std::collections::BTreeSet<String>,
     base_material: &str,
@@ -4812,12 +4811,12 @@ impl Container {
     /// A container with one pocket of a given capacity that takes solids only, which is what most containers are.
     #[must_use]
     pub fn new(capacity_ml: i64) -> Self {
-        Self::with_pockets(vec![Pocket::of(capacity_ml)])
+        Self::with_pockets(vec![PocketData::of(capacity_ml)])
     }
 
     /// A container of the pockets the data gives it.
     #[must_use]
-    pub fn with_pockets(pockets: Vec<Pocket>) -> Self {
+    pub fn with_pockets(pockets: Vec<PocketData>) -> Self {
         Self { pockets }
     }
 
@@ -5152,7 +5151,7 @@ fn join_with_or(messages: &[String]) -> String {
 /// # Errors
 ///
 /// The first rule of [`check_in`] that refuses the thing.
-pub fn check(pocket: &Pocket, facts: &ItemFacts, remaining_ml: i64) -> Result<(), InsertError> {
+pub fn check(pocket: &PocketData, facts: &ItemFacts, remaining_ml: i64) -> Result<(), InsertError> {
     check_in(pocket, facts, remaining_ml, false)
 }
 
@@ -5162,7 +5161,7 @@ pub fn check(pocket: &Pocket, facts: &ItemFacts, remaining_ml: i64) -> Result<()
 ///
 /// The first rule that refuses the thing, in the reference's order.
 pub fn check_in(
-    pocket: &Pocket,
+    pocket: &PocketData,
     facts: &ItemFacts,
     remaining_ml: i64,
     occupied: bool,
@@ -5247,7 +5246,7 @@ pub fn check_in(
 ///
 /// **The length is always asked, and zero is a real answer**: a soft thing with nothing in it has no length, and the reference refuses it into an exterior pocket as
 /// `"item is too short"` exactly as it refuses a short blade. That is why the limits are compared unconditionally.
-fn compatibility_refusal(pocket: &Pocket, facts: &ItemFacts) -> Option<InsertError> {
+fn compatibility_refusal(pocket: &PocketData, facts: &ItemFacts) -> Option<InsertError> {
     if pocket.max_item_length_mm > 0 && facts.length_mm > pocket.max_item_length_mm {
         return Some(InsertError::TooLong {
             limit_mm: pocket.max_item_length_mm,

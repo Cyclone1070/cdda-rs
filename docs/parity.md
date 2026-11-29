@@ -42868,3 +42868,15 @@ and the state really is the character's stomach side; only the struct was lying.
 **The rename was the whole round's work and it showed why**: a bulk `\bBody\b` replacement caught `BodyClock`, `BodyInputs` and `creature::Body` along with the target, and the
 compile errors were the only thing that said so. Each of them had to be put back by hand. A rename is not a find-and-replace: it is a question about every site that carries the
 name, and the type checker asks it one site at a time.
+
+## The pocket's data is not the pocket's rule (round 439)
+
+`lib::Pocket` - the loader's record of what a `pocket_data` entry said, in `i64`s with its accept-lists - is **`PocketData`** now. `pockets::Pocket` is the rule's shape: the numbers
+the fit test reads. They were never the same thing, which is why the duplicate-name list called them debt and the inspection said otherwise.
+
+**A splice bug, recorded because it was silent**: replacing the struct by string index ate the field block between the definition and the next `}`, and the compiler caught it as an
+unclosed delimiter one screen away. Restoring meant re-reading the block from `HEAD` rather than rewriting it by hand - a rewrite would have been a retyped struct with no guarantee it
+matched, and the fields carry doc comments with citations that matter.
+
+**The rename's real work was naming which `Pocket` each site meant.** The test files split cleanly: `pockets.rs` and `item_registry.rs` build the fit rule's pockets, `pocket_limits.rs`,
+`pocket_accepts.rs` and `pocket_session.rs` build the data's. A single bulk rename would have been wrong in two of five files.

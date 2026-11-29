@@ -13,7 +13,7 @@
 
 use cdda_content::items::ItemType;
 use cdda_json::Value;
-use cdda_sim::{ItemFacts, Phase, Pocket, TypeWeight, accepts, check};
+use cdda_sim::{ItemFacts, Phase, PocketData, TypeWeight, accepts, check};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The message the reference gives a payload its accept-lists refuse.
@@ -107,7 +107,7 @@ fn base_material(item: &ItemType) -> String {
 }
 
 /// The port's own refusal for a pocket and a payload, as the message the reference would have given.
-fn pocket_check(pocket: &Pocket, facts: &ItemFacts) -> String {
+fn pocket_check(pocket: &PocketData, facts: &ItemFacts) -> String {
     match check(pocket, facts, pocket.capacity_ml) {
         Ok(()) => String::new(),
         Err(refusal) => refusal.message(),
@@ -245,11 +245,11 @@ fn the_port_refuses_exactly_the_payloads_the_reference_refuses_for_their_lists()
         let payload = types
             .get(&case.payload)
             .unwrap_or_else(|| panic!("{} is a type", case.payload));
-        let pockets: Vec<Pocket> = container
+        let pockets: Vec<PocketData> = container
             .pockets
             .iter()
             .filter(|pocket| pocket.kind == "CONTAINER")
-            .map(Pocket::from_spec)
+            .map(PocketData::from_spec)
             .collect();
         assert_eq!(
             pockets.len(),
@@ -311,11 +311,11 @@ fn every_pocket_says_what_the_reference_says_about_a_real_payload() {
             .get(&case.payload)
             .unwrap_or_else(|| panic!("{} is a type", case.payload));
         let facts = facts_of(payload, &measures, &materials);
-        let pockets: Vec<Pocket> = container
+        let pockets: Vec<PocketData> = container
             .pockets
             .iter()
             .filter(|pocket| pocket.kind == "CONTAINER")
-            .map(Pocket::from_spec)
+            .map(PocketData::from_spec)
             .collect();
         for (index, pocket) in pockets.iter().enumerate() {
             let port = pocket_check(pocket, &facts);

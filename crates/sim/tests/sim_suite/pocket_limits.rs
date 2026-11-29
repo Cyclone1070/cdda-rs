@@ -8,7 +8,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::{Container, InsertError, ItemFacts, ItemTypeId, Pocket, drop_item, insert_into};
+use cdda_sim::{Container, InsertError, ItemFacts, ItemTypeId, PocketData, drop_item, insert_into};
 
 /// A 1,000 ml solid that is 100 mm long.
 fn chunky(_item: Entity) -> ItemFacts {
@@ -19,11 +19,11 @@ fn chunky(_item: Entity) -> ItemFacts {
 }
 
 /// A pocket of a given volume that takes anything at all.
-fn pocket(capacity_ml: i64) -> Pocket {
-    Pocket::of(capacity_ml)
+fn pocket(capacity_ml: i64) -> PocketData {
+    PocketData::of(capacity_ml)
 }
 
-fn box_with(pockets: Vec<Pocket>) -> (World, Entity, Entity) {
+fn box_with(pockets: Vec<PocketData>) -> (World, Entity, Entity) {
     let mut world = World::new();
     let box_entity = drop_item(&mut world, (5, 5), ItemTypeId(9), 1);
     world
@@ -35,7 +35,7 @@ fn box_with(pockets: Vec<Pocket>) -> (World, Entity, Entity) {
 
 #[test]
 fn an_item_longer_than_the_pocket_allows_is_refused_for_being_too_long() {
-    let (mut world, box_entity, item) = box_with(vec![Pocket {
+    let (mut world, box_entity, item) = box_with(vec![PocketData {
         max_item_length_mm: 50,
         ..pocket(5_000)
     }]);
@@ -51,7 +51,7 @@ fn an_item_longer_than_the_pocket_allows_is_refused_for_being_too_long() {
 #[test]
 fn the_length_is_asked_before_the_weight() {
     // The same item is too long **and** too heavy; the reference reports the length, because compatibility runs first.
-    let (mut world, box_entity, item) = box_with(vec![Pocket {
+    let (mut world, box_entity, item) = box_with(vec![PocketData {
         weight_capacity_grams: 100,
         max_item_length_mm: 50,
         ..pocket(5_000)
@@ -68,7 +68,7 @@ fn the_length_is_asked_before_the_weight() {
 
 #[test]
 fn an_item_shorter_than_the_pocket_allows_is_refused_for_being_too_short() {
-    let (mut world, box_entity, item) = box_with(vec![Pocket {
+    let (mut world, box_entity, item) = box_with(vec![PocketData {
         min_item_length_mm: 200,
         ..pocket(5_000)
     }]);
@@ -83,7 +83,7 @@ fn an_item_shorter_than_the_pocket_allows_is_refused_for_being_too_short() {
 
 #[test]
 fn an_item_below_the_pocket_s_minimum_volume_is_refused_for_being_too_small() {
-    let (mut world, box_entity, item) = box_with(vec![Pocket {
+    let (mut world, box_entity, item) = box_with(vec![PocketData {
         min_item_volume_ml: 1_500,
         ..pocket(5_000)
     }]);
@@ -109,7 +109,7 @@ fn a_liquid_is_not_measured_for_length() {
     let bottle = drop_item(&mut world, (5, 5), ItemTypeId(9), 1);
     world
         .entity_mut(bottle)
-        .insert(Container::with_pockets(vec![Pocket {
+        .insert(Container::with_pockets(vec![PocketData {
             watertight: true,
             max_item_length_mm: 50,
             ..pocket(5_000)

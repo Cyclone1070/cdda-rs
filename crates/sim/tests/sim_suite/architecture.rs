@@ -881,10 +881,6 @@ fn a_type_name_is_defined_once_unless_it_means_two_things() {
     // is a round's work. This list is the receipt for that work, and it cannot grow.
     let debt: &[(&str, &str)] = &[
         (
-            "Pocket",
-            "lib::Pocket is the data's record and pockets::Pocket is the fit rule's - two shapes for one thing",
-        ),
-        (
             "InPocket",
             "lib::InPocket is a parsed pocket number and creature::InPocket is the component naming the worn item as well",
         ),
