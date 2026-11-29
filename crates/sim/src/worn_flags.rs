@@ -31,11 +31,11 @@ pub fn worn_flags_of(world: &World, creature: Entity) -> Vec<String> {
         if worn.0 != creature {
             continue;
         }
-        let Some(holder) = crate::singletons::holder::<crate::item_registry::TheItemFlags>(world)
+        let Some(holder) = crate::singletons::holder::<crate::item_registry::TheFlagsByKind>(world)
         else {
             continue;
         };
-        let Some(carried) = world.get::<crate::item_registry::ItemFlags>(holder) else {
+        let Some(carried) = world.get::<crate::item_registry::FlagsByKind>(holder) else {
             continue;
         };
         if let Some(names) = carried.0.get(&item.kind) {

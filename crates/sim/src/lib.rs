@@ -4985,7 +4985,7 @@ pub struct Claimed {
 ///
 /// The reference keeps the payload inside the pocket object itself; the port names the pocket by its index, so the room used in one pocket does not pay for another.
 #[derive(Debug, Clone, Copy, Component)]
-pub struct InPocket(pub usize);
+pub struct PocketNumber(pub usize);
 
 /// Why something could not be put in a container.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -5301,10 +5301,10 @@ pub fn insert_into(
         .map(|pocket| pocket.capacity_ml)
         .collect();
     let occupants: Vec<(Entity, usize)> = world
-        .query::<(Entity, &Inside, &InPocket)>()
+        .query::<(Entity, &Inside, &PocketNumber)>()
         .iter(world)
         .filter(|(_, inside, _)| inside.0 == container)
-        .map(|(entity, _, InPocket(index))| (entity, *index))
+        .map(|(entity, _, PocketNumber(index))| (entity, *index))
         .collect();
     let mut occupants_by_pocket: BTreeMap<usize, usize> = BTreeMap::new();
     for (entity, index) in occupants {
@@ -5353,7 +5353,7 @@ pub fn insert_into(
     };
     world
         .entity_mut(item)
-        .insert((Inside(container), InPocket(index)));
+        .insert((Inside(container), PocketNumber(index)));
     Ok(())
 }
 
@@ -6282,7 +6282,7 @@ pub fn force_into(world: &mut World, container: Entity, item: Entity) -> Result<
     }
     world
         .entity_mut(item)
-        .insert((Inside(container), InPocket(0)));
+        .insert((Inside(container), PocketNumber(0)));
     Ok(())
 }
 

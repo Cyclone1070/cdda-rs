@@ -42880,3 +42880,19 @@ matched, and the fields carry doc comments with citations that matter.
 
 **The rename's real work was naming which `Pocket` each site meant.** The test files split cleanly: `pockets.rs` and `item_registry.rs` build the fit rule's pockets, `pocket_limits.rs`,
 `pocket_accepts.rs` and `pocket_session.rs` build the data's. A single bulk rename would have been wrong in two of five files.
+
+## The debt list is empty (round 440)
+
+The last three names came off the list the honest way - by finding out what each one was:
+
+- **`lib::InPocket` is `PocketNumber`** now, and it is not a second `InPocket`: it indexes the pockets of a **carried container** (`Inside(container)`), while `creature::InPocket` names
+  the **worn item** a thing is in as well as the index (`Carried(wearer)`). The port has two containment relations, so it has two index components; the ledger says which is which
+  instead of pretending one is a copy of the other.
+- **`item_registry::ItemFlags` is `FlagsByKind`** - the singleton table of every kind's flags - because `lib::ItemFlags` is one **item's own** flags, the ones it carries itself. Two
+  questions with one name was the whole problem, and the table's name now says what it is filed by.
+
+**The debt list is empty, and the gate says so in the code.** That is the end of the alignment work the duplicate-name ledger started: every public type the simulation defines twice is
+a declared homonym with a stated reason, and a new duplicate still fails.
+
+**What this round did not touch, and what that means**: the ledger checks **names**, so it cannot see a second source of truth that has a different name - which is how the two `Skills`
+lived together for months. The architecture suite has behaviour gates for the store, the index and the globals; a **named** duplicate is only the cheapest symptom of the disease.
