@@ -882,28 +882,23 @@ fn a_type_name_is_defined_once_unless_it_means_two_things() {
     let debt: &[(&str, &str)] = &[
         (
             "Pocket",
-            "pockets::Pocket and lib::Pocket are the same record",
+            "lib::Pocket is the data's record and pockets::Pocket is the fit rule's - two shapes for one thing",
         ),
         (
             "InPocket",
-            "creature::InPocket and lib::InPocket are the same index",
+            "lib::InPocket is a parsed pocket number and creature::InPocket is the component naming the worn item as well",
         ),
         (
             "ItemFlags",
-            "item_registry::ItemFlags and lib::ItemFlags are the same set",
-        ),
-        ("Body", "body::Body and creature::Body are the same body"),
-        (
-            "Summoned",
-            "summoned::Summoned and monster_spawning::Summoned are the same link",
+            "item_registry::ItemFlags is every kind's flags and lib::ItemFlags is one creature's",
         ),
         (
-            "Hallucination",
-            "creature::Hallucination and monster_spawning::Hallucination are the same mark",
+            "Body",
+            "creature::Body is the anatomy and body::Body is hunger and thirst - the second name is the wrong word",
         ),
         (
             "Opinion",
-            "npc_opinion::Opinion and npcs::Opinion are the same record",
+            "npc_opinion::Opinion is what a survivor thinks of its peers and npcs::Opinion is what an NPC thinks of the player",
         ),
     ];
 

@@ -3463,7 +3463,7 @@ fn an_npc_spawn_honours_its_outdoor_flag_and_lifespan() {
     let mut summoned = 0;
     let mut until = world.query::<&cdda_sim::monster_spawning::Summoned>();
     for held in until.iter(&world) {
-        if held.until > 500 {
+        if held.ends_on > 500 {
             summoned += 1;
         }
     }

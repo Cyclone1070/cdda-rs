@@ -42840,3 +42840,21 @@ still holds records its own modules now define properly.
 
 **Mutation-checked**: two files given a `pub struct Zzz` fail the gate by name; the scan counts only the simulation's own crate and only counts a file once, both of which it had to
 learn from its own first draft.
+
+## Two leases become one (round 437)
+
+The duplicate-type gate's debt list was **wrong about the seven names it listed**. Checking each pair instead of trusting the labels:
+
+- **`Summoned` and `Hallucination` really were duplicates** - two components for one summon deadline, two markers for one hallucination - and they are unified: `monster_spawning`
+  re-exports `creature::Hallucination` and delegates its lease to `summoned::Summoned`. The two expiries **disagreed about what expiry does**: one killed the creature through
+  `creature::hurt`, the other despawned it. The reference kills (`decrement_summon_timer` calls `die( &get_map(), nullptr )`), so the killing rule is the one kept.
+- **The other five were not duplicates at all**: `lib::Pocket` is the data's record and `pockets::Pocket` the fit rule's shape; `lib::InPocket` is a parsed pocket number and
+  `creature::InPocket` names the worn item too; `item_registry::ItemFlags` is every kind's flags and `lib::ItemFlags` one creature's; `creature::Body` is the anatomy and
+  `body::Body` is hunger and thirst; `npc_opinion::Opinion` is what a survivor thinks of its peers and `npcs::Opinion` what an NPC thinks of the player.
+
+They stay on the list, but the list now says **which distinction each name hides**, and `body::Body` is marked as the wrong word rather than a second record.
+
+**A real bug fell out of the unification**, found by the test that counts expiries: a creature killed by one call still carried its `Summoned` component, so the next call killed it
+again and counted it twice. A served lease is now removed when it is served - the same shape of bug as the round-423 double charge, and caught the same way.
+
+**The lesson recorded**: a debt list written from type **names** is a guess. Every entry needed reading before it could be believed, and two of seven were true.
