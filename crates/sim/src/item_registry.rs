@@ -235,6 +235,8 @@ pub struct BookFacts {
     pub intel: i32,
     /// Whether reading it in the dark is allowed (`CAN_USE_IN_DARK`).
     pub dark: bool,
+    /// How long one skill point takes, in **turns** (`islot_book::time`), which is what the experience a chapter is worth is computed from.
+    pub time_turns: i64,
 }
 
 /// The rate at which a reader learns from the books it carries.

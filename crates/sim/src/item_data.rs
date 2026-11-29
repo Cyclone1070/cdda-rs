@@ -155,6 +155,7 @@ pub fn install(
                     req: book.req,
                     intel: book.intel,
                     dark: kind.flags.iter().any(|flag| flag == "CAN_USE_IN_DARK"),
+                    time_turns: book.time_turns,
                 },
             ))
         })

@@ -859,3 +859,43 @@ fn a_lesson_lowers_the_focus_it_settles_at() {
         "**a hundred and fifty morale is two hundred without the lesson, so a hundred and fifty with it**"
     );
 }
+
+/// **What a chapter of a book is worth**, with the reference's clamp and floor in the order it puts them.
+///
+/// Reference: `read_activity_actor::read_book` (`activity_actor.cpp:1761-1790`). The maximum is clamped to `[2, 10]` and to the minimum **before** the level multiplier; the minimum is
+/// floored at one **after** the focus scaling. Both orders decide answers a test at the default values would miss.
+#[test]
+fn a_chapter_is_worth_what_the_reference_says() {
+    use cdda_sim::reading::read_experience;
+    // **A twenty-minute book and an ordinary reader at level zero**: min = 20/10 + 8/4 = 4, max = 20/5 + 8/2 - 0 = 8, both at full focus.
+    assert_eq!(
+        read_experience(2_000, 8, 0, 100, 1.0),
+        (4, 8),
+        "**twenty minutes and an average reader**"
+    );
+    // **The level comes off the maximum before it multiplies anything**: a level-two reader's maximum is `4 + 4 - 2`, and the whole pair is scaled by three afterwards.
+    assert_eq!(
+        read_experience(2_000, 8, 2, 100, 1.0),
+        (12, 18),
+        "**the reader's level shortens the maximum and the multiplier stretches it**"
+    );
+    // **A maximum below the floor of two becomes two**, which for a high-level reader is what keeps the book worth reading at all.
+    assert_eq!(
+        read_experience(2_000, 8, 20, 100, 1.0),
+        (84, 84),
+        "**the minimum governs the maximum**"
+    );
+    // **Focus scales both, and the minimum is floored at one afterwards**: a reader at a third of a point of focus still learns one.
+    let (low, high) = read_experience(2_000, 8, 0, 3, 1.0);
+    assert_eq!(low, 1, "**the floor of one comes after the scaling**");
+    assert!(
+        high >= low,
+        "**and the maximum is never below the minimum**: {high} vs {low}"
+    );
+    // **A long book with a clever reader is still held to ten**, because the clamp is on the maximum: the minimum is sixty-five and the maximum is pulled up to meet it.
+    assert_eq!(
+        read_experience(60_000, 20, 0, 100, 1.0),
+        (65, 65),
+        "**an hour of reading and a sharp mind**"
+    );
+}

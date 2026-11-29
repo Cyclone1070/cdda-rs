@@ -2687,6 +2687,7 @@ fn a_reader_and_its_books() -> (
                     req: 0,
                     intel: 8,
                     dark: false,
+                    time_turns: 0,
                 },
             ),
             (
@@ -2697,6 +2698,7 @@ fn a_reader_and_its_books() -> (
                     req: 3,
                     intel: 10,
                     dark: false,
+                    time_turns: 0,
                 },
             ),
         ],

@@ -226,3 +226,62 @@ pub fn book_mastery(
     }
     BookMastery::Learning
 }
+
+/// **What a chapter of a book is worth to a reader's skill**, as the reference computes it before any practice happens.
+///
+/// Reference: `read_activity_actor::read_book` (`activity_actor.cpp:1761-1790`):
+///
+/// ```text
+/// int min_ex = std::max( 1, to_minutes( islotbook->time ) / 10 + learner.get_int() / 4 );
+/// int max_ex = to_minutes( islotbook->time ) / 5 + learner.get_int() / 2 - originalSkillLevel;
+/// min_ex = lround( adjust_for_focus( min_ex ) );
+/// max_ex = lround( adjust_for_focus( max_ex ) );
+/// max_ex = clamp( max_ex, 2, 10 );
+/// max_ex = std::max( min_ex, max_ex );
+/// min_ex *= ( originalSkillLevel + 1 ) * penalty;
+/// min_ex = std::max( min_ex, 1 );
+/// max_ex *= ( originalSkillLevel + 1 ) * penalty;
+/// max_ex = std::max( min_ex, max_ex );
+/// ```
+///
+/// **The order is the rule, and two steps surprise**: the maximum is clamped to `[2, 10]` and to the minimum **before** the level multiplier, so a beginner reading a long book is
+/// still held to ten experience a chapter; and the minimum is floored at one **after** the focus scaling, so a distracted reader still learns something. A port that clamped after
+/// scaling would make a level-five reader learn four times as fast as the reference allows.
+///
+/// `focus` is the reader's hundred-point focus, `penalty` the reading penalty the caller has already worked out (one for an ordinary read).
+///
+/// **Declared: nothing calls this yet**, for the same reason round 432 declared the focus penalty - the port has no reading activity, so there is no chapter boundary to hang a
+/// chapter's experience on. What is here is the number and its order; `read_attention` already answers *whether* a book is worth reading, and the activity that turns that answer into
+/// work is the next piece.
+#[must_use]
+pub fn read_experience(
+    book_time_turns: i64,
+    intelligence: i32,
+    skill_level: i32,
+    focus: i32,
+    penalty: f32,
+) -> (i32, i32) {
+    /// One minute, in the reference's moves (`to_minutes` over a turn-based book time).
+    const MOVES_PER_MINUTE: i64 = 100;
+    let minutes = book_time_turns / MOVES_PER_MINUTE;
+    #[allow(clippy::cast_possible_truncation)]
+    let minutes = minutes.clamp(0, i64::from(i32::MAX)) as i32;
+    let mut min_ex = 1.max(minutes / 10 + intelligence / 4);
+    let mut max_ex = minutes / 5 + intelligence / 2 - skill_level;
+    // `adjust_for_focus` scales by focus/100 and the reference rounds the result.
+    #[allow(clippy::cast_precision_loss)]
+    let scale = focus as f32 / 100.0;
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let round_with = |amount: i32, scale: f32| -> i32 { (amount as f32 * scale).round() as i32 };
+    min_ex = round_with(min_ex, scale);
+    max_ex = round_with(max_ex, scale);
+    max_ex = max_ex.clamp(2, 10);
+    max_ex = max_ex.max(min_ex);
+    #[allow(clippy::cast_precision_loss)]
+    let level_scale = (skill_level + 1) as f32 * penalty;
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let scale_by = |amount: i32| -> i32 { (amount as f32 * level_scale) as i32 };
+    min_ex = 1.max(scale_by(min_ex));
+    max_ex = min_ex.max(scale_by(max_ex));
+    (min_ex, max_ex)
+}

@@ -42766,3 +42766,20 @@ split into `apply_morale`, so the plain and the lesson form are one rule used tw
 **Declared, and the reason matters**: nothing calls it yet, because the port has **no reading activity** - no `begin_read`, no book in the store's activities. The number is the
 reference's and is tested; what is missing is the activity that asks it, which is a different and larger piece of work than the number. Writing a caller that guessed the reading
 state would be inventing behaviour, so the gap is named in the function's own doc instead.
+
+## What a chapter is worth (round 433)
+
+`reading::read_experience(book_time_turns, intelligence, skill_level, focus, penalty)`: the reference's own numbers from `read_activity_actor::read_book`
+(`activity_actor.cpp:1761-1790`), including the two orders that decide answers:
+
+* the **maximum is clamped to `[2, 10]` and to the minimum before the level multiplier**, so a beginner reading a long book is held to ten a chapter while a level-two reader's
+  whole pair is then scaled by three;
+* the **minimum is floored at one after the focus scaling**, so a reader at a third of a point of focus still learns something - and the maximum keeps its own floor of two.
+
+`BookFacts` now carries `time_turns` (`islot_book::time`), which is the input the rule needs and which the reading condition never asked for.
+
+**My first expectations were wrong in three of five cases**, and the arithmetic said so: I had forgotten that the reader's own level comes **off** the maximum before the multiplier.
+The test now states the rule's answers, and the two cases I had invented are gone rather than adjusted to fit.
+
+**Declared**: nothing calls it yet - the port still has no reading activity, so there is no chapter boundary to hang a chapter's experience on. `read_attention` already answers
+whether a book is worth reading; the activity that turns that answer into work is the next piece, and it now has both numbers it needs (this one and round 432's focus penalty).
