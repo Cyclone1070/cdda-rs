@@ -42696,3 +42696,17 @@ difference between "exempt" and "excepted".
 **A gate surprise worth recording**: the focused gate reported green while the new test module did not compile, because the focused run judges the files that changed **since the last
 sync** and my edit had already been synced by the previous command. The compile error was in the tree and the gate had nothing to look at. The lesson is mechanical - a `--sync`
 after an edit, then a gate - and the full gate is the backstop that cannot miss it.
+
+## Whether a pocket holds water or air at all (round 428)
+
+`pockets::will_hold` answers the **character** of a pocket before its room: a liquid needs `watertight`, a gas needs `airtight`, and the reference asks it before the holster, the size
+and the weight (`item_pocket.cpp:1398-1406`). So a pocket with a thousand litres to spare still refuses water if it leaks, and that is a different refusal (`WontHoldLiquid`,
+`WontHoldGas`) from being full. `shape_of` and the item data carry both flags from the dump.
+
+**Three mutations fail**: liquid always allowed, gas checked against `watertight` instead of `airtight`, and solids refused too.
+
+**A correction the data made twice in one round**: the exemption test from round 427 had built a pocket with no watertightness, and it started failing - correctly, because water in a
+leaky pocket is refused for a *different reason* than the one that test is about; its pocket is watertight now and says why. Then the install check I first put in the phase test
+answered an empty list, because **pockets are installed by a different step than phases** - the assertion belongs with the pocket table, where it now sits and passes.
+
+**Corpus count**: 227 of the dump's types have at least one watertight pocket, and `bottle_plastic` is one of them.

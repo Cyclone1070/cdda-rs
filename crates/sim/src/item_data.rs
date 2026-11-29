@@ -26,6 +26,8 @@ pub fn pockets_of(specs: &[PocketSpec]) -> Vec<Pocket> {
         .map(|spec| Pocket {
             #[allow(clippy::cast_possible_truncation)]
             capacity_ml: spec.max_volume_ml as i32,
+            watertight: spec.watertight,
+            airtight: spec.airtight,
             #[allow(clippy::cast_possible_truncation)]
             max_weight_g: spec.max_weight_grams as i32,
             #[allow(clippy::cast_possible_truncation)]

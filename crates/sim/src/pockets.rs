@@ -18,6 +18,10 @@ pub struct Pocket {
     pub max_weight_g: i32,
     /// The biggest single thing it takes, in millilitres; [`None`] when it does not care.
     pub max_item_ml: Option<i32>,
+    /// Whether it holds a liquid without leaking (`pocket_data::watertight`, `item_pocket.cpp:1398-1402`).
+    pub watertight: bool,
+    /// Whether it holds a gas (`pocket_data::airtight`, `item_pocket.cpp:1403-1406`).
+    pub airtight: bool,
     /// The longest thing it takes, in millimetres; zero when it does not care (`pocket_data::max_item_length`, `item_pocket.cpp:1418`).
     pub max_item_length_mm: i32,
     /// The shortest thing it takes, in millimetres; zero when it does not care (`pocket_data::min_item_length`, `item_pocket.cpp:1423`). A pocket that states a minimum takes
@@ -51,6 +55,10 @@ pub enum Fits {
     TooHeavy,
     /// The pocket takes one thing and already has it.
     AlreadyFull,
+    /// It is a liquid and the pocket is not watertight (`ERR_LIQUID`, "can't contain liquid").
+    WontHoldLiquid,
+    /// It is a gas and the pocket is not airtight (`ERR_GAS`, "can't contain gas").
+    WontHoldGas,
     /// It is longer than the pocket's shape allows (`ERR_TOO_BIG`, "item is too long").
     TooLong,
     /// It is shorter than the pocket's minimum (`ERR_TOO_SMALL`, "item is too short").
@@ -95,4 +103,18 @@ pub fn fits(
         return Fits::NoRoom;
     }
     Fits::Yes
+}
+
+/// **Whether a pocket will hold a liquid or a gas at all**, which is a different question from whether there is room.
+///
+/// Reference: `item_pocket::can_contain` (`item_pocket.cpp:1398-1406`): a liquid needs the pocket to be `watertight` (or to be a frozen liquid, which the port has no flag for), and a
+/// gas needs it to be `airtight`. The reference asks this **before** the holster, the size and the weight, so a leaky pocket refuses water even when it is empty and huge - which is
+/// why the answer is its own [`Fits`] rather than a size refusal.
+#[must_use]
+pub fn will_hold(pocket: Pocket, phase: crate::item_registry::Phase) -> Option<Fits> {
+    match phase {
+        crate::item_registry::Phase::Solid => None,
+        crate::item_registry::Phase::Liquid => (!pocket.watertight).then_some(Fits::WontHoldLiquid),
+        crate::item_registry::Phase::Gas => (!pocket.airtight).then_some(Fits::WontHoldGas),
+    }
 }

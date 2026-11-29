@@ -11,6 +11,8 @@ use cdda_sim::pockets::{Contents, Fits, Pocket, fits};
 fn pocket(capacity_ml: i32, max_weight_g: i32) -> Pocket {
     Pocket {
         capacity_ml,
+        watertight: false,
+        airtight: false,
         max_weight_g,
         max_item_ml: None,
         max_item_length_mm: 0,
@@ -69,6 +71,8 @@ fn a_thing_too_heavy_for_the_pocket_does_not() {
 fn a_pocket_shaped_for_one_thing_refuses_a_second_whatever_the_room() {
     let holster = Pocket {
         capacity_ml: 5_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 5_000,
         max_item_ml: None,
         max_item_length_mm: 0,
@@ -94,6 +98,8 @@ fn the_one_thing_limit_comes_before_the_room_left() {
     // refused for its own size even though the pocket is empty and has room, which is what `max_item_volume` means.
     let narrow = Pocket {
         capacity_ml: 1_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 5_000,
         max_item_ml: Some(100),
         max_item_length_mm: 0,

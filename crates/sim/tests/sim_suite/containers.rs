@@ -218,6 +218,8 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
     // **A pocket fifteen hundred grams wide takes one rock and refuses the second**: two rocks are two thousand, and the rule refuses what would go **over**.
     let pocket = cdda_sim::pockets::Pocket {
         capacity_ml: 10_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 1_500,
         max_item_ml: None,
         max_item_length_mm: 0,
@@ -243,6 +245,8 @@ fn a_pocket_decides_what_goes_in_by_what_it_already_holds() {
     // **And the thing's own size is asked before the room**: a boulder than no pocket of this shape takes is refused for its size, not for its weight.
     let snug = cdda_sim::pockets::Pocket {
         capacity_ml: 10_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 100_000,
         max_item_ml: Some(1_000),
         max_item_length_mm: 0,
@@ -413,6 +417,8 @@ fn a_container_s_limits_come_from_its_data() {
 fn a_pocket_measures_length_as_its_own_limit() {
     let pocket = cdda_sim::pockets::Pocket {
         capacity_ml: 10_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 10_000,
         max_item_ml: None,
         max_item_length_mm: 500,
@@ -505,6 +511,8 @@ fn a_container_is_as_heavy_as_what_it_holds() {
     let rock_entity = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
     let shape = cdda_sim::pockets::Pocket {
         capacity_ml: 10_000,
+        watertight: false,
+        airtight: false,
         max_weight_g: 10_000,
         max_item_ml: None,
         max_item_length_mm: 0,
@@ -575,8 +583,11 @@ fn a_liquid_is_exempt_from_a_pocket_s_item_volume() {
     let dropped_water = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
     let solid = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
     // **A pocket that refuses a solid of two hundred and fifty millilitres takes the same volume of water.**
+    // **Watertight**, because a leaky pocket would refuse the water for a different reason than the one this test is about.
     let strict = cdda_sim::pockets::Pocket {
         capacity_ml: 10_000,
+        watertight: true,
+        airtight: false,
         max_weight_g: 10_000,
         max_item_ml: Some(25),
         max_item_length_mm: 0,
@@ -603,5 +614,84 @@ fn a_liquid_is_exempt_from_a_pocket_s_item_volume() {
         cdda_sim::containment::put_in_pocket(&mut world, more_water, bottle, 1, tiny, None),
         Err(cdda_sim::pockets::Fits::NoRoom),
         "**the exemption is from the item limit, not from the pocket**"
+    );
+}
+
+/// **A leaky pocket refuses water and a sealed one refuses gas**, and that answer comes before its room.
+///
+/// Reference: `item_pocket::can_contain` (`item_pocket.cpp:1398-1406`) asks `watertight` for a liquid and `airtight` for a gas, and asks it **before** the holster, the size and the
+/// weight. So a pocket with a thousand litres to spare still refuses water if it leaks, which is a different refusal from being full.
+#[test]
+fn a_pocket_holds_a_liquid_only_if_it_is_watertight() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["bottle", "water", "fumes"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: if id == "bottle" { 15_000 } else { 250 },
+            weight_g: 800,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let bottle_kind = cdda_sim::item_registry::id_of(&mut world, "bottle").expect("the bottle");
+    let water = cdda_sim::item_registry::id_of(&mut world, "water").expect("the water");
+    let fumes = cdda_sim::item_registry::id_of(&mut world, "fumes").expect("the fumes");
+    cdda_sim::item_registry::set_phases(
+        &mut world,
+        &[
+            (water, cdda_sim::item_registry::Phase::Liquid),
+            (fumes, cdda_sim::item_registry::Phase::Gas),
+        ],
+    );
+    let bottle = cdda_sim::drop_item(&mut world, (0, 0), bottle_kind, 1);
+    let tight = cdda_sim::pockets::Pocket {
+        capacity_ml: 1_000_000,
+        watertight: true,
+        airtight: false,
+        max_weight_g: 1_000_000,
+        max_item_ml: None,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
+        holster: false,
+    };
+    let leaky = cdda_sim::pockets::Pocket {
+        watertight: false,
+        ..tight
+    };
+    // **Water into a watertight pocket is fine; into a leaky one it is a character refusal, not a size one.**
+    let first = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, first, bottle, 0, tight, None),
+        Ok(()),
+        "**a watertight pocket holds water**"
+    );
+    let second = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, second, bottle, 1, leaky, None),
+        Err(cdda_sim::pockets::Fits::WontHoldLiquid),
+        "**and a leaky one refuses it however much room it has**"
+    );
+    // **Air is the same question with its own flag**: a watertight pocket that is not airtight still refuses a gas.
+    let air = cdda_sim::drop_item(&mut world, (0, 0), fumes, 1);
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, air, bottle, 2, tight, None),
+        Err(cdda_sim::pockets::Fits::WontHoldGas),
+        "**watertight is not airtight**"
+    );
+    // **And a solid does not care about either flag.**
+    let solid = cdda_sim::drop_item(&mut world, (0, 0), water, 1);
+    cdda_sim::item_registry::set_phases(
+        &mut world,
+        &[(water, cdda_sim::item_registry::Phase::Solid)],
+    );
+    assert_eq!(
+        cdda_sim::containment::put_in_pocket(&mut world, solid, bottle, 3, leaky, None),
+        Ok(()),
+        "**a solid goes into a leaky pocket**"
     );
 }

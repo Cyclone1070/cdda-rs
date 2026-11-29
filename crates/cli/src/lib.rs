@@ -4250,6 +4250,14 @@ mod predicate_install_tests {
             "**a rock is neither**"
         );
         // **And the container's own pockets came with it**, which is where its limits live: a backpack holds things in more than one place.
+        // **And the data's own watertightness comes with them**, which is what lets a pocket hold water at all (`item_pocket.cpp:1398-1402`).
+        if let Some(bottle) = cdda_sim::item_registry::id_of(&mut world, "bottle_plastic") {
+            let specs = cdda_sim::item_registry::pocket_specs_of(&world, bottle);
+            assert!(
+                !specs.is_empty() && specs.iter().all(|spec| spec.watertight),
+                "**a plastic bottle holds water**: {specs:?}"
+            );
+        }
         assert!(
             cdda_sim::item_registry::pocket_specs_of(&world, backpack).len() > 1,
             "**a backpack's pockets are its data's**: {:?}",

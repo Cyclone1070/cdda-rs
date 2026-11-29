@@ -199,7 +199,12 @@ pub fn put_in_pocket(
     // **A liquid or a gas is exempt from the pocket's item-volume limit**, and from nothing else: the reference asks
     // `!it.made_of( phase_id::LIQUID ) && !it.made_of( phase_id::GAS ) && !it.is_frozen_liquid()` before the `max_item_volume` test
     // (`item_pocket.cpp:1408-1416`), so a bottle's worth of water goes into a pocket that would refuse a solid of the same volume, while its weight and the pocket's room still apply.
-    let shape = match crate::item_registry::phase_of(world, item.kind) {
+    let phase = crate::item_registry::phase_of(world, item.kind);
+    // **The pocket's character is asked before its room**, as `can_contain` does (`item_pocket.cpp:1398-1406`): a leaky pocket refuses water even when empty and huge.
+    if let Some(refused) = crate::pockets::will_hold(shape, phase) {
+        return Err(refused);
+    }
+    let shape = match phase {
         crate::item_registry::Phase::Solid => shape,
         crate::item_registry::Phase::Liquid | crate::item_registry::Phase::Gas => {
             crate::pockets::Pocket {
@@ -232,6 +237,8 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
         reason = "a pocket's capacity in millilitres is a small count, and the reference's own limits fit an i32"
     )]
     let capacity_ml = spec.max_volume_ml as i32;
+    let watertight = spec.watertight;
+    let airtight = spec.airtight;
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a pocket's weight limit in grams is a small count"
@@ -249,6 +256,8 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
     let min_item_length_mm = spec.min_length_mm as i32;
     crate::pockets::Pocket {
         capacity_ml,
+        watertight,
+        airtight,
         max_weight_g,
         max_item_length_mm,
         min_item_length_mm,
