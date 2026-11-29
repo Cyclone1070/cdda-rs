@@ -258,8 +258,11 @@ fn focus_stage(world: &mut World) {
         let effective = crate::skills::effective_morale(morale, pain, masochist);
         // Reference: `Character::calc_focus_equilibrium` ends by capping the answer on the creature's own sleepiness
         // (`focus_equilibrium_sleepiness_cap`, `character.cpp:3838-3850`), so a creature that has not slept for days cannot rest its mind at all.
+        // Reference: `calc_focus_equilibrium` (`character.cpp:3856-3866`) lowers the equilibrium by fifty while the creature is **learning from a book**, which the port knows by
+        // the lesson the reading activity leaves on it. Reading for anything else - a book it has outgrown, a magazine - costs nothing.
+        let learning = world.get::<crate::reading::Lesson>(creature).is_some();
         let equilibrium = crate::skills::sleepiness_cap(
-            crate::skills::focus_equilibrium(effective),
+            crate::skills::focus_equilibrium_while_learning(effective, learning),
             crate::needs::sleepiness_of(world, creature),
         );
         crate::skills::update_focus_towards(world, creature, equilibrium);

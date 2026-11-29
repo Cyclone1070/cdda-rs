@@ -42783,3 +42783,24 @@ The test now states the rule's answers, and the two cases I had invented are gon
 
 **Declared**: nothing calls it yet - the port still has no reading activity, so there is no chapter boundary to hang a chapter's experience on. `read_attention` already answers
 whether a book is worth reading; the activity that turns that answer into work is the next piece, and it now has both numbers it needs (this one and round 432's focus penalty).
+
+## Reading is an activity (round 434)
+
+The three rounds of numbers now have their receiver: `reading::begin_read` starts a lesson on a carried book and `finish_read` pays it out, and the turn loop lowers the focus
+equilibrium **while the lesson is on** (`character.cpp:3856-3866`). The lesson is a `Doing` with the book as its subject and a `Lesson` component saying what is being learnt, so a
+book lost mid-read does not take the skill with it.
+
+**The reference's own split is respected**: `SkillLevel::readBook` (`skill.cpp:430-437`) calls `knowledge_train` **directly**, not `Character::practice`, because the focus is already
+inside the range from `adjust_for_focus`. The port gained `skills_of::train_knowledge` for that reason - funnelling a book through `practice` would scale focus twice and give a
+distracted reader a discount the reference does not give.
+
+**A real defect found on the way, and named rather than papered over**: there are **two `Skills` components** - `creature::Skills` (a bare `BTreeMap<String, i32>` of levels) and
+`skills_of::Skills` (level plus exercise) - and two functions answer "what is this creature's level": `creature::skill_level` reads the first, `skills_of::level_of` reads the second.
+`reading.rs` now uses `skills_of`'s, because that is the store every practice goes through. **This is a second source of truth and the architecture forbids it**; it goes on the
+next round's list as a removal, not an alignment.
+
+**Two ledger tests caught the new activity**, which is what they are for: `every_activity_has_a_finisher` and `every_activity_has_a_canceller` both failed until "read" was in both
+tables and the counts said five.
+
+**A process failure worth recording**: a mutation script aborted after writing its first mutation and before restoring, and the full gate ran against the mutated tree - three
+failures, one of them my own rule. **Never run the gate while a mutation harness is mid-flight**; the harness restores in a `finally`, and the gate waits for it.

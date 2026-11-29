@@ -87,11 +87,39 @@ pub fn practice(
     }
     let catchup_modifier = 1.0 + (2.0 * AVERAGE_INT + AVERAGE_PER) / 24.0;
     let knowledge_modifier = 1.0 + AVERAGE_INT / 40.0;
+    let _ = train_knowledge(
+        world,
+        creature,
+        skill,
+        scaled,
+        catchup_modifier,
+        knowledge_modifier,
+    );
+    scaled
+}
+
+/// Puts knowledge points on a skill **without** scaling them by focus, which is what a book's experience is.
+///
+/// Reference: `SkillLevel::readBook` (`skill.cpp:430-437`) calls `knowledge_train( ( knowledgeLevel() + 1 ) * rng( min, max ) * 100 )` directly rather than going through
+/// `Character::practice`, because the focus has **already** been applied inside `min_ex` and `max_ex` by `adjust_for_focus` (`activity_actor.cpp:1776-1777`). A port that
+/// funnelled a book's experience through `practice` would scale it by focus twice and read a distracted survivor's book at a discount the reference does not give.
+#[must_use]
+pub fn train_knowledge(
+    world: &mut bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    skill: &str,
+    points: i32,
+    catchup_modifier: f32,
+    knowledge_modifier: f32,
+) -> i32 {
+    if skill.is_empty() || points <= 0 {
+        return 0;
+    }
     let mut entry = world
         .get::<Skills>(creature)
         .and_then(|skills| skills.0.get(skill).copied())
         .unwrap_or_default();
-    entry.train(scaled, catchup_modifier, knowledge_modifier, 1.0, true);
+    entry.train(points, catchup_modifier, knowledge_modifier, 1.0, true);
     if let Some(mut skills) = world.get_mut::<Skills>(creature) {
         skills.0.insert(skill.to_owned(), entry);
     } else {
@@ -99,5 +127,5 @@ pub fn practice(
         fresh.0.insert(skill.to_owned(), entry);
         world.entity_mut(creature).insert(fresh);
     }
-    scaled
+    points
 }

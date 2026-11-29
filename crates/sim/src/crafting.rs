@@ -363,7 +363,11 @@ fn fill_container(
 }
 
 /// Draws a whole number between two ends, both included, from the world's dice.
-fn draw_between(world: &mut World, low: i32, high: i32) -> Option<i32> {
+/// Draws a whole number between two bounds, or answers [`None`] in a world with no dice.
+///
+/// Reference: the `rng( low, high )` every ranged roll in the data is drawn with. A world with no dice is a test that has not installed them, and the honest answer there is "no
+/// draw" rather than a zero that would look like one.
+pub fn draw_between(world: &mut World, low: i32, high: i32) -> Option<i32> {
     if low == high {
         return Some(low);
     }

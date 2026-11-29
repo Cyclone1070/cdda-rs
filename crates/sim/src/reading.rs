@@ -285,3 +285,130 @@ pub fn read_experience(
     max_ex = min_ex.max(scale_by(max_ex));
     (min_ex, max_ex)
 }
+
+/// **A lesson in progress**: what the reader is learning from, while it reads.
+///
+/// Reference: `read_activity_actor` keeps the book, the skill and the level on the activity itself (`activity_actor_definitions.h:442-475`). The port keeps the book on the
+/// [`crate::creature::Doing`]'s subject and what it teaches here, because the skill survives a book being lost mid-read and the activity does not.
+#[derive(bevy_ecs::component::Component, Debug, Clone, PartialEq, Eq)]
+pub struct Lesson {
+    /// The skill the book teaches.
+    pub skill: String,
+    /// The level it can take the reader to, which is the practice cap and the stop condition.
+    pub level: i32,
+}
+
+/// What happened when a creature tried to start reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// The lesson began.
+    Started,
+    /// The thing is not a book.
+    NotABook,
+    /// The book teaches no skill, so there is nothing to learn from it.
+    NoSkill,
+    /// The reader is already at or above the level the book teaches to.
+    Outgrown,
+}
+
+/// Starts reading a carried book, if there is anything to learn from it.
+///
+/// Reference: `read_activity_actor`'s construction and `start` (`activity_actor.cpp:1675-1700`): the activity's moves are the reading time, and the reading happens while the
+/// creature has the book. The port asks the **same condition the multiple-activity reader uses** ([`crate::reading::book_mastery`]) rather than a second copy of it, so "the book is
+/// worth reading" has one answer in the game.
+///
+/// The lesson's length is the book's own `time`: one lesson of `time_turns` turns. The reference reads a book in stretches and practises at each, which is the same rule applied
+/// repeatedly; a single stretch is what this port models, and the difference is that a long book is read in one sitting.
+pub fn begin_read(
+    world: &mut bevy_ecs::prelude::World,
+    reader: bevy_ecs::prelude::Entity,
+    book: bevy_ecs::prelude::Entity,
+    names: &crate::item_registry::ItemNames,
+) -> Read {
+    let Some(stack) = world.get::<crate::GroundItem>(book) else {
+        return Read::NotABook;
+    };
+    let Some(facts) = crate::item_registry::book_of(world, stack.kind) else {
+        return Read::NotABook;
+    };
+    let _ = names;
+    if facts.skill.is_empty() || facts.skill == "null" {
+        return Read::NoSkill;
+    }
+    // **The skill store is `skills_of`'s**, which is the one that carries a level *and* its exercise. `creature::skill_level` reads a second map of bare numbers, and the two can
+    // disagree - see the note in `docs/parity.md` for round 434; this call uses the store every practice goes through.
+    let knowledge = crate::skills_of::level_of(world, reader, &facts.skill);
+    let has_skill = world
+        .get::<crate::skills_of::Skills>(reader)
+        .is_some_and(|skills| skills.0.contains_key(&facts.skill));
+    // **Not worth reading is not the same as unreadable**: `book_mastery` already answers whether this reader can learn from this book, and the reference's own reading
+    // condition refuses only when it cannot (`character.cpp:12256-12300`).
+    if book_mastery(
+        true,
+        has_skill || knowledge > 0,
+        knowledge,
+        facts.req,
+        facts.level,
+    ) != BookMastery::Learning
+    {
+        return Read::Outgrown;
+    }
+    let Some(moves) = i32::try_from(facts.time_turns.saturating_mul(100))
+        .ok()
+        .filter(|moves| *moves > 0)
+    else {
+        return Read::Outgrown;
+    };
+    world.entity_mut(reader).insert(crate::creature::Doing {
+        activity: "read".to_owned(),
+        moves_left: moves,
+        basis: crate::creature::Basis::Time,
+        moves_total: moves,
+        subject: Some(book),
+    });
+    world.entity_mut(reader).insert(Lesson {
+        skill: facts.skill.clone(),
+        level: facts.level,
+    });
+    Read::Started
+}
+
+/// Finishes a lesson, gaining what the book is worth.
+///
+/// Reference: `read_activity_actor::read_book` (`activity_actor.cpp:1761-1790`) with `SkillLevel::readBook` (`skill.cpp:430-437`):
+///
+/// ```text
+/// (min_ex, max_ex) = read_experience( book.time, int, skill_level, focus, penalty )
+/// knowledge_train( ( knowledgeLevel() + 1 ) * rng( min_ex, max_ex ) * 100 )
+/// ```
+///
+/// **No focus scaling here**, because the range already carries it (see [`crate::skills_of::train_knowledge`]). A world with no dice draws nothing and the answer is [`None`] rather
+/// than a free lesson.
+pub fn finish_read(
+    world: &mut bevy_ecs::prelude::World,
+    reader: bevy_ecs::prelude::Entity,
+    intelligence: i32,
+) -> Option<(String, i32)> {
+    let lesson = world.get::<Lesson>(reader).cloned();
+    world.entity_mut(reader).remove::<Lesson>();
+    let lesson = lesson?;
+    let facts = {
+        let subject = world
+            .get::<crate::creature::Doing>(reader)
+            .and_then(|doing| doing.subject);
+        subject
+            .and_then(|book| world.get::<crate::GroundItem>(book).map(|stack| stack.kind))
+            .and_then(|kind| crate::item_registry::book_of(world, kind))
+    };
+    let facts = facts?;
+    let focus = world
+        .get::<crate::skills::Focus>(reader)
+        .map_or(100, |focus| focus.0);
+    let level = crate::skills_of::level_of(world, reader, &lesson.skill);
+    let (low, high) = read_experience(facts.time_turns, intelligence, level, focus, 1.0);
+    let drawn = crate::crafting::draw_between(world, low, high)?;
+    let points = (level + 1).saturating_mul(drawn).saturating_mul(100);
+    let credited =
+        crate::skills_of::train_knowledge(world, reader, &lesson.skill, points, 1.0, 1.0);
+    Some((lesson.skill, credited))
+}

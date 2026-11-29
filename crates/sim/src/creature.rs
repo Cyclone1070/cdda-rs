@@ -665,7 +665,24 @@ pub const FINISHERS: &[(&str, Finish)] = &[
     ("pickup", finish_pickup),
     ("wear", finish_wearing),
     ("butcher", finish_butchering),
+    ("read", finish_reading),
 ];
+
+/// Reference: `read_activity_actor::finish` (`activity_actor.cpp:1748-1760`), which practises the book's skill through `read_book`.
+///
+/// **The intelligence is the reference's average of eight**, the same baseline `skills_of::practice` uses: this port has no intelligence stat on a creature, and inventing one
+/// to pass to a book would be a larger change than reading is. The arithmetic above it - the range the book is worth - is the reference's own.
+/// Reference: `read_activity_actor`'s cancellation is the activity's own - the book simply stays where it is and nothing has been consumed but time - so the port only has to
+/// drop the lesson it was carrying, which is what [`crate::reading::finish_read`] would otherwise still find.
+fn cancel_reading(world: &mut World, creature: Entity, _subject: Option<Entity>) {
+    world
+        .entity_mut(creature)
+        .remove::<crate::reading::Lesson>();
+}
+
+fn finish_reading(world: &mut World, creature: Entity, _subject: Option<Entity>) {
+    crate::reading::finish_read(world, creature, 8);
+}
 
 /// Reference: `activity_handlers::craft_finish`. The store knows what items are, so the loop can finish the work
 /// itself: consume what the recipe asked for and hand over what it made. A world with no item registry knows no names,
@@ -913,6 +930,7 @@ pub const CANCELLERS: &[(&str, Finish)] = &[
     ("pickup", cancel_nothing),
     ("wear", cancel_nothing),
     ("butcher", cancel_butchering),
+    ("read", cancel_reading),
 ];
 
 /// Reference: `butchery`'s cancellation - the work comes off the body and nothing is consumed, because nothing had been until the finish.

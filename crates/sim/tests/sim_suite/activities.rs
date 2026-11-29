@@ -245,13 +245,13 @@ fn every_activity_has_a_finisher() {
     );
     // Every activity the port can start. This list is the assertion: adding a `begin_*` means adding its id here, and a
     // missing finisher then fails this test instead of silently never finishing.
-    let started = ["butcher", "craft", "pickup", "wear"];
+    let started = ["butcher", "craft", "pickup", "read", "wear"];
     assert_eq!(
         known,
         started.iter().copied().collect(),
         "the table and the starters disagree"
     );
-    assert_eq!(FINISHERS.len(), 4, "four activities can be finished");
+    assert_eq!(FINISHERS.len(), 5, "five activities can be finished");
 }
 
 /// An activity nobody knows simply ends, which is the reference's answer to an unhandled activity.
@@ -387,7 +387,7 @@ fn every_activity_has_a_canceller() {
         finished, cancelled,
         "every activity that can end one way must be able to end the other"
     );
-    assert_eq!(cancelled.len(), 4, "four activities");
+    assert_eq!(cancelled.len(), 5, "five activities");
 }
 
 /// Work that was paused is picked up where it was left, not redone.
@@ -897,5 +897,105 @@ fn a_chapter_is_worth_what_the_reference_says() {
         read_experience(60_000, 20, 0, 100, 1.0),
         (65, 65),
         "**an hour of reading and a sharp mind**"
+    );
+}
+
+/// **A book is read as an activity, and reading it teaches what the reference says it teaches.**
+///
+/// Reference: `read_activity_actor`'s start and finish (`activity_actor.cpp:1675-1700, 1748-1790`) with `SkillLevel::readBook` (`skill.cpp:430-437`): the lesson's length is the
+/// book's own time, the reader is refused when it has outgrown the book, and finishing it trains the skill by `( level + 1 ) * rng( min, max ) * 100` points.
+#[test]
+fn a_book_is_read_as_an_activity_and_teaches_what_it_is_worth() {
+    use cdda_sim::reading::{Read, begin_read, finish_read};
+    let mut world = World::new();
+    let reader = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let book_kind = cdda_sim::item_registry::Kind {
+        id: "textbook",
+        volume_ml: 1_000,
+        weight_g: 500,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 1.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    };
+    let rock = cdda_sim::item_registry::Kind {
+        id: "rock",
+        ..book_kind
+    };
+    cdda_sim::item_registry::set_item_types(&mut world, &[book_kind, rock]);
+    let textbook = cdda_sim::item_registry::id_of(&mut world, "textbook").expect("the book");
+    let stone = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    cdda_sim::item_registry::set_books(
+        &mut world,
+        &[(
+            textbook,
+            cdda_sim::item_registry::BookFacts {
+                skill: "fabrication".to_owned(),
+                level: 2,
+                req: 0,
+                intel: 8,
+                dark: false,
+                time_turns: 2_000,
+            },
+        )],
+    );
+    cdda_sim::skills_of::set_level(&mut world, reader, "fabrication", 0);
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    let book = cdda_sim::drop_item(&mut world, (0, 0), textbook, 1);
+    world.entity_mut(book).remove::<cdda_sim::Position>();
+    world
+        .entity_mut(book)
+        .insert(cdda_sim::creature::Carried(reader));
+    let pebble = cdda_sim::drop_item(&mut world, (0, 0), stone, 1);
+    // **A rock is not a book**, and a book the reader has outgrown is not worth opening.
+    assert_eq!(
+        begin_read(&mut world, reader, pebble, &names),
+        Read::NotABook
+    );
+    assert_eq!(
+        begin_read(&mut world, reader, book, &names),
+        Read::Started,
+        "**a book at the reader's level starts a lesson**"
+    );
+    // **The lesson is the book's own time**, in the activity the turn loop already spends.
+    let doing = world
+        .get::<cdda_sim::creature::Doing>(reader)
+        .cloned()
+        .expect("a lesson is an activity");
+    assert_eq!(doing.activity, "read", "**the activity is reading**");
+    assert_eq!(
+        doing.moves_total, 200_000,
+        "**two thousand turns of reading**"
+    );
+    assert!(
+        world.get::<cdda_sim::reading::Lesson>(reader).is_some(),
+        "**and the lesson says what it is for**"
+    );
+    // **Reading it through raises the skill**, by the book's own numbers. The draw needs dice: a world without them makes no roll, and the lesson pays nothing rather than a
+    // free minimum.
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(7));
+    let before = cdda_sim::skills_of::level_of(&world, reader, "fabrication");
+    let credited = finish_read(&mut world, reader, 8);
+    assert!(credited.is_some(), "**the lesson pays in knowledge**");
+    let after = cdda_sim::skills_of::level_of(&world, reader, "fabrication");
+    assert!(
+        after > before || cdda_sim::skills_of::exercise_of(&world, reader, "fabrication") > 0,
+        "**and the reader has learned something**: level {before} -> {after}"
+    );
+    // **A reader at the book's level is refused**, which is the reference's `can_train`/level test.
+    cdda_sim::skills_of::set_level(&mut world, reader, "fabrication", 2);
+    eprintln!(
+        "level after set_level = {}",
+        cdda_sim::skills_of::level_of(&world, reader, "fabrication")
+    );
+    world
+        .entity_mut(book)
+        .remove::<cdda_sim::creature::Carried>();
+    assert_eq!(
+        begin_read(&mut world, reader, book, &names),
+        Read::Outgrown,
+        "**a book teaches nothing past its level**"
     );
 }
