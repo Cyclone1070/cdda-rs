@@ -47,6 +47,7 @@ pub mod npc_templates;
 pub mod npcs;
 pub mod outdoors;
 pub mod overmap;
+pub mod overmap_specials_at;
 pub mod proficiencies;
 pub mod radiation;
 pub mod regeneration;

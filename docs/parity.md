@@ -43210,3 +43210,21 @@ why the test's special is two tiles wide.
 
 **Not ported, named in the function's docs**: the reference's EOC condition (`has_eoc`), its `SAFE_AT_WORLDGEN` sweep over the monster spawn radius, and the "must be unexplored" test
 against generated submaps. The first two need subsystems the port does not have; the third needs the submap layer.
+
+## A special put down writes its tiles, turned, and the square remembers it (round 463)
+
+`overmap_special::place` through `overmap::place_special` (`overmap.cpp:7233-7290`) writes each footprint tile at its rotated offset with its terrain turned to face the placement, and
+records every square against the special's id - which is what `overmap_special_at` answers later, for mapgen updates, mission targets and horde destinations.
+
+**The architecture gate caught the first version, and it was right.** `place_special` recorded placements in its own `SpecialPlacements` map keyed by square - a second place to look
+for the truth about a square, which is exactly what `no_component_holds_a_per_square_array` exists to refuse. The fix was not to add the map to the ledger: it was to notice that a
+square is **already** a fact in this store. `OvermapTerrains` now holds an `OvermapTile { terrain, special }`, so "what stands here" and "whose is it" are one entry, one store,
+one answer.
+
+**That is the architecture doing its job.** The reference keeps the two in separate containers because its terrain lives in a layer array and its placements are filled later; the
+port has no such reason, and copying the split would have been importing the reference's structure - the one thing that never comes across.
+
+**Turned ids**: `turn_oter_id` rotates a `_north/_east/_south/_west` suffix by the placement's direction and leaves an id with no facing alone. The test's two-tile footprint facing
+east proves the offset (`(1,0,0)` becomes `(0,1,0)`) and the id (`house_north` becomes `house_east`) in one case; the mutation that keeps the terrain unturned fails it.
+
+**Not ported**: `special_placement_result`'s `joins_used` (the connection graph), the special's monster spawns (the horde), and `SAFE_AT_WORLDGEN` (the safe-zone set).

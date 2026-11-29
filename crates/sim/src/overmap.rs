@@ -21,7 +21,20 @@ pub const SQUARES_PER_OMT: i32 = 24;
 /// own, each tile becomes an entity with this as one of its components, and this map is deleted. Keeping it a map now is what lets a
 /// caller answer the question without inventing a world.
 #[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
-pub struct OvermapTerrains(pub std::collections::BTreeMap<(i32, i32), String>);
+pub struct OvermapTerrains(pub std::collections::BTreeMap<(i32, i32), OvermapTile>);
+
+/// **What one overmap square is**: the terrain standing there and, when a special put it there, which special owns the square.
+///
+/// Reference: the reference keeps the terrain (`overmap::layer[z].terrain`) and the special placements (`overmap::overmap_special_placements`) in two containers because they answer
+/// two questions with two lifetimes. In one store they are **one fact about one square**, and keeping them together is what makes `overmap_special_at` read the same place the
+/// terrain does - a second map keyed by square would be a second source of truth for the same square, which is the one thing the architecture forbids.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OvermapTile {
+    /// The overmap terrain id standing on the square.
+    pub terrain: String,
+    /// The special that placed it, when one did.
+    pub special: Option<String>,
+}
 
 /// Marks the overmap, the way every other singleton is marked.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,8 +50,26 @@ pub const fn tile_of(x: i32, y: i32) -> (i32, i32) {
 pub fn set_terrain(world: &mut World, tile: (i32, i32), terrain: &str) {
     let entity = crate::singletons::singleton::<OvermapTerrains, TheOvermap>(world);
     if let Some(mut terrains) = world.get_mut::<OvermapTerrains>(entity) {
-        terrains.0.insert(tile, terrain.to_owned());
+        let entry = terrains.0.entry(tile).or_default();
+        terrain.clone_into(&mut entry.terrain);
     }
+}
+
+/// Records which special owns a square, which `place_special` does as it writes the special's tiles.
+pub fn set_special(world: &mut World, tile: (i32, i32), special: &str) {
+    let entity = crate::singletons::singleton::<OvermapTerrains, TheOvermap>(world);
+    if let Some(mut terrains) = world.get_mut::<OvermapTerrains>(entity) {
+        let entry = terrains.0.entry(tile).or_default();
+        entry.special = Some(special.to_owned());
+    }
+}
+
+/// Which special owns a square, when one does.
+#[must_use]
+pub fn special_of(world: &World, tile: (i32, i32)) -> Option<String> {
+    let held = crate::singletons::holder::<TheOvermap>(world)
+        .and_then(|holder| world.get::<OvermapTerrains>(holder))?;
+    held.0.get(&tile).and_then(|facts| facts.special.clone())
 }
 
 /// Every tile the overmap holds, with its terrain, in a settled order.
@@ -52,7 +83,7 @@ pub fn tiles(world: &World) -> Vec<((i32, i32), String)> {
     terrains
         .0
         .iter()
-        .map(|(tile, terrain)| (*tile, terrain.clone()))
+        .map(|(tile, facts)| (*tile, facts.terrain.clone()))
         .collect()
 }
 
@@ -67,7 +98,7 @@ pub fn tiles_with_terrain(world: &World, wanted: &str) -> Vec<(i32, i32)> {
     terrains
         .0
         .iter()
-        .filter(|(_, terrain)| terrain.as_str() == wanted)
+        .filter(|(_, facts)| facts.terrain == wanted)
         .map(|(tile, _)| *tile)
         .collect()
 }
@@ -105,7 +136,7 @@ pub fn nearest_with_terrain(
 #[must_use]
 pub fn terrain_at(world: &World, tile: (i32, i32)) -> Option<&str> {
     let terrains = world.get::<OvermapTerrains>(crate::singletons::holder::<TheOvermap>(world)?)?;
-    terrains.0.get(&tile).map(String::as_str)
+    terrains.0.get(&tile).map(|facts| facts.terrain.as_str())
 }
 
 /// A terrain id with its direction and connections taken off.

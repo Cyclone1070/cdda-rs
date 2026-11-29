@@ -173,3 +173,71 @@ pub fn turn_offset(
         Direction::West => (offset.1, -offset.0, offset.2),
     }
 }
+
+/// **Puts a special down**: its tiles become terrain, turned to face the direction it was placed.
+///
+/// Reference: `overmap_special::place` (`overmap.cpp`, reached from `overmap::place_special` at `:7233-7290`): each tile of the footprint is rotated about the special's origin and
+/// its overmap terrain is written there, already turned so the building faces the street. The squares it took are **recorded against the special's id**, which is what
+/// `overmap_special_at` answers from later - a mapgen update, a mission target or a horde's destination asks "what special is here", and the answer is this map.
+///
+/// What is **not** ported, and named rather than guessed: the reference's `special_placement_result` also carries the **joins** it made to roads and subways (`joins_used`), the
+/// special's monster spawns and its `SAFE_AT_WORLDGEN` bookkeeping. Each needs a subsystem the port does not have yet - the connection graph, the horde, and the safe-zone set.
+///
+/// Answers the squares the special took, in the order the data lists its tiles.
+pub fn place_special(
+    world: &mut bevy_ecs::prelude::World,
+    special: &OvermapSpecial,
+    at: (i32, i32, i32),
+    direction: crate::street_layout::Direction,
+) -> Vec<(i32, i32, i32)> {
+    let mut used = Vec::with_capacity(special.overmaps.len());
+    for tile in &special.overmaps {
+        let offset = turn_offset(tile.offset, direction);
+        let square = (at.0 + offset.0, at.1 + offset.1, at.2 + offset.2);
+        let turned = turn_oter_id(&tile.terrain, direction);
+        crate::overmap::set_terrain(world, (square.0, square.1), &turned);
+        used.push(square);
+    }
+    crate::overmap_specials_at::record(world, &special.id, &used);
+    used
+}
+
+/// A terrain id turned to face a direction: `oter_north` becomes `oter_east` for a quarter turn clockwise.
+///
+/// Reference: `oter_t::get_rotated`/`om_direction` on the id's suffix. An id with no direction suffix is left alone - a field does not face anywhere, and the reference does not
+/// invent a suffix for one.
+#[must_use]
+pub fn turn_oter_id(id: &str, direction: crate::street_layout::Direction) -> String {
+    use crate::street_layout::Direction;
+    const SUFFIXES: [(&str, Direction); 4] = [
+        ("_north", Direction::North),
+        ("_east", Direction::East),
+        ("_south", Direction::South),
+        ("_west", Direction::West),
+    ];
+    for (suffix, facing) in SUFFIXES {
+        if let Some(base) = id.strip_suffix(suffix) {
+            // A turn of `n` quarter turns clockwise from where the id faces, in the reference's own order: north, east, south, west.
+            let quarter = |facing: Direction| match facing {
+                Direction::North => 0,
+                Direction::East => 1,
+                Direction::South => 2,
+                Direction::West => 3,
+            };
+            let turned = match (quarter(facing) + quarter(direction)) % 4 {
+                0 => Direction::North,
+                1 => Direction::East,
+                2 => Direction::South,
+                _ => Direction::West,
+            };
+            let suffix = match turned {
+                Direction::North => "_north",
+                Direction::East => "_east",
+                Direction::South => "_south",
+                Direction::West => "_west",
+            };
+            return format!("{base}{suffix}");
+        }
+    }
+    id.to_owned()
+}

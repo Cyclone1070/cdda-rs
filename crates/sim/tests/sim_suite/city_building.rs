@@ -256,3 +256,51 @@ fn a_special_may_only_stand_on_ground_it_allows() {
         "the map's edge keeps one tile clear"
     );
 }
+
+/// **A special put down writes its tiles, turned, and remembers which squares are its own.**
+///
+/// Reference: `overmap_special::place` through `overmap::place_special` (`overmap.cpp:7233-7290`): each tile is written at its rotated offset with its terrain turned to face the
+/// placement, and every square it took is recorded against the special's id, which is what `overmap_special_at` answers later. The two-tile footprint makes the **turn** visible:
+/// facing east, `house_north`'s second tile becomes `house_east` on the square south of the origin.
+#[test]
+fn a_special_put_down_writes_its_tiles_turned_and_remembers_them() {
+    use cdda_content::overmap_special::SpecialTerrain;
+    use cdda_sim::street_layout::Direction;
+
+    let mut special = a_special("house_two", (0, 1000), &[]);
+    special.overmaps = vec![
+        SpecialTerrain {
+            offset: (0, 0, 0),
+            terrain: "house_north".to_owned(),
+            locations: vec!["field".to_owned()],
+        },
+        SpecialTerrain {
+            offset: (1, 0, 0),
+            terrain: "house_north".to_owned(),
+            locations: vec!["field".to_owned()],
+        },
+    ];
+    let mut world = bevy_ecs::prelude::World::new();
+    let used =
+        cdda_sim::city_building::place_special(&mut world, &special, (90, 90, 0), Direction::East);
+    assert_eq!(
+        used,
+        vec![(90, 90, 0), (90, 91, 0)],
+        "**the footprint turned east runs south**"
+    );
+    assert_eq!(
+        cdda_sim::overmap::terrain_at(&world, (90, 91)),
+        Some("house_east"),
+        "and the terrain faces the same way the footprint does"
+    );
+    assert_eq!(
+        cdda_sim::overmap_specials_at::special_at(&world, (90, 91, 0)),
+        Some("house_two".to_owned()),
+        "the square remembers which special it belongs to"
+    );
+    assert_eq!(
+        cdda_sim::overmap_specials_at::special_at(&world, (91, 90, 0)),
+        None,
+        "and a square the special does not own claims nothing"
+    );
+}
