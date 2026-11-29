@@ -335,8 +335,8 @@ pub fn begin_read(
     if facts.skill.is_empty() || facts.skill == "null" {
         return Read::NoSkill;
     }
-    // **The skill store is `skills_of`'s**, which is the one that carries a level *and* its exercise. `creature::skill_level` reads a second map of bare numbers, and the two can
-    // disagree - see the note in `docs/parity.md` for round 434; this call uses the store every practice goes through.
+    // **The skill store is `skills_of`'s**, and since round 435 it is the only one: the creature module used to carry a second map of bare levels, and the architecture gate
+    // `a_skill_is_stored_once` now keeps it from coming back.
     let knowledge = crate::skills_of::level_of(world, reader, &facts.skill);
     let has_skill = world
         .get::<crate::skills_of::Skills>(reader)

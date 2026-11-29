@@ -805,3 +805,38 @@ fn process_state_is_ledgered_and_the_ledger_may_only_shrink() {
         found.len()
     );
 }
+
+/// **A skill is stored once.** The port had two components called `Skills` - one of bare levels and one of a level and its exercise - and two functions answering "what is this
+/// creature's level". A creature could be a swordsman to one rule and a novice to another, which is the second source of truth the architecture forbids. This ledger keeps it from
+/// coming back: exactly one file may define it.
+#[test]
+fn a_skill_is_stored_once() {
+    let definers: Vec<String> = sources()
+        .into_iter()
+        .filter(|(_, text)| text.contains("pub struct Skills("))
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(
+        definers.len(),
+        1,
+        "**one component, one store**: {definers:?}"
+    );
+    assert!(
+        definers[0].ends_with("skills_of.rs"),
+        "**and it is the one every practice writes**: {definers:?}"
+    );
+    // **And no second answerer**: the level is asked of `skills_of` from everywhere, including the creature module that used to answer it from its own map.
+    let duel = sources()
+        .into_iter()
+        .filter(|(path, text)| {
+            text.contains("skills.0.get(skill).copied()")
+                && !text.contains("skills_of")
+                && !path.ends_with("skills_of.rs")
+        })
+        .map(|(path, _)| path)
+        .collect::<Vec<_>>();
+    assert!(
+        duel.is_empty(),
+        "**nothing reads a bare level map of its own**: {duel:?}"
+    );
+}

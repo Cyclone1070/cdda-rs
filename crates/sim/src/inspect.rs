@@ -48,7 +48,7 @@ named_components! {
     "Dodge" => crate::creature::Dodge,
     "MeleeAttack" => crate::creature::MeleeAttack,
     "AttackCost" => crate::creature::AttackCost,
-    "Exercise" => crate::creature::Exercise,
+    "Skills" => crate::skills_of::Skills,
     "Stamina" => crate::creature::Stamina,
     "Morale" => crate::creature::Morale,
     "Anger" => crate::creature::Anger,

@@ -566,11 +566,7 @@ fn a_gun_and_a_shooter_compose_the_dispersion_a_shot_starts_with() {
     world
         .entity_mut(shooter)
         .insert(cdda_sim::creature::Perception { base: 20 });
-    world.entity_mut(shooter).insert(cdda_sim::creature::Skills(
-        [("gun".to_owned(), 10), ("pistol".to_owned(), 10)]
-            .into_iter()
-            .collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, shooter, &[("gun", 10), ("pistol", 10)]);
     let master = cdda_sim::dispersion::shotmaker_for(&world, shooter, &launcher, 18.0);
     assert_eq!(
         master.gun_skill, 10,

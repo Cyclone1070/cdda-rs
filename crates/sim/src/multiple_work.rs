@@ -388,7 +388,7 @@ fn read_attention(world: &mut bevy_ecs::prelude::World, npc: bevy_ecs::prelude::
             };
             let knowledge = crate::creature::skill_level(world, npc, &book.skill);
             let has_skill = world
-                .get::<crate::creature::Skills>(npc)
+                .get::<crate::skills_of::Skills>(npc)
                 .is_some_and(|skills| skills.0.contains_key(&book.skill));
             // The book is taken as identified: a book nobody has looked at is still a book with a skill, and the reference's `CantDetermine` is about the reader's knowledge of the
             // *type*, not about what the book teaches.

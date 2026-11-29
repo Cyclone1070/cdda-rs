@@ -42804,3 +42804,19 @@ tables and the counts said five.
 
 **A process failure worth recording**: a mutation script aborted after writing its first mutation and before restoring, and the full gate ran against the mutated tree - three
 failures, one of them my own rule. **Never run the gate while a mutation harness is mid-flight**; the harness restores in a `finally`, and the gate waits for it.
+
+## One skill store (round 435)
+
+The port had **two `Skills` components** and two answerers: `creature::Skills` (a bare map of levels) with `creature::skill_level`, and `skills_of::Skills` (a level with its
+exercise) with `skills_of::level_of`. A creature could be a swordsman to one rule and a novice to another, and the reading activity found it by disagreeing with the crafting one.
+
+**`creature::Skills` and `creature::Exercise` are gone.** Their exercise lived in a second map beside the level; it is `SkillLevel`'s own field now, and `creature::practise_skill`
+writes the level and its exercise into the one component the way every other practice does. `creature::skill_level` delegates to `skills_of::level_of` instead of reading a map of
+its own.
+
+**A behaviour consequence, found by the tests rather than assumed**: the old `Exercise` map was read **raw**, while `SkillLevel::exercise( false )` divides by `100 * ( level + 1 )^2`.
+Two tests that asked "did twenty blows teach anything" started answering zero, because one beginner's blow reports as nothing even though it is worth something. The port gained
+`raw_exercise_of` for the question those tests actually ask - and that is the reference's own distinction between `_exercise` and `exercise( false )` (`skill.h:133,183`).
+
+**A new architecture gate**: `a_skill_is_stored_once` - one file may define `pub struct Skills(`, and no file may read a bare level map of its own. The gate caught its own first
+draft (it flagged the definer), which is the right way for a ledger to fail.

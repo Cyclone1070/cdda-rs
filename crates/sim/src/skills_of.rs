@@ -129,3 +129,24 @@ pub fn train_knowledge(
     }
     points
 }
+
+/// Gives a creature several levels at once, which is what a scenario or a test means when it hands over a table.
+///
+/// The same store as [`set_level`], in the order given, so what it writes and what [`level_of`] reads cannot disagree.
+pub fn set_levels(world: &mut World, creature: Entity, levels: &[(&str, i32)]) {
+    for (skill, level) in levels {
+        set_level(world, creature, skill, *level);
+    }
+}
+
+/// The **raw** exercise behind a skill, before it is reported against the level's divisor.
+///
+/// `SkillLevel::raw_exercise` (`skill.h:133`) rather than `exercise( false )`: a single blow is worth a few points of exercise and the reported figure divides by
+/// `100 * ( level + 1 )^2`, so a beginner's one blow reports as zero even though something was learnt. A caller that asks "did this teach anything" means the raw number.
+#[must_use]
+pub fn raw_exercise_of(world: &World, creature: Entity, skill: &str) -> i32 {
+    world
+        .get::<Skills>(creature)
+        .and_then(|skills| skills.0.get(skill).map(SkillLevel::raw_exercise))
+        .unwrap_or(0)
+}

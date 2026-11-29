@@ -2307,9 +2307,7 @@ fn a_building_site() -> (World, bevy_ecs::prelude::Entity, u32, u32) {
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
     // **He knows the trade and has nothing in his hands**: the two are separate questions and the test asks them separately.
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        [("fabrication".to_owned(), 1)].into_iter().collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, vlad, &[("fabrication", 1)]);
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
         activity: "ACT_MULTIPLE_CONSTRUCTION".to_owned(),
         moves_left: 0,
@@ -2705,9 +2703,7 @@ fn a_reader_and_its_books() -> (
     );
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        [("fabrication".to_owned(), 0)].into_iter().collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, vlad, &[("fabrication", 0)]);
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
         activity: "ACT_MULTIPLE_READ".to_owned(),
         moves_left: 0,
@@ -2764,9 +2760,7 @@ fn reading_wants_a_book_it_can_learn_from() {
         "**a book he can still learn from is**"
     );
     // **A book he has mastered is not worth reading**: the reference's mastery gate is `knowledge >= level`, so exactly the level the book teaches is already too much.
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        [("fabrication".to_owned(), 2)].into_iter().collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, vlad, &[("fabrication", 2)]);
     assert!(
         !cdda_sim::multiple_work::can_work_at(
             &mut world,
@@ -2848,9 +2842,7 @@ fn repairing_wants_a_damaged_part_and_the_skill_to_fix_it() {
     cdda_sim::PositionIndex::rebuild(&mut world);
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        std::collections::BTreeMap::default(),
-    ));
+    // no skills
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
         activity: "ACT_VEHICLE_REPAIR".to_owned(),
         moves_left: 0,
@@ -2880,9 +2872,7 @@ fn repairing_wants_a_damaged_part_and_the_skill_to_fix_it() {
         ),
         "**but a mechanic is what an engine asks for**"
     );
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        [("mechanics".to_owned(), 2)].into_iter().collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, vlad, &[("mechanics", 2)]);
     assert!(
         cdda_sim::multiple_work::can_work_at(
             &mut world,
@@ -2965,9 +2955,7 @@ fn taking_a_part_off_wants_a_removable_part_and_the_skill() {
     cdda_sim::PositionIndex::rebuild(&mut world);
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (0, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        std::collections::BTreeMap::default(),
-    ));
+    // no skills
     world.entity_mut(vlad).insert(cdda_sim::creature::Doing {
         activity: "ACT_VEHICLE_DECONSTRUCTION".to_owned(),
         moves_left: 0,
@@ -2986,9 +2974,7 @@ fn taking_a_part_off_wants_a_removable_part_and_the_skill() {
         ),
         "**an engine is not taken off by a hand that has never held a wrench**"
     );
-    world.entity_mut(vlad).insert(cdda_sim::creature::Skills(
-        [("mechanics".to_owned(), 3)].into_iter().collect(),
-    ));
+    cdda_sim::skills_of::set_levels(&mut world, vlad, &[("mechanics", 3)]);
     assert!(
         cdda_sim::multiple_work::can_work_at(
             &mut world,

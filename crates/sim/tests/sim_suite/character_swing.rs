@@ -154,8 +154,6 @@ fn a_knife_draws_blood_and_empty_hands_do_not() {
 /// point a level to every weapon, which is why a survivor who has practised anything at all is better with a rock than one who has not.
 #[test]
 fn a_practised_hand_aims_better_by_the_weapons_own_skill() {
-    use std::collections::BTreeMap;
-
     let (mut world, _null, rock, knife) = world_with_kinds();
     let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
     world
@@ -172,13 +170,7 @@ fn a_practised_hand_aims_better_by_the_weapons_own_skill() {
         "two points of dexterity less one of balance, and no skill at all"
     );
 
-    // Bashing three and melee four: three tenths a level of bashing and five a level of melee.
-    world
-        .entity_mut(survivor)
-        .insert(cdda_sim::creature::Skills(BTreeMap::from([
-            ("bashing".to_owned(), 3),
-            ("melee".to_owned(), 4),
-        ])));
+    cdda_sim::skills_of::set_levels(&mut world, survivor, &[("bashing", 3), ("melee", 4)]);
     assert_eq!(
         cdda_sim::creature::blow_from_what_the_character_holds(&world, survivor).accuracy_tenths,
         10 + 10 + 20,
@@ -281,10 +273,7 @@ fn a_landed_blow_teaches_the_skill_it_used() {
         cdda_sim::creature::swing_what_the_character_holds(&mut world, survivor, victim);
     }
     let stabbing = cdda_sim::creature::skill_level(&world, survivor, "stabbing");
-    let exercise = world
-        .get::<cdda_sim::creature::Exercise>(survivor)
-        .and_then(|banked| banked.0.get("stabbing").copied())
-        .unwrap_or(0);
+    let exercise = cdda_sim::skills_of::raw_exercise_of(&world, survivor, "stabbing");
     assert!(
         stabbing > 0 || exercise > 0,
         "twenty blows teach something: level {stabbing}, exercise {exercise}"
@@ -325,10 +314,7 @@ fn a_blow_that_misses_still_teaches_the_skill_it_swung_with() {
         Some(10_000),
         "nothing landed, which is what makes this a test about missing"
     );
-    let exercise = world
-        .get::<cdda_sim::creature::Exercise>(survivor)
-        .and_then(|banked| banked.0.get("stabbing").copied())
-        .unwrap_or(0);
+    let exercise = cdda_sim::skills_of::raw_exercise_of(&world, survivor, "stabbing");
     assert!(
         exercise > 0,
         "twenty misses still teach: exercise {exercise}"
@@ -805,13 +791,7 @@ fn a_critical_swing_hurts_more() {
     for critical in [false, true] {
         let (mut world, _null, _rock, sword) = world_with_kinds();
         let swinger = cdda_sim::spawn_player(&mut world, (0, 0), 80, 0);
-        // **The crit skill the reference reads is the one the weapon's biggest damage type trains**: this sword stabs, so it is `stabbing`, and a stab critical's bonus is the one that grows
-        // with skill (`melee.cpp:1360-1362`).
-        world.entity_mut(swinger).insert(cdda_sim::creature::Skills(
-            [("melee".to_owned(), 10), ("stabbing".to_owned(), 10)]
-                .into_iter()
-                .collect(),
-        ));
+        cdda_sim::skills_of::set_levels(&mut world, swinger, &[("melee", 10), ("stabbing", 10)]);
         world
             .entity_mut(swinger)
             .insert(cdda_sim::creature::Wielding(sword))
@@ -851,11 +831,7 @@ fn an_armoured_victim_feels_a_critical_more() {
     for critical in [false, true] {
         let (mut world, _null, _rock, sword) = world_with_kinds();
         let swinger = cdda_sim::spawn_player(&mut world, (0, 0), 80, 0);
-        world.entity_mut(swinger).insert(cdda_sim::creature::Skills(
-            [("melee".to_owned(), 10), ("stabbing".to_owned(), 10)]
-                .into_iter()
-                .collect(),
-        ));
+        cdda_sim::skills_of::set_levels(&mut world, swinger, &[("melee", 10), ("stabbing", 10)]);
         world
             .entity_mut(swinger)
             .insert(cdda_sim::creature::Wielding(sword))

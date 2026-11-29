@@ -1196,13 +1196,9 @@ fn a_burst_trains_the_skills_it_should_and_a_flagged_weapon_trains_none() {
             2,
             "two shots were asked for and the gun was loaded"
         );
-        let banked = world
-            .get::<cdda_sim::creature::Exercise>(shooter)
-            .cloned()
-            .unwrap_or_default();
         (
-            banked.0.get("gun").copied().unwrap_or(0),
-            banked.0.get("rifle").copied().unwrap_or(0),
+            cdda_sim::skills_of::raw_exercise_of(&world, shooter, "gun"),
+            cdda_sim::skills_of::raw_exercise_of(&world, shooter, "rifle"),
         )
     };
 

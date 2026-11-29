@@ -3190,9 +3190,6 @@ pub struct AttackCost(pub i32);
 /// Reference: `Character::get_skill_level` (`character.cpp`) reads `_skills`, a map from skill id to a level whose experience is tracked separately. The port keeps the level
 /// alone: nothing practises a skill yet, so an exercise table would be a structure with no rule behind it. A creature with no [`Skills`] answers zero for every skill, the same
 /// convention the stats use.
-#[derive(Component, Debug, Clone, Default)]
-pub struct Skills(pub std::collections::BTreeMap<String, i32>);
-
 /// Which skill the thing in hand trains, if it trains any.
 fn weapon_skill_of(world: &World, holder: Entity) -> Option<&'static str> {
     let kind = world.get::<Wielding>(holder)?.0;
@@ -3452,46 +3449,38 @@ pub fn stamina_ratio(world: &World, entity: Entity) -> f64 {
 ///
 /// Reference: `SkillLevel::_exercise` (`skill.h`), which the reference keeps beside the level and the knowledge track. The port keeps the level in [`Skills`] and the exercise
 /// here, because a level is what every rule reads and the exercise is only ever spent to buy one.
-#[derive(Component, Debug, Clone, Default)]
-pub struct Exercise(pub std::collections::BTreeMap<String, i32>);
-
 /// Practises a skill: the exercise grows and buys whatever levels it can.
 ///
 /// Reference: `Character::practice` reaches `SkillLevel::train` and then `on_exercise_change` (`skill.cpp:450-479`). The amount is the caller's, because what a swing is worth
 /// depends on whether it landed - `melee_train( *this, 2, std::min( 5, skill_training_cap ), ... )` after a hit (`melee.cpp:2222`).
+/// **One store**: the level and its exercise live in [`crate::skills_of::Skills`], which is the same component every other practice in the port writes. This function used to keep
+/// its own map of levels and a second map of exercise, so a creature could be a swordsman to one rule and a novice to another; there is one answer now.
 pub fn practise_skill(world: &mut World, entity: Entity, skill: &str, amount: i32) {
     if amount <= 0 {
         return;
     }
-    let level = skill_level(world, entity, skill);
-    let exercise = world
-        .get::<Exercise>(entity)
-        .and_then(|banked| banked.0.get(skill).copied())
-        .unwrap_or(0);
-    let (new_level, new_exercise) = crate::skills::practise(level, exercise, amount);
-    if let Some(mut skills) = world.get_mut::<Skills>(entity) {
-        skills.0.insert(skill.to_owned(), new_level);
+    let mut entry = world
+        .get::<crate::skills_of::Skills>(entity)
+        .and_then(|skills| skills.0.get(skill).copied())
+        .unwrap_or_default();
+    let (new_level, new_exercise) =
+        crate::skills::practise(entry.level(), entry.raw_exercise(), amount);
+    entry.level_to(new_level);
+    entry.set_exercise(new_exercise, true);
+    if let Some(mut skills) = world.get_mut::<crate::skills_of::Skills>(entity) {
+        skills.0.insert(skill.to_owned(), entry);
     } else {
-        world.entity_mut(entity).insert(Skills(
-            [(skill.to_owned(), new_level)].into_iter().collect(),
-        ));
-    }
-    if let Some(mut banked) = world.get_mut::<Exercise>(entity) {
-        banked.0.insert(skill.to_owned(), new_exercise);
-    } else {
-        world.entity_mut(entity).insert(Exercise(
-            [(skill.to_owned(), new_exercise)].into_iter().collect(),
-        ));
+        let mut fresh = crate::skills_of::Skills::default();
+        fresh.0.insert(skill.to_owned(), entry);
+        world.entity_mut(entity).insert(fresh);
     }
 }
 
 /// How far a creature has practised a skill.
 #[must_use]
 pub fn skill_level(world: &World, entity: Entity, skill: &str) -> i32 {
-    world
-        .get::<Skills>(entity)
-        .and_then(|skills| skills.0.get(skill).copied())
-        .unwrap_or(0)
+    // **One answer**: the level comes from the store every practice writes, so a test, a swing and a recipe cannot disagree about what a creature knows.
+    crate::skills_of::level_of(world, entity, skill)
 }
 
 /// What a character is holding out to hit with, as the kind of thing it is.
