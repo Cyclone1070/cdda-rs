@@ -6,24 +6,60 @@ use cdda_content::overmap_special::{load_specials, read_special};
 use cdda_json::Value;
 
 fn specials() -> Vec<cdda_content::overmap_special::OvermapSpecial> {
+    // **The whole data tree, not one directory.** The reference's loader takes every JSON file the game loads and keeps the objects whose type is `overmap_special`; where a
+    // file sits is not a rule. A loader that reads one directory reads 258 of the 292 core specials and none of the ones filed elsewhere, which is what this used to do.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../references/Cataclysm-DDA/data/json/overmap/overmap_special");
-    let mut documents = Vec::new();
-    let mut paths: Vec<_> = std::fs::read_dir(&root)
-        .expect("the specials directory")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
+        .join("../../references/Cataclysm-DDA/data/json");
+    let mut paths: Vec<_> = walk(&root)
+        .into_iter()
         .filter(|path| {
             path.extension()
                 .is_some_and(|extension| extension == "json")
         })
         .collect();
     paths.sort();
+    let mut documents = Vec::new();
     for path in paths {
-        let bytes = std::fs::read(&path).expect("a specials file");
-        documents.push(cdda_json::parse(&bytes).expect("valid json"));
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(parsed) = cdda_json::parse(&bytes) else {
+            continue;
+        };
+        // Only files that mention the type are handed over: parsing three thousand files into documents the loader would then reject is work with no answer.
+        if serde_mentions_special(&parsed) {
+            documents.push(parsed);
+        }
     }
     load_specials(&documents)
+}
+
+/// Whether a parsed document holds anything of type `overmap_special`.
+fn serde_mentions_special(document: &Value) -> bool {
+    let entries: &[Value] = match document {
+        Value::Array(entries) => entries,
+        other => std::slice::from_ref(other),
+    };
+    entries.iter().any(|entry| {
+        matches!(entry, Value::Object(fields) if fields.get("type") == Some(&Value::Str("overmap_special".to_owned())))
+    })
+}
+
+/// Every file under a directory, deeply.
+fn walk(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return found;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(walk(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
 }
 
 #[test]
@@ -31,8 +67,8 @@ fn every_special_in_the_reference_is_read() {
     let specials = specials();
     assert_eq!(
         specials.len(),
-        258,
-        "the corpus holds 258 specials across eleven files"
+        292,
+        "the corpus holds 292 specials across the whole data tree"
     );
     assert!(
         specials.iter().all(|special| !special.id.is_empty()),
@@ -43,12 +79,12 @@ fn every_special_in_the_reference_is_read() {
         .iter()
         .filter(|special| special.subtype.as_deref() == Some("mutable"))
         .count();
-    assert_eq!(mutable, 2, "two mutable specials");
+    assert_eq!(mutable, 19, "nineteen mutable specials");
     let with_tiles = specials
         .iter()
         .filter(|special| !special.overmaps.is_empty())
         .count();
-    assert_eq!(with_tiles, 256, "and 256 have a fixed shape of tiles");
+    assert_eq!(with_tiles, 271, "and 271 have a fixed shape of tiles");
 }
 
 #[test]
@@ -75,7 +111,7 @@ fn placement_rules_are_read_and_defaulted_the_reference_way() {
     let rotatable = specials.iter().filter(|special| special.rotate).count();
     assert_eq!(
         rotatable,
-        258 - 15,
+        292 - 15,
         "fifteen specials refuse to rotate, and the rest may"
     );
     // One special states `[-1, 1000]` explicitly, which is also the default, so the count of *differing* values is
@@ -85,14 +121,14 @@ fn placement_rules_are_read_and_defaulted_the_reference_way() {
         .filter(|special| special.city_distance != (-1, 1000))
         .count();
     assert_eq!(
-        with_distance, 225,
-        "225 differ from the default, 226 state it"
+        with_distance, 251,
+        "251 differ from the default across the whole tree"
     );
     let with_sizes = specials
         .iter()
         .filter(|special| special.city_sizes != (0, 1000))
         .count();
-    assert_eq!(with_sizes, 131, "131 state a city size range");
+    assert_eq!(with_sizes, 154, "154 state a city size range");
     // Twenty-six specials may **never** be placed on their own: they exist to be reached from somewhere else (the
     // world itself, a campus's parts), and their occurrences are `[0, 0]`. Reading that as "rare" rather than "never"
     // would put a campus in every town.
@@ -100,7 +136,7 @@ fn placement_rules_are_read_and_defaulted_the_reference_way() {
         .iter()
         .filter(|special| special.occurrences == (0, 0))
         .count();
-    assert_eq!(never, 26, "twenty-six are placed only by something else");
+    assert_eq!(never, 42, "forty-two are placed only by something else");
 }
 
 #[test]
@@ -128,7 +164,7 @@ fn connections_are_read_with_their_offsets() {
         .iter()
         .filter(|special| !special.connections.is_empty())
         .count();
-    assert_eq!(with_connections, 155, "155 specials join the road network");
+    assert_eq!(with_connections, 156, "156 specials join the road network");
     let highway = specials
         .iter()
         .find(|special| !special.connections.is_empty())
@@ -199,7 +235,7 @@ fn every_special_the_port_reads_is_one_the_reference_has() {
     );
     assert_eq!(
         ours.len(),
-        258,
-        "and the port reads 258 of them today, which is the gap this test leaves named rather than closed"
+        292,
+        "and the port reads every one of the reference's 292 core specials"
     );
 }

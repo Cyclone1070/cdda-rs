@@ -43163,3 +43163,16 @@ the next round's work, and it is a directory list, not a rule.
 
 **The lesson is the one this project keeps re-learning**: before porting something, read the tree that is already there. The dump was still the right thing to take - it is what turned
 "the loader exists" into "the loader is missing two thirds of the reference".
+
+## The specials loader reads the whole tree, not one directory (round 460)
+
+The port's reader was pointed at `data/json/overmap/overmap_special` and read **258** of the reference's **292** core specials. The reference has no such rule: its loader takes every
+JSON file the game loads and keeps the objects whose type is `overmap_special`; where a file sits is not part of the data's meaning. The helper now walks `data/json` and reads **292**.
+
+**Six counts moved, and each is a fact about the tree rather than a threshold relabelled**: rotatable 243 -> 277 (still fifteen refuse), `city_distance` differing from the default
+225 -> 251, `city_sizes` 131 -> 154, never-placed `[0, 0]` 26 -> 42, road connections 155 -> 156, mutable 2 -> 19, fixed shapes 256 -> 271. A count that moves when the set it
+counts grows is working; one that does not would mean the new files carried nothing.
+
+**The dump and the data now disagree in a way worth writing down.** The reference's registry holds **742**; the core data tree declares **292**. The difference is not missing files: the
+reference creates `FakeSpecial_*` entries at runtime from region settings, so a dump of the registry is *not* the same set as the data. The dump is still the only place to ask
+"does the reference have this id", which is what the cross-check test uses it for.
