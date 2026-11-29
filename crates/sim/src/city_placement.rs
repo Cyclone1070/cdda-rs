@@ -7,8 +7,8 @@
 //! **What is ported** is the count, the size and the centre: `roll_remainder` over the coverage formula, the size ladder (tiny, small, large, huge), the clip to
 //! `[2, 55]`, the centre drawn inside the map, the refusal to build on a tile that is already something, and the intersection the centre becomes.
 //!
-//! **What is not** is `build_city_street` (`:6148-6154`) - the street grid and the buildings it hangs off it - and `city::merge`, the rule that two cities too close become
-//! one. Both are named here rather than half-done: a city without streets is a place, not a town, and the streets are the next layer down.
+//! **What is not** is `build_city_street` (`:6148-6154`) - the street grid and the buildings it hangs off it - which is named here rather than half-done: a city without streets is a
+//! place, not a town. The city-set half is ported beside the placement, in [`crate::cities::fill_enclosed_tiles`].
 
 use bevy_ecs::prelude::*;
 

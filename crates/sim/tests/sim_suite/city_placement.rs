@@ -170,3 +170,33 @@ fn a_city_is_never_smaller_than_two() {
     }
     assert!(seen > 0, "the test saw {seen} cities, so it is not vacuous");
 }
+
+/// **A hole inside a city becomes city; an area that reaches the edge does not.**
+///
+/// Reference: `overmap::flood_fill_city_tiles` (`overmap.cpp:4276-4316`): the overmap's city pass ends by flooding every non-city area and marking the ones that cannot reach
+/// the map's edge as city too - "they are enclosed, and so should be considered part of the city". A town laid out as a ring has a middle that no street touches; without this
+/// rule the middle is not the town, and every building placed there is placed outside it.
+#[test]
+fn an_enclosed_hole_between_city_tiles_becomes_city_and_the_open_ground_does_not() {
+    let mut world = World::new();
+    // A five-by-five ring at the overmap's corner plus a hole at its centre, and open ground everywhere else.
+    let side = 9;
+    let mut ring = Vec::new();
+    for step in 0..5 {
+        ring.push((0, step));
+        ring.push((step, 0));
+        ring.push((4, step));
+        ring.push((step, 4));
+    }
+    cdda_sim::cities::set_tiles(&mut world, ring);
+    let added = cdda_sim::cities::fill_enclosed_tiles(&mut world, side);
+    assert_eq!(added, 9, "**the ring's inside is three by three**");
+    assert!(
+        cdda_sim::cities::is_in_city(&world, (2, 2)),
+        "the middle of the ring is the town's own ground"
+    );
+    assert!(
+        !cdda_sim::cities::is_in_city(&world, (8, 8)),
+        "and the corner of the overmap, which can reach the edge, is not"
+    );
+}

@@ -43071,3 +43071,16 @@ mutation (run every match) passed. What distinguishes them is **how many times t
 
 That is the fourth time this pattern has appeared in the last ten rounds, and the shape is always the same: an assertion on the *return* of a rule instead of on its *effect*. A return
 value that is `Done` when it should not be is invisible; a count of what happened is not.
+
+## The holes inside a city are the city (round 454)
+
+`overmap::place_cities` ends with `flood_fill_city_tiles` (`overmap.cpp:4276-4316`): every area of non-city tiles that **cannot reach the overmap's edge** is enclosed by the town and
+becomes town ground too. The port has had `cities::set_tiles` and `is_in_city` for a while and nothing that filled the holes, so a ring-shaped town had a middle that was not town.
+
+`cities::fill_enclosed_tiles` walks the overmap in the reference's own order (y, then x), floods four-connectedly from each unvisited non-city tile, and marks the area when the
+flood never leaves the map. **The test's mutation is the rule itself**: marking every area regardless of the edge takes the answer from 9 tiles to 65, which is what "the edge does
+not count" means in one number.
+
+**A claim in the module's own docs was wrong, and is corrected**: it said `city::merge` was unported. There is no `city::merge` at this baseline - `city.h` has no such function and
+`place_cities` fuses nothing - so the gap was a guess about a later version, recorded as if it were a fact about this one. The street grid (`build_city_street`) is the real remaining
+gap in this module.
