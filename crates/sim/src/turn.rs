@@ -45,6 +45,23 @@ pub enum TurnStage {
     Light,
 }
 
+impl TurnStage {
+    /// **The order the stages run in**, and the one declaration of it: the schedule chains these and the gate that guards the turn reads the same list.
+    ///
+    /// Reference: `do_turn.cpp:642-655`, whose own comments depend on the sequence. A port that let the order live in the shape of a tuple literal would have nothing to check
+    /// it against.
+    pub const ORDER: [Self; 8] = [
+        Self::Scheduled,
+        Self::Scent,
+        Self::Sounds,
+        Self::Falling,
+        Self::Vehicles,
+        Self::Fields,
+        Self::Creatures,
+        Self::Light,
+    ];
+}
+
 /// Where the smell comes from this turn: the character, standing at `center`, depositing `deposit`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Component)]
 pub struct ScentSource {
@@ -113,17 +130,24 @@ pub fn trace_of(world: &mut World) -> Vec<TurnStage> {
 /// **One list, two consumers.** [`environment_schedule`] turns it into a bevy schedule, and [`run_turn`]'s profile path calls the same entries in the same order, so a
 /// stage added or moved here is added or moved for both. The alternative - a second list in the profiler - is how a measurement starts lying about the thing it measures.
 /// One stage: its name, the system, and the set it runs in.
-type Stage = (&'static str, fn(&mut World), TurnStage);
+pub type Stage = (&'static str, fn(&mut World), TurnStage);
 
-const STAGES: &[Stage] = &[
+/// **Every system a turn runs, in the order the stages run them**, which is the list both the schedule and the profiler walk.
+///
+/// The order of this list is not free: it must not go backwards through [`TurnStage::ORDER`], because the profiler runs the entries directly while the schedule runs them by set,
+/// and an entry out of place makes the two disagree about what a turn is. `a_turn_has_one_order` is the gate that checks it.
+pub const STAGES: &[Stage] = &[
     ("scheduled", scheduled_stage, TurnStage::Scheduled),
     ("scent", scent_stage, TurnStage::Scent),
     ("sounds", sounds_stage, TurnStage::Sounds),
-    ("needs", needs_stage, TurnStage::Creatures),
-    ("digest", digest_stage, TurnStage::Creatures),
+    // **In the order the schedule runs them, not the order they were written.** `needs`, `digest`, `jobs` and `walk` are all in the creatures stage, and this list used to
+    // put them before the falling, the vehicles and the fields - so the profiler measured a turn nobody plays. A list that is a second order for the same turn is exactly the
+    // second source of truth this port is not allowed to have.
     ("falling", falling_stage, TurnStage::Falling),
     ("vehicles", vehicles_stage, TurnStage::Vehicles),
     ("fields", fields_stage, TurnStage::Fields),
+    ("needs", needs_stage, TurnStage::Creatures),
+    ("digest", digest_stage, TurnStage::Creatures),
     // **Steps happen before the monsters act**, and inside the creatures stage, because `do_turn.cpp`'s creature phase is where every creature spends its turn - a survivor's
     // step is not an environment stage of its own.
     // **A job spends its turn before the steps are taken**, because the step a job decides is the step this turn walks: the reference's activity `do_turn` runs in the creature
@@ -151,21 +175,14 @@ pub fn schedules_built() -> usize {
 pub fn environment_schedule() -> Schedule {
     SCHEDULES.with(|count| count.set(count.get() + 1));
     let mut schedule = Schedule::default();
-    schedule.configure_sets(
-        (
-            // **`Scheduled` is part of the chain**, not a set that happens to run first: it was missing here, so the due events floated free and the executor was within its
-            // rights to run the scent before them - which it did the moment a system was added to the creatures stage.
-            TurnStage::Scheduled,
-            TurnStage::Scent,
-            TurnStage::Sounds,
-            TurnStage::Falling,
-            TurnStage::Vehicles,
-            TurnStage::Fields,
-            TurnStage::Creatures,
-            TurnStage::Light,
-        )
-            .chain(),
-    );
+    // **The chain comes from [`TurnStage::ORDER`]**, not from a literal here: the order is declared once and both the scheduler and the gate that reads it use that declaration.
+    // **`Scheduled` is part of the chain**, not a set that happens to run first: it was missing here once, so the due events floated free and the executor was within its rights
+    // to run the scent before them - which it did the moment a system was added to the creatures stage.
+    for pair in TurnStage::ORDER.windows(2) {
+        if let [before, after] = pair {
+            schedule.configure_sets((*before, *after).chain());
+        }
+    }
     for (_, system, set) in STAGES {
         schedule.add_systems(system.in_set(*set));
     }

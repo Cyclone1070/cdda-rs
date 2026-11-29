@@ -42919,3 +42919,15 @@ answer while using its own shape.
 
 **A hypothesis that was wrong, recorded**: I expected a bug - worn things invisible to crafting - and the test said `NotInHand` instead, because wearing requires the thing in hand.
 The test that had been written to catch a bug became the test that pins the invariant. **Mutation-checked**: making `put_on` remove `Carried` fails it.
+
+## A turn has one order (round 443)
+
+The turn's stages were declared in `TurnStage`, chained in `environment_schedule`, and then **walked again** by the profiler from a flat list - and the flat list was in a different
+order: `needs`, `digest`, `jobs` and `walk` sat before the falling, the vehicles and the fields, so `CDDA_TURN_PROFILE=1` measured a turn nobody plays while the schedule ran the real
+one.
+
+**The order is declared once now**, as `TurnStage::ORDER`; the schedule's chain is built from it, and **`a_turn_has_one_order`** checks that the flat list never goes backwards
+through it and that every declared stage has at least one system. A second order for one turn is the same defect as a second store, and it hides better because both orders "work".
+
+**Mutation-checked**: putting `needs` and `digest` back where they were fails the gate by naming the stage and the order. **A count guards the check**: twelve systems over eight
+stages, so a list that shrank to nothing cannot pass.

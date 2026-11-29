@@ -980,3 +980,40 @@ fn being_inside_something_is_one_relation() {
         "**the one relation answers for both kinds of container**"
     );
 }
+
+/// **A turn has one order.** The stages run in [`TurnStage::ORDER`], the schedule chains that list, and the flat list the profiler walks has to agree with it. It did not:
+/// `needs`, `digest`, `jobs` and `walk` sat before the falling, the vehicles and the fields, so the profile path ran a turn nobody plays while the schedule ran the real one.
+///
+/// A second order for one turn is the same defect as a second store, and it hides better, because both orders "work".
+#[test]
+fn a_turn_has_one_order() {
+    use cdda_sim::turn::{STAGES, TurnStage};
+
+    // **The flat list may not go backwards through `ORDER`**: every stage's set must be at or after the previous one's.
+    let rank = |set: TurnStage| {
+        TurnStage::ORDER
+            .iter()
+            .position(|ordered| *ordered == set)
+            .expect("every stage in the list is a declared stage")
+    };
+    let mut previous = 0;
+    for (name, _, set) in STAGES {
+        let here = rank(*set);
+        assert!(
+            here >= previous,
+            "**{name} runs in {set:?}, which {ORDER:?} puts before the stage above it**",
+            ORDER = TurnStage::ORDER
+        );
+        previous = here;
+    }
+    // **And every declared stage has at least one system**, or the chain would be a claim about a stage that does nothing.
+    for stage in TurnStage::ORDER {
+        assert!(
+            STAGES.iter().any(|(_, _, set)| *set == stage),
+            "**{stage:?} has no system in the list**"
+        );
+    }
+    // **Counts prove the check saw the corpus**: eleven systems over eight stages, and a list that shrank to nothing would pass the loop above.
+    assert_eq!(STAGES.len(), 12, "the turn's systems");
+    assert_eq!(TurnStage::ORDER.len(), 8, "the stages they run in");
+}
