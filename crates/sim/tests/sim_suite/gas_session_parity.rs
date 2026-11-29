@@ -335,7 +335,6 @@ fn replay(name: &str) -> Spent {
         !session.dice_by_turn.is_empty(),
         "{name} labels its turns, so each turn's dice are its own"
     );
-    let mut map = session.map();
     let takes = Takes::load(&session, name);
     let mut world = World::new();
     // **Seeded from the first recorded state, not from the placement.** The dump places the gas and then runs a sweep; the first sweep does not see it - the
@@ -429,7 +428,7 @@ fn replay(name: &str) -> Spent {
                 format!("{unspent} recorded dice went unspent this turn"),
             ));
         }
-        let _ = (found, &mut map);
+        let _ = found;
         let ours = fields(&mut world);
         // **Live entries only.** The dump prints the square's list, and a field the reference has killed stays in it until the sweep tidies up; the port
         // despawns on death, so a corpse in the record is not a field either side still has.

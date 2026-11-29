@@ -206,19 +206,27 @@ impl Session {
         }
     }
 
-    /// The map the port must read: the grid's terrain, translated through the loaded prototypes' flags.
-    #[must_use]
-    pub fn map(&self) -> cdda_sim::MapFacts {
+    /// **Puts the grid's terrain into the store**, one entity per square, so the port reads the map the way it reads everything else.
+    ///
+    /// The session used to hand the rules a `MapFacts` assembled from the grid - a per-square array standing beside the store. Ground is a thing in the world like a fire or an
+    /// item, and the squares the dump describes become entities carrying what the loaded prototypes say about them.
+    pub fn spawn_terrain(&self, world: &mut bevy_ecs::prelude::World) {
         let flags = terrain_flags();
-        let mut map = cdda_sim::MapFacts::new();
         for square in &self.grid {
             // `ter_furn_has_flag` reads both, so the square's answers are its terrain's and its furniture's together - a bench on a tiled floor burns.
-            let at = (square.x, square.y, square.z);
-            map.set_terrain(at, facts_for(&square.terrain, &flags));
-            map.set_furniture(at, facts_for(&square.furniture, &flags));
-            map.set_items(at, square.burns);
+            let facts = cdda_sim::merge_terrain(
+                facts_for(&square.terrain, &flags),
+                facts_for(&square.furniture, &flags),
+            );
+            world.spawn((
+                cdda_sim::Position {
+                    x: square.x,
+                    y: square.y,
+                    z: square.z,
+                },
+                cdda_sim::fire_facts::FireFacts { facts },
+            ));
         }
-        map
     }
 
     /// Puts every item the dump names on the ground, resolved against the prototype dumps.
@@ -272,14 +280,13 @@ impl Session {
     /// Plays the session in the port.
     #[must_use]
     pub fn replay_fires(&self) -> Replay {
-        let mut map = self.map();
         let mut world = World::new();
+        self.spawn_terrain(&mut world);
         for field in self.turns.first().map(Vec::as_slice).unwrap_or_default() {
             if field.kind != "fd_fire" {
                 continue;
             }
             spawn_fire(&mut world, field);
-            map.note_fire((field.x, field.y, field.z), field.intensity, field.age);
         }
         self.spawn_items(&mut world);
         let mut rolls = Rolls::replaying(self.dice.clone());
@@ -292,7 +299,7 @@ impl Session {
                     .map(|(entity, _, position)| (entity, position.x, position.y))
                     .collect()
             };
-            cdda_sim::process_fires(&mut world, Some(&map), 0, &mut rolls);
+            cdda_sim::process_fires(&mut world, None, 0, &mut rolls);
             cdda_sim::decay_the_fields_the_sweep_found(
                 &mut world,
                 &present,
@@ -317,9 +324,6 @@ impl Session {
                     .collect()
             };
             fires.sort_unstable();
-            for (x, y, intensity, age) in &fires {
-                map.note_fire((*x, *y, 0), *intensity, *age);
-            }
             answers.push(fires);
         }
         Replay {

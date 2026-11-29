@@ -42960,3 +42960,17 @@ because a closure over `&World` cannot be held across a mutation. That is a read
 
 **Honest state**: `MapFacts` still exists and is still on the per-square ledger, because the **oracle** builds one from loaded terrain data and the fire tests hand one in. It is no
 longer what a turn uses. Emptying the ledger means giving the oracle a `StoreMap` over a world loaded with `FireFacts`, which is the next round's work.
+
+## The last per-square array is gone (round 446)
+
+`MapFacts` is deleted. The **oracle** was the last thing holding it alive: its session built four square-keyed maps from the dump's grid and handed them to the fire rules. It now
+**spawns the grid's terrain into the store** - one entity per square, carrying `FireFacts` - and the rules ask the world, exactly as a real turn does.
+
+**`PER_SQUARE_ARRAYS` is empty.** The architecture gate now scans the simulation's sources and finds no collection keyed by a square outside `PositionIndex`, the one derived index. The
+per-square ledger cannot grow again without failing.
+
+**What the conversion cost, and what it bought**: the tests that used to assemble a map by hand (`map_facts.rs`) now describe squares as entities and ask a `StoreMap`; the merge and
+precedence rules they were really testing moved into `merge_terrain` and `ground_of`, which the store path and the deleted map path had shared since round 444. The reference's own
+`ter_furn_has_flag` merge is now a property of the **square**, not of a snapshot of it.
+
+**The alignment phase's last line is struck**: zero globals, one index, one store, one containment relation, one schedule order, and no per-square arrays.

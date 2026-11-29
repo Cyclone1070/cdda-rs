@@ -235,7 +235,7 @@ fn the_turn_s_questions_about_fire_come_from_the_world() {
         Position { x: 6, y: 5, z: 0 },
     ));
 
-    let facts = cdda_sim::MapFacts::from_world(&world);
+    let facts = cdda_sim::StoreMap::new(&world);
 
     assert!(
         facts.can_burn((5, 5, 0)),

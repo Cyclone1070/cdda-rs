@@ -40,7 +40,9 @@ fn the_terrain_the_recording_names_is_the_terrain_the_port_reads() {
         floor, 41,
         "the room is six by six inside its walls, and the fire stands on one of them"
     );
-    let map = session.map();
+    let mut world = bevy_ecs::prelude::World::new();
+    session.spawn_terrain(&mut world);
+    let map = cdda_sim::StoreMap::new(&world);
     let fire = session.fires_at(0);
     assert_eq!(fire.len(), 1, "the session starts with one fire: {fire:?}");
     let (x, y, _, _) = fire[0];
