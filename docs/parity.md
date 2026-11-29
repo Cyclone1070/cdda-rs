@@ -42754,3 +42754,15 @@ the port had already been ticking per turn, and the comment had outlived its tru
 existed; the check is now part of the change: **read the comment above the line you are changing.**
 
 **One mutation fails**: the ticks doubled, which the counter test and the practice-limit test both catch.
+
+## The focus a lesson settles at (round 432)
+
+`skills::focus_equilibrium_while_learning(morale, learning)`: the reference's **fifty-point penalty** for actually learning something from a book
+(`character.cpp:3856-3866`), taken **before** morale is added so that fifty morale during a lesson settles at a hundred rather than a hundred and fifty. The morale curve itself was
+split into `apply_morale`, so the plain and the lesson form are one rule used twice instead of two copies of the arithmetic.
+
+**Both mutations fail**: the penalty dropped, and the penalty taken *after* morale - which is the order that would pass a test written only at zero morale.
+
+**Declared, and the reason matters**: nothing calls it yet, because the port has **no reading activity** - no `begin_read`, no book in the store's activities. The number is the
+reference's and is tested; what is missing is the activity that asks it, which is a different and larger piece of work than the number. Writing a caller that guessed the reading
+state would be inventing behaviour, so the gap is named in the function's own doc instead.

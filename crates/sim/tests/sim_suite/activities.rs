@@ -816,3 +816,46 @@ fn the_sixtieth_turn_is_the_one_that_moves_focus() {
         "turn sixty is, and a tenth of the gap closes"
     );
 }
+
+/// **Learning something from a book lowers the focus it settles at by fifty**, and reading for fun does not.
+///
+/// Reference: `Character::calc_focus_equilibrium` (`character.cpp:3856-3866`): the penalty applies when the book teaches a skill the reader **can still train** and is
+/// **below** the book's level - "apply a penalty when we're actually learning something". It is taken **before** morale is added, so fifty morale during a lesson settles at
+/// fifty rather than at a hundred.
+#[test]
+fn a_lesson_lowers_the_focus_it_settles_at() {
+    use cdda_sim::skills::{focus_equilibrium, focus_equilibrium_while_learning};
+    assert_eq!(
+        focus_equilibrium_while_learning(0, false),
+        focus_equilibrium(0),
+        "**not learning costs nothing**"
+    );
+    assert_eq!(
+        focus_equilibrium_while_learning(0, true),
+        50,
+        "**a lesson settles at fifty**"
+    );
+    // **The penalty comes off before the morale**, which the two orders would answer differently: fifty morale is a hundred and fifty without a lesson and a hundred with one.
+    assert_eq!(
+        focus_equilibrium_while_learning(50, true),
+        100,
+        "**fifty morale and a lesson is a hundred**"
+    );
+    assert_eq!(
+        focus_equilibrium(50),
+        150,
+        "**and without the lesson it is a hundred and fifty**"
+    );
+    // **Below the floor's morale the penalty cannot go lower than the floor**, which the reference's clamp answers.
+    assert_eq!(
+        focus_equilibrium_while_learning(-150, true),
+        1,
+        "**the floor is the floor**"
+    );
+    // **And above fifty morale the blocks still double**, from the lower start.
+    assert_eq!(
+        focus_equilibrium_while_learning(150, true),
+        150,
+        "**a hundred and fifty morale is two hundred without the lesson, so a hundred and fifty with it**"
+    );
+}

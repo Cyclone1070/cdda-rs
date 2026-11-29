@@ -295,6 +295,24 @@ pub fn adjust_for_focus(
     amount * scale
 }
 
+/// The focus a creature drifts towards **while it is learning something from a book**, which is the one place the reference lowers it deliberately.
+///
+/// Reference: `Character::calc_focus_equilibrium` (`character.cpp:3856-3866`): while reading a book that teaches a skill the reader **can still train** and is **below** the
+/// book's level, the equilibrium loses **fifty** - "apply a penalty when we're actually learning something". Reading for fun, or a book whose skill the reader has already
+/// outgrown, costs nothing. The penalty is applied **before** morale is added, so fifty morale during a lesson settles at fifty focus rather than at a hundred.
+///
+/// **Declared: nothing calls this yet, because the port has no reading activity.** The reference asks this while `activity.id() == ACT_READ`, and reading is not a ported activity -
+/// there is no `begin_read` and no book in the store's activities, so the rule is here, tested, waiting for the activity that asks it. That is honest in a way an approximation
+/// would not be: the arithmetic is the reference's, and the missing half is the *activity*, not the number.
+#[must_use]
+pub fn focus_equilibrium_while_learning(morale: i32, learning: bool) -> i32 {
+    let mut equilibrium = 100;
+    if learning {
+        equilibrium -= 50;
+    }
+    apply_morale(equilibrium, morale)
+}
+
 /// The focus a creature drifts towards, given how it feels.
 ///
 /// Reference: `Character::calc_focus_equilibrium` (`character.cpp:3852-3920`) with no reading activity and no pain - the two modifiers the port has no store for -
@@ -306,7 +324,14 @@ pub fn adjust_for_focus(
 ///   **stops at 400**, which the reference calls a sanity check on its own arithmetic.
 #[must_use]
 pub fn focus_equilibrium(morale: i32) -> i32 {
-    let mut equilibrium = 100;
+    apply_morale(100, morale)
+}
+
+/// Morale's own contribution, from a starting equilibrium.
+///
+/// Split out so that the reading penalty and the morale curve are one rule used twice rather than two copies of the arithmetic.
+fn apply_morale(starting: i32, morale: i32) -> i32 {
+    let mut equilibrium = starting;
     if morale < -99 {
         equilibrium = 1;
     } else if morale <= 50 {
