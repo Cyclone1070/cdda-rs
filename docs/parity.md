@@ -43127,3 +43127,21 @@ is; `mark_tiles` is what generation uses, because the set is built as the town i
 
 **The test names the failure in the words that would have found it sooner**: not "the tile is marked" but "the street's own tile is in the city" - which is the question a survivor's
 item spawn actually asks.
+
+## The oracle dumps the overmap specials (round 458)
+
+`overmap::pick_random_building_to_place` (`overmap.cpp:6170-6206`) chooses a building from the reference's **overmap specials** by the town's distance and size; `can_place_special`
+and `place_special` then decide whether and where it fits, and each special's `occurrences` bound how many the overmap may hold. The port has none of that data - so the dump comes
+first, because a loader with no dump behind it is a guess dressed as a port.
+
+`--dump-overmap-specials` writes **742 specials**: id, subtype, rotatable, priority, longest_side, requires_city, the `occurrences`/`city_size`/`city_distance` intervals, the
+flags (`CITY_UNIQUE`, `OVERMAP_UNIQUE`, `GLOBALLY_UNIQUE` among them) and the terrain rectangle with its overmap terrain ids. **Those fields and no others**, because those are the
+questions the picker and the placement constraints ask.
+
+Three process notes, each from a mistake this round:
+- The harness patch is **regenerated** from the working copy (`--regen`) and `--verify` proves it reproduces the tree byte for byte; hand-editing a unified diff's hunk headers is
+  how a harness drifts.
+- `oracle/src` is gitignored (it is generated from the patch), so a commit that names it adds **nothing** and the push reports "Everything up-to-date" while the work sits
+  uncommitted. The patch is the artifact; the tree is not.
+- The new corpus file failed the ledger test - `every_corpus_family_is_read_or_declared_blocked` exists exactly for this - and the honest answer is the **declared** list with the
+  reason and the round, not silence. It moves out of that list when the loader reads it.

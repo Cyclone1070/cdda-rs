@@ -159,11 +159,18 @@ pub fn oracle_sessions() -> Check {
 
 /// Corpus families no test reads, and why. This ledger may only shrink: an entry that becomes read
 /// is an error here, so the list cannot quietly grow stale the way the status tables did.
-pub const BLOCKED_FAMILIES: &[(&str, &str)] = &[(
-    "replay",
-    "a keylog is played into a full game with --dump-state, and what it dumps is the avatar's state; \
-     there are no creatures to play",
-)];
+pub const BLOCKED_FAMILIES: &[(&str, &str)] = &[
+    (
+        "replay",
+        "a keylog is played into a full game with --dump-state, and what it dumps is the avatar's state; \
+         there are no creatures to play",
+    ),
+    (
+        "overmap_specials.json",
+        "the dump exists so the loader can be written against it; round 458 took the dump and the loader is \
+         the next round's work, so nothing reads it yet",
+    ),
+];
 
 /// Every file under `corpus/` is read by a test, or its family is in the blocked ledger.
 ///
