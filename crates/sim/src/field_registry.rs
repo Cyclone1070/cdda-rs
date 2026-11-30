@@ -110,3 +110,39 @@ pub fn max_intensity_of(world: &mut World, field: FieldId) -> i32 {
         .and_then(|names| names.max_intensity.get(&field).copied())
         .unwrap_or(3)
 }
+
+/// **The glyph each field is drawn with at each intensity**, as code points (`field_intensity_level::sym`, `src/field.h`): a fire reads `#` at one strength and `*` at the next, and a
+/// viewer that could not tell them apart would draw every intensity the same.
+///
+/// Kept apart from [`set_field_names`] for the reason the monsters' and the items' glyphs are: what a field is called and how strong it can be are **rules**, and the character it is
+/// drawn with is a **viewer's** fact.
+#[derive(Component, Debug, Clone, Default)]
+pub struct FieldGlyphs(
+    /// The glyph of each field at each intensity, the first entry for intensity one.
+    pub std::collections::BTreeMap<FieldId, Vec<char>>,
+);
+
+/// Marks the entity carrying [`FieldGlyphs`].
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct TheFieldGlyphs;
+
+/// Installs the glyphs, by field and intensity.
+pub fn set_field_glyphs(world: &mut World, glyphs: &[(FieldId, Vec<char>)]) {
+    let holder = singletons::singleton::<FieldGlyphs, TheFieldGlyphs>(world);
+    world.entity_mut(holder).insert(FieldGlyphs(
+        glyphs
+            .iter()
+            .map(|(field, levels)| (*field, levels.clone()))
+            .collect(),
+    ));
+}
+
+/// **The glyph a field is drawn with at an intensity**, or `None` when the world has never been told.
+#[must_use]
+pub fn glyph_of(world: &World, field: FieldId, intensity: i32) -> Option<char> {
+    let holder = singletons::holder::<TheFieldGlyphs>(world)?;
+    let glyphs = world.get::<FieldGlyphs>(holder)?;
+    let levels = glyphs.0.get(&field)?;
+    let index = usize::try_from(intensity.max(1) - 1).ok()?;
+    levels.get(index).or_else(|| levels.last()).copied()
+}

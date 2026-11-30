@@ -1614,6 +1614,8 @@ pub fn install_field_data(world: &mut World) -> Option<usize> {
         return None;
     };
     let mut kinds: Vec<(String, u32, i32)> = Vec::with_capacity(rows.len());
+    let mut glyph_codes: std::collections::BTreeMap<String, Vec<u32>> =
+        std::collections::BTreeMap::new();
     for row in rows {
         let cdda_json::Value::Object(object) = row else {
             continue;
@@ -1631,6 +1633,20 @@ pub fn install_field_data(world: &mut World) -> Option<usize> {
             Some(cdda_json::Value::Array(levels)) => i32::try_from(levels.len()).unwrap_or(1),
             _ => 1,
         };
+        let codes: Vec<u32> = match object.get("levels") {
+            Some(cdda_json::Value::Array(levels)) => levels
+                .iter()
+                .filter_map(|level| match level {
+                    cdda_json::Value::Object(fields) => match fields.get("sym") {
+                        Some(cdda_json::Value::Int(code)) => u32::try_from(*code).ok(),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        glyph_codes.insert(id.clone(), codes);
         kinds.push((id.clone(), number, levels));
     }
     let named: Vec<(&str, u32, i32)> = kinds
@@ -1638,6 +1654,25 @@ pub fn install_field_data(world: &mut World) -> Option<usize> {
         .map(|(id, num, levels)| (id.as_str(), *num, *levels))
         .collect();
     cdda_sim::field_registry::set_field_names(world, &named);
+    // **And the glyph each intensity is drawn with**, from the same dump: the reference's `--dump-fields` carries each level's `sym`, and a viewer that could not answer it would draw
+    // every intensity of a fire the same.
+    let glyphs: Vec<(cdda_core_types::field::FieldId, Vec<char>)> = kinds
+        .iter()
+        .filter_map(|(name, _number, _levels)| {
+            let id = cdda_sim::field_registry::id_of(world, name)?;
+            let found: Vec<char> = glyph_codes
+                .get(name)
+                .map(|codes| {
+                    codes
+                        .iter()
+                        .filter_map(|code| char::from_u32(*code))
+                        .collect()
+                })
+                .unwrap_or_default();
+            (!found.is_empty()).then_some((id, found))
+        })
+        .collect();
+    cdda_sim::field_registry::set_field_glyphs(world, &glyphs);
     Some(named.len())
 }
 
@@ -2523,6 +2558,26 @@ mod tests {
             road * 10 > path.len() * 9,
             "**the road runs the whole way**: {road} of {} squares between the first two towns",
             path.len()
+        );
+    }
+
+    /// **A field is drawn at the intensity it burns at**, which is a layer the window never showed.
+    ///
+    /// The test lights a fire next to the player and asks the registry for the glyph the data gives that intensity; a viewer that drew the ground under a fire, or drew every
+    /// intensity the same, would not find it.
+    #[test]
+    fn a_field_is_drawn_at_its_intensity() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let fire = cdda_sim::field_registry::id_of(&mut world, "fd_fire").expect("the fire field");
+        let glyph = cdda_sim::field_registry::glyph_of(&world, fire, 1).expect("its glyph at one");
+        cdda_sim::add_field_strength(&mut world, (at.0 + 1, at.1, 0), fire, 1);
+        let rows = crate::look(&mut world, at, 6);
+        let shown: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        assert!(
+            shown.contains(&glyph),
+            "**the fire is drawn as `{glyph}`**: {shown:?}"
         );
     }
 
@@ -5348,6 +5403,8 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     // it has no view distance yet.
     // **The kinds of thing, before anything is drawn**: a mapgen that places loot names item kinds, and a world that has not read them drops every one - the same failure shape the
     // furniture codes and the move costs had. Installed before the chunks are drawn so the items land in the squares the mapgen wrote them to.
+    // **The fields, before anything is drawn**: a mapgen's `add_fields` names a field, and a world that has never read them draws the ground under a fire.
+    let _ = install_field_data(&mut made.world);
     // **The traps, before anything is drawn**: a mapgen writes a trap's **id** onto a square, and a world that has never read the traps can draw the floor but not what is on it - and
     // cannot trigger it either. The same silent shape as the kinds, the groups, the furniture codes and the move costs.
     let _ = install_traps(&mut made.world);
@@ -5482,6 +5539,13 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
                 line.push(*item);
                 continue;
             }
+            // **A field is drawn over the trap and under the items** (`map::drawsq`), which is the reference's order for a square: ground, furniture, trap, field, items, creatures.
+            if let Some(field) = strongest_field(world, (x, y, 0)).and_then(|(id, intensity)| {
+                cdda_sim::field_registry::glyph_of(world, id, intensity)
+            }) {
+                line.push(field);
+                continue;
+            }
             // **A trap is drawn over the furniture it lies on** (`trap::sym`), which is the reference's order for a square: ground, furniture, trap, items, creatures.
             if let Some(trap) = cdda_sim::square::trap_at(world, (x, y, 0))
                 .and_then(|id| cdda_sim::trap_registry::symbol_of(world, &id))
@@ -5601,4 +5665,21 @@ pub fn install_traps(world: &mut bevy_ecs::prelude::World) -> Option<usize> {
     let count = traps.len();
     cdda_sim::trap_registry::set_traps(world, &traps);
     Some(count)
+}
+
+/// **The field that draws on a square**, which is the strongest one there.
+///
+/// Reference: `map::field_at` picks the field with the highest **intensity** among those present (`field.cpp:36-46`), and a square can carry several at once - smoke and fire - so a viewer
+/// that drew the first it found would draw smoke where fire burns.
+#[must_use]
+pub fn strongest_field(
+    world: &bevy_ecs::prelude::World,
+    square: (i32, i32, i32),
+) -> Option<(cdda_core_types::field::FieldId, i32)> {
+    let mut query = world.try_query::<(&cdda_sim::Position, &cdda_sim::Field)>()?;
+    query
+        .iter(world)
+        .filter(|(position, _)| (position.x, position.y, position.z) == square)
+        .map(|(_, field)| (field.id, field.entry.intensity()))
+        .max_by_key(|(_, intensity)| *intensity)
 }

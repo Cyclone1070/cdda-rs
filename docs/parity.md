@@ -44137,3 +44137,15 @@ audit of what each schedule stage reaches, and the ported-file ledger. The file 
   message names the file.
 
 Running it twice now changes the file once (the marker) and then nothing, so the table and the prose can be regenerated independently.
+
+## Fields are installed and drawn at their own intensity (round 508)
+
+The sixth instance of the same shape: the CLI had **never installed the fields**, so a mapgen's `add_fields` named a field nothing could look up and a square on fire drew as plain floor.
+`install_field_data` now runs **before anything is drawn**, and the field dump carries each level's `sym`, so the window draws a field at the intensity you actually see:
+
+- `FieldGlyphs` stores each field's glyph **per intensity** (`field_intensity_level::sym`, `src/field.h`) - a fire is `#` at one strength and `*` at the next, and a viewer that could not
+  tell them apart would draw every intensity the same.
+- `strongest_field` picks the field with the **highest intensity** where several share a square (`map::field_at`, `field.cpp:36-46`) - a square can carry smoke and fire at once.
+- The draw order is now the reference's: **ground, furniture, trap, field, items, creatures**.
+
+The test lights `fd_fire` next to the player and requires the glyph the data gives **intensity one**.
