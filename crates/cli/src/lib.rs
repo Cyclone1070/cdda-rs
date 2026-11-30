@@ -2484,6 +2484,46 @@ mod tests {
         );
     }
 
+    /// **A house is furnished**, and the furniture is what the window draws over the floor.
+    ///
+    /// The mapgen names furniture by symbol; the world has to know what number each name is before any of it lands in a square, and the window has to look for it before any of it
+    /// is drawn. The test counts both ends: squares with furniture in the house's chunk, and a symbol in the window that is not terrain.
+    #[test]
+    fn a_house_is_furnished() {
+        let (world, at) = crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+        let tile = cdda_sim::mapgen_chunks::tile_of(at);
+        let mut furnished = 0;
+        for x in 0..side {
+            for y in 0..side {
+                if cdda_sim::square::furniture_at(&world, (tile.0 * side + x, tile.1 * side + y, 0))
+                    .is_some()
+                {
+                    furnished += 1;
+                }
+            }
+        }
+        assert!(
+            furnished > 10,
+            "**the house is furnished**: {furnished} square(s) of furniture"
+        );
+        // The symbols the window shows, against the terrain-only symbols: a house with furniture shows something the terrain table does not have.
+        let rows = crate::look(&world, at, 10);
+        let shown: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        let terrain: std::collections::BTreeSet<char> = cdda_sim::singletons::prototypes(&world)
+            .map(|prototypes| {
+                (0..u32::try_from(furnished + 200).unwrap_or(0))
+                    .map(|code| prototypes.terrain.symbol(code))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            shown.difference(&terrain).count() > 0,
+            "**and the window shows it**: {shown:?}"
+        );
+    }
+
     /// **The player can see the world**, which is the first thing a human can read to tell whether it is right.
     ///
     /// The window is drawn from the store: each square's terrain code becomes its own symbol, and the player is `@` in the middle. The assertions are what a **room** has and a
@@ -5094,12 +5134,14 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
 pub fn draw_the_neighbourhood(world: &mut bevy_ecs::prelude::World, centre: (i32, i32)) -> usize {
     cdda_sim::mapgen_update::set_mapgens(world, load_mapgens());
     cdda_sim::mapgen_update::set_terrain_codes(world, terrain_codes());
-    // **What the codes cost to walk on**, without which the drawn world cannot be crossed.
+    // **What the codes cost to walk on**, without which the drawn world cannot be crossed, and the furniture table, without which nothing a mapgen furnishes is drawn.
+    let (furniture_codes, furniture) = furniture_table();
+    cdda_sim::mapgen_update::set_furniture_codes(world, furniture_codes);
     cdda_sim::singletons::set_prototypes(
         world,
         cdda_sim::Prototypes {
             terrain: terrain_prototypes(),
-            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+            furniture,
         },
     );
     // The player's square is the middle chunk's own centre, which is the square `a_generated_world_to_play_in` puts them on.
@@ -5150,7 +5192,9 @@ pub fn terrain_prototypes() -> cdda_sim::terrain_table::TerrainTable {
 /// square's terrain code is read, the code's symbol comes from the prototype table the bridge installed, and a square with no terrain is left blank rather than invented.
 #[must_use]
 pub fn look(world: &bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Vec<String> {
-    let symbols = cdda_sim::singletons::prototypes(world).map(|prototypes| &prototypes.terrain);
+    let prototypes = cdda_sim::singletons::prototypes(world);
+    let symbols = prototypes.map(|prototypes| &prototypes.terrain);
+    let furniture_symbols = prototypes.map(|prototypes| &prototypes.furniture);
     let mut rows = Vec::with_capacity(usize::try_from(radius * 2 + 1).unwrap_or(0));
     for dy in -radius..=radius {
         let mut line = String::new();
@@ -5160,11 +5204,57 @@ pub fn look(world: &bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Ve
                 line.push('@');
                 continue;
             }
-            let drawn = cdda_sim::square::terrain_at(world, (x, y, 0))
-                .and_then(|code| symbols.map(|table| table.symbol(code)));
+            // **Furniture is drawn over the ground it stands on**, which is the order the reference draws a square: the terrain first, then what is on it.
+            let drawn = cdda_sim::square::furniture_at(world, (x, y, 0))
+                .and_then(|code| furniture_symbols.map(|table| table.symbol(code)))
+                .or_else(|| {
+                    cdda_sim::square::terrain_at(world, (x, y, 0))
+                        .and_then(|code| symbols.map(|table| table.symbol(code)))
+                });
             line.push(drawn.unwrap_or(' '));
         }
         rows.push(line);
     }
     rows
+}
+
+/// **The furniture the data carries**, as a code for each id and a symbol table for those codes.
+///
+/// The same shape as [`terrain_codes`] and [`terrain_prototypes`], and for the same reason: the mapgen writes a **code**, and a world without the table has furniture drawn into
+/// nothing. Returned together so the codes a chunk is written with and the symbols a viewer reads can never disagree.
+#[must_use]
+pub fn furniture_table() -> (
+    std::collections::BTreeMap<String, u32>,
+    cdda_sim::terrain_table::TerrainTable,
+) {
+    let mut codes = std::collections::BTreeMap::new();
+    let mut table = cdda_sim::terrain_table::TerrainTable::default();
+    let Some(root) = data_root() else {
+        return (codes, table);
+    };
+    let Ok(data) = cdda_content::mapdata::load_paths(&[&root]) else {
+        return (codes, table);
+    };
+    // Sorted by id, so two runs of the same data hand out the same numbers - the property that makes a chunk comparable to itself.
+    let mut furniture: Vec<&cdda_content::mapdata::MapData> = data
+        .iter()
+        .filter(|entry| entry.kind == cdda_content::mapdata::MapDataKind::Furniture)
+        .collect();
+    furniture.sort_by(|left, right| left.id.cmp(&right.id));
+    for (number, entry) in furniture.iter().enumerate() {
+        let Ok(code) = u32::try_from(number) else {
+            continue;
+        };
+        codes.insert(entry.id.clone(), code);
+        table.insert_move_cost(code, entry.move_cost);
+        table.insert(code, entry.transparent);
+        if let Some(ch) = entry
+            .symbol
+            .first()
+            .and_then(|symbol| char::from_u32(u32::try_from(*symbol).unwrap_or(0)))
+        {
+            table.insert_symbol(code, ch);
+        }
+    }
+    (codes, table)
 }

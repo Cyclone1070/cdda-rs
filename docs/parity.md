@@ -43892,3 +43892,23 @@ The test pins what a **room** has and a blank window does not: seventeen rows of
 
 **What it does not draw**: furniture, items, creatures other than the player, and light. The symbols are terrain only, because that is the layer the mapgen now writes correctly; the
 next layers are visible the moment they are drawn into the same window.
+
+## A house is furnished (round 490)
+
+```text
+ ..#.##...#.... ###### P
+ ..&.#....#....##....##
+ ....##........#{....[#
+ .##......#.@..#{......
+ .##.....Y#....#{.HT.#.
+ ###+.#...##..##{....{#
+```
+
+`{` counters, `H`/`T` beds and tables, `[`, `Y`, `&` - the window drew **terrain only** until this round, because the bridge never installed the **furniture codes**: the mapgen writes a
+furniture symbol, the writer looks up the name's number, and without the table every piece was dropped silently - the same failure shape as the missing move costs and the missing
+palettes.
+
+`furniture_table()` builds both ends together (the id-to-code map and the symbol table) from `mapdata`, sorted by id so two runs agree, and both bridges install them. `look` now draws
+**furniture over the ground it stands on**, which is the reference's own order.
+
+The test counts both ends: more than ten furnished squares in the house's chunk, and a symbol in the window that the terrain table does not contain.
