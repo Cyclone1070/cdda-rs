@@ -369,6 +369,73 @@ pub fn screens(root: &Path) -> Check {
         failures,
     }
 }
+/// **The drawn world holds together**: a generated seed's chunk is drawn, its squares can be walked on, the house holds what its mapgen names, and the window shows it filtered by sight.
+///
+/// This is the check the last twenty rounds earned: each of these was a gap that made the world look right and behave wrong - a chunk with no move costs is uncrossable, a house with no
+/// furniture codes is empty, and a window with no sight rule is a map. Every case is a question with an answer that is **counted**, so a check that asked nothing would fail.
+#[must_use]
+pub fn a_generated_world_holds_together(seed: u32) -> Check {
+    let Some((mut world, at)) = crate::a_generated_world_to_play_in(seed) else {
+        let mut check = Check::passed("the drawn world", 0);
+        check
+            .failures
+            .push(format!("seed {seed} has no building to draw"));
+        return check;
+    };
+    let mut cases = 0;
+    let mut failures = Vec::new();
+    let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+    let tile = cdda_sim::mapgen_chunks::tile_of(at);
+    let mut priced = 0;
+    let mut furnished = 0;
+    let mut visible = 0;
+    let mut hidden = 0;
+    for x in 0..side {
+        for y in 0..side {
+            let square = (tile.0 * side + x, tile.1 * side + y, 0);
+            if cdda_sim::routing::square_cost(&world, square).is_some() {
+                priced += 1;
+            }
+            if cdda_sim::square::furniture_at(&world, square).is_some() {
+                furnished += 1;
+            }
+        }
+    }
+    cases += 3;
+    if priced <= 100 {
+        failures.push(format!("only {priced} of 576 squares can be entered"));
+    }
+    if furnished <= 10 {
+        failures.push(format!("only {furnished} squares are furnished"));
+    }
+    let radius = 10;
+    for (row, dy) in crate::look(&mut world, at, radius)
+        .iter()
+        .zip(-radius..=radius)
+    {
+        for (drawn, dx) in row.chars().zip(-radius..=radius) {
+            if cdda_sim::square::terrain_at(&world, (at.0 + dx, at.1 + dy, 0)).is_some() {
+                if drawn == ' ' {
+                    hidden += 1;
+                } else {
+                    visible += 1;
+                }
+            }
+        }
+    }
+    cases += 1;
+    if visible == 0 || hidden == 0 {
+        failures.push(format!(
+            "the window showed {visible} square(s) and hid {hidden}: a view needs both"
+        ));
+    }
+    Check {
+        name: "the drawn world".to_string(),
+        cases,
+        failures,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::panic, clippy::expect_used)]

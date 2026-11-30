@@ -44149,3 +44149,16 @@ The sixth instance of the same shape: the CLI had **never installed the fields**
 - The draw order is now the reference's: **ground, furniture, trap, field, items, creatures**.
 
 The test lights `fd_fire` next to the player and requires the glyph the data gives **intensity one**.
+
+## The QA gate has the drawn world in it (round 509)
+
+`cdda-cli qa` now runs a sixth check, **the drawn world**, which is the surface every round since 483 has been about:
+
+| what it counts | what a failure means |
+|---|---|
+| squares of a house's chunk that can be **entered** | no move costs: the world is drawn and uncrossable |
+| squares that are **furnished** | no furniture codes: a house is empty |
+| squares the window **shows** and squares it **hides** | no sight rule: the window is a map |
+
+Each is a **count with a floor**, so a check that compared nothing fails rather than passing - the module's own rule. The gate prints it beside the corpus, the scenarios, the screens, the
+oracle replays and the index, and the run above shows all six green with their case counts.

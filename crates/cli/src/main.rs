@@ -378,6 +378,8 @@ fn qa() {
         cdda_cli::qa::screens(&root),
         cdda_cli::qa::oracle_sessions(),
         cdda_cli::qa::index_matches_the_store(&mut world),
+        // **The drawn world**, which is the surface every round since 483 has been about: a seed's chunk drawn, walkable, furnished and seen through a sight rule.
+        cdda_cli::qa::a_generated_world_holds_together(9),
     ];
     print!("{}", cdda_cli::qa::report(&checks));
     let green = checks.iter().all(cdda_cli::qa::Check::green);
