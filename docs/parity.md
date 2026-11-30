@@ -43451,3 +43451,16 @@ picking one and giving up), and the **maximum instances** (a special at its ceil
 
 The architecture gate earned its keep again: the first draft named the instance counter `Candidate`, which collides with `martial_arts::Candidate`, and
 `a_type_name_is_defined_once_unless_it_means_two_things` refused it. It is `SpecialCandidate` now.
+
+## The rule that cannot be seen from outside (round 467)
+
+Last round declared the **minimum-instance check** ported but untested, because the maximum shadows it in every fixture. The obvious fix - make the ground scarce so only one special can
+stand - was tried and **does not work either**, for a reason worth writing down: scarcity is not enough, the scarce square has to be **drawn**, and a sector is 225 squares with ten
+attempts, so a test that relies on hitting one square is a lottery with a four-percent ticket. It failed with zero placements, which is the honest outcome of a bad experiment.
+
+The rule is now what it actually is: a **predicate**, `may_be_offered(place_optional, instances, minimum)`, ported from `overmap.cpp:7327-7329` exactly - offered in the mandatory pass
+only while below the minimum, offered always in the optional pass - and tested directly, with all seven cases of the reference's condition and a mutation that makes the comparison
+inclusive and fails at the boundary.
+
+**This is the right shape, not a retreat.** A rule that only decides *which of two specials is offered first* is a rule about a decision, and a test that needs a whole world and a
+lucky draw to observe a decision is a test that will be flaky when it is not vacuous. Naming the predicate is what makes it checkable.

@@ -126,3 +126,34 @@ fn the_sectors_tile_the_overmap() {
     );
     assert_eq!(all.first(), Some(&(0, 0)), "the first sector is the corner");
 }
+
+/// **A mandatory special is offered only while it is below its minimum; an optional one always is.**
+///
+/// Reference: `overmap.cpp:7327-7329`. This is the rule that guarantees a world's mandatory places exist before optional ones compete for the same ground, and it is tested as the
+/// predicate it is: a whole-world fixture cannot tell it from the maximum check, because two specials in one square are weighed by both, and the larger rule shadows the smaller.
+#[test]
+fn a_special_is_offered_while_it_is_below_its_minimum() {
+    // The mandatory pass: offered while below the minimum, refused at it.
+    assert!(
+        cdda_sim::standalone_specials::may_be_offered(false, 0, 2),
+        "**below the minimum of two, so it is offered**"
+    );
+    assert!(cdda_sim::standalone_specials::may_be_offered(false, 1, 2));
+    assert!(
+        !cdda_sim::standalone_specials::may_be_offered(false, 2, 2),
+        "at the minimum it is no longer offered in the mandatory pass"
+    );
+    assert!(!cdda_sim::standalone_specials::may_be_offered(false, 9, 2));
+    // The optional pass: offered whatever the count, because the maximum is checked when it is placed.
+    assert!(
+        cdda_sim::standalone_specials::may_be_offered(true, 0, 2),
+        "the optional pass offers everything"
+    );
+    assert!(cdda_sim::standalone_specials::may_be_offered(true, 2, 2));
+    assert!(cdda_sim::standalone_specials::may_be_offered(true, 9, 2));
+    // A special with no minimum at all is optional-only: the mandatory pass never offers it.
+    assert!(
+        !cdda_sim::standalone_specials::may_be_offered(false, 0, 0),
+        "a minimum of zero means the mandatory pass has nothing to do for it"
+    );
+}

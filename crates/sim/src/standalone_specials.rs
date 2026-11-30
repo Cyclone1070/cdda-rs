@@ -126,6 +126,19 @@ fn place_attempt(
     false
 }
 
+/// **May a special be offered in this pass yet?**
+///
+/// Reference: `overmap.cpp:7327-7329` - `if( !place_optional && iter->instances_placed >= constraints.occurrences.min ) continue;`. In the **mandatory** pass a special is
+/// offered only while it is **below its minimum**; in the optional pass every special is offered, up to its maximum (which is checked when it is placed).
+///
+/// It is its own function because it cannot be observed from the outside in the obvious way: the two specials a fixture can put in the same place are also weighed by their
+/// maximums, so the two rules shadow each other and a whole-world test would be measuring the maximum. A rule that only decides **which** of two competing specials is offered
+/// first is tested as what it is - a predicate.
+#[must_use]
+pub fn may_be_offered(place_optional: bool, instances: i32, minimum: i32) -> bool {
+    place_optional || instances < minimum
+}
+
 /// Offers the square to one special, answering whether it was placed there.
 fn try_place(
     world: &mut World,
@@ -138,7 +151,11 @@ fn try_place(
         return false;
     };
     // **The mandatory pass only places what is below its minimum** (`:7327-7329`).
-    if !attempt.place_optional && candidate.instances >= candidate.special.occurrences.0 {
+    if !may_be_offered(
+        attempt.place_optional,
+        candidate.instances,
+        candidate.special.occurrences.0,
+    ) {
         return false;
     }
     // **The city check**, which the reference does first because it is the cheapest (`:7330-7333`).
