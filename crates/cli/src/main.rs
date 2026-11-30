@@ -37,6 +37,7 @@ fn main() {
         "qa" => qa(),
         "index" => index(),
         "worldgen" => worldgen(&rest[..]),
+        "worldmap" => worldmap(&rest[..]),
         other => {
             eprintln!("unknown command `{other}`");
             usage();
@@ -56,6 +57,7 @@ fn usage() {
          \x20 square X Y Z                   everything standing on one square\n\
          \x20 index                          whether the index agrees with the store\n\
          \x20 worldgen [--seed S]             make a world's towns and report what was made\n\
+         \x20 worldmap FILE [--seed S]        draw that world's overmap as a PNG, one pixel a tile\n\
          \x20 shot FILE [--radius N]          draw the view around the fire and write it as a PNG\n\
          \x20 qa                             run every check and print the table"
     );
@@ -447,4 +449,33 @@ fn worldgen(args: &[String]) {
         .sum();
     println!("specials placed: {placed}");
     println!("digest {}", made.digest());
+}
+
+/// **Draws a generated world's overmap as a PNG**, so a world can be looked at instead of counted.
+///
+/// One pixel per overmap tile, at 180 by 180 - small enough to open and large enough to see the shape of the forests and the towns in it. It is the same world `worldgen` reports, from
+/// the same seed, so the picture and the numbers cannot disagree.
+fn worldmap(args: &[String]) {
+    let Some(path) = args.first() else {
+        eprintln!("worldmap needs a file to write");
+        std::process::exit(2);
+    };
+    let seed = args
+        .windows(2)
+        .find(|pair| pair.first().is_some_and(|flag| flag == "--seed"))
+        .and_then(|pair| pair.get(1))
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    let made = cdda_cli::generate_world(seed);
+    let image = cdda_cli::overmap_image(&made);
+    if let Err(error) = std::fs::write(path, image.png()) {
+        eprintln!("cannot write `{path}`: {error}");
+        std::process::exit(1);
+    }
+    println!(
+        "seed {seed}: {} town(s), {} forest squares, digest {} - written to {path}",
+        made.generated.cities.len(),
+        made.forests(),
+        made.digest()
+    );
 }

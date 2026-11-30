@@ -43503,3 +43503,20 @@ specials placed: 37
 
 **A duplicate deleted on the way**: `main.rs` had kept a one-line `digest_of` wrapper after the digest moved to the library. It survived one round as dead code; the compiler's
 "never used" warning caught it, which is the warning this project wants to keep on.
+
+## `cdda-cli worldmap`: the world you can see (round 470)
+
+`worldgen` counts; `worldmap FILE [--seed S]` **draws**. One pixel per overmap tile, 180 by 180, from the same seed and the same `generate_world` call - so the picture and the numbers
+cannot disagree.
+
+The colours are kinds rather than ids, because the overmap carries hundreds of ids and about six kinds: **forest green** (two shades, thick darker), **road grey**, **building
+tan**, **field** the base. City ground is tinted brighter than the ground it stands on, so a town reads as a town where its squares are streets of the same grey.
+
+The first picture is already worth the round: **forests in blobs, three town grids of crossing streets, and the standalone specials scattered between them** - the output of the
+forest, city, street and special passes, visible at a glance instead of inferred from 12476 squares and 37 placed specials.
+
+The test counts **distinct colours** and requires three or more, because a picture of one colour is a picture of nothing and every such picture is equal to every other - the same trap
+the demo world's glyph table had. It also draws the same seed twice and compares the PNG bytes: a picture that changed between runs would diff against itself.
+
+**Clippy earned two fixes on the way**, both real: a `u32`-to-`i32` cast that could wrap on an overmap wider than `i32`, and an `i32`-to-`usize` cast that could turn a negative
+coordinate into a positive index. Both are `try_from` now, in one helper, and a square off the map is skipped instead of drawn in the wrong place.

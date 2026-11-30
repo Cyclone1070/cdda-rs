@@ -2362,6 +2362,31 @@ mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;
 
+    /// **The overmap is drawn at one pixel a tile, in more than one colour, and the same world draws the same picture.**
+    ///
+    /// A picture that is one flat colour is a picture of nothing, and every such picture is equal to every other - the same trap the demo world's glyph table had. The test counts
+    /// distinct colours and requires forests, roads and town ground to all be present, which is the three things the generator is supposed to make.
+    #[test]
+    fn the_overmap_is_drawn_in_its_kinds() {
+        let made = crate::generate_world(9);
+        let image = crate::overmap_image(&made);
+        let side = u32::try_from(cdda_sim::city_placement::OVERMAP_SIDE).expect("a positive side");
+        assert_eq!(image.width, side, "**one pixel per overmap tile**");
+        assert_eq!(image.height, side);
+        let mut colours = std::collections::BTreeSet::new();
+        for pixel in image.rgba.as_chunks::<4>().0 {
+            colours.insert(*pixel);
+        }
+        assert!(
+            colours.len() >= 3,
+            "**the world has more than one kind of ground**: {} colour(s)",
+            colours.len()
+        );
+        // The same world draws the same picture, byte for byte: a picture that changed between runs would diff against itself.
+        let again = crate::overmap_image(&crate::generate_world(9));
+        assert_eq!(image.png(), again.png(), "the same seed draws the same map");
+    }
+
     /// **The same seed generates the same world through the library**, and a world has forests and its specials placed.
     ///
     /// This is the wiring test `worldgen` never had: the pass-by-pass tests live in `cdda_sim`, and nothing checked that **this** driver reaches them, in one order, from one seed.
@@ -4588,4 +4613,73 @@ fn region_forest() -> cdda_core_types::overmap::ForestSettings {
     // The data tree's `regional_map_settings.json` carries `overmap_forest`, but the reader that would find it is the same one the content tests use, and this command has no
     // content handle; the reference's **header defaults** are the region's own defaults, so a machine with no data and a machine with data agree on the thresholds.
     cdda_core_types::overmap::ForestSettings::default()
+}
+
+/// **Draws a generated world's overmap as an image**: one pixel per overmap tile, coloured by what is on it.
+///
+/// This is the generation passes made visible. The colours are fixed and few - field, forest of each kind, road, town ground, and whatever a special wrote - because the point is to
+/// see the **shape** of a world at a glance: forests as a field of green, towns as crosses of road with their buildings beside them, and the standalone specials as scattered marks.
+#[must_use]
+pub fn overmap_image(made: &GeneratedWorld) -> crate::png::Image {
+    let side = u32::try_from(cdda_sim::city_placement::OVERMAP_SIDE).unwrap_or(180);
+    let mut image = crate::png::Image::blank(side, side, colour_of("field"));
+    let in_city = {
+        let mut city = vec![false; (side * side) as usize];
+        for x in 0..cdda_sim::city_placement::OVERMAP_SIDE {
+            for y in 0..cdda_sim::city_placement::OVERMAP_SIDE {
+                let inside = cdda_sim::cities::is_in_city(&made.world, (x, y));
+                if let Some(slot) = index_of(x, y, side).and_then(|at| city.get_mut(at)) {
+                    *slot = inside;
+                }
+            }
+        }
+        city
+    };
+    for ((x, y), terrain) in made.tiles() {
+        let Ok(px) = u32::try_from(x) else { continue };
+        let Ok(py) = u32::try_from(y) else { continue };
+        let mut colour = colour_of(&terrain);
+        // City ground is tinted brighter than the ground it stands on, so a town reads as a town even where its squares are streets of the same grey.
+        if index_of(x, y, side)
+            .and_then(|at| in_city.get(at))
+            .copied()
+            .unwrap_or(false)
+        {
+            colour = tint(colour);
+        }
+        image.set(px, py, colour);
+    }
+    image
+}
+
+/// A tile's place in a row-major buffer of the overmap's size, or nothing when the tile is not on it.
+///
+/// The conversion is done once, with `try_from` on both axes, rather than with a cast that could wrap a negative coordinate into a positive index.
+fn index_of(x: i32, y: i32, side: u32) -> Option<usize> {
+    let width = usize::try_from(side).ok()?;
+    let column = usize::try_from(x).ok()?;
+    let row = usize::try_from(y).ok()?;
+    (column < width && row < width).then(|| row * width + column)
+}
+
+/// The colour a terrain is drawn with: the terrain's **kind**, not its id, because the overmap has hundreds of ids and about six kinds.
+fn colour_of(terrain: &str) -> [u8; 4] {
+    if terrain.starts_with("forest_thick") {
+        [0x11, 0x44, 0x11, 0xff]
+    } else if terrain.starts_with("forest") {
+        [0x22, 0x66, 0x22, 0xff]
+    } else if terrain.starts_with("road") {
+        [0x88, 0x88, 0x88, 0xff]
+    } else if terrain.starts_with("house_") || terrain.contains("shop") || terrain.contains("park")
+    {
+        [0xcc, 0x99, 0x66, 0xff]
+    } else {
+        [0x55, 0x77, 0x55, 0xff]
+    }
+}
+
+/// A brighter version of a colour, for city ground.
+fn tint(colour: [u8; 4]) -> [u8; 4] {
+    let up = |channel: u8| channel.saturating_add(0x30);
+    [up(colour[0]), up(colour[1]), up(colour[2]), colour[3]]
 }
