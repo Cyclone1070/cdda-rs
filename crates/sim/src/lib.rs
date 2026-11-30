@@ -41,6 +41,7 @@ pub mod multiple_work;
 pub mod mutation_activation;
 pub mod mutation_data;
 pub mod mutations;
+pub mod nearest_city;
 pub mod npc_classes;
 pub mod npc_opinion;
 pub mod npc_templates;

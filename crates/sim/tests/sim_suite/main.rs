@@ -171,6 +171,7 @@ mod morale;
 mod multiple_work;
 mod mutation_activation;
 mod mutations;
+mod nearest_city;
 mod needs;
 mod neighbour_order;
 mod no_corpse_quiet;

@@ -43413,3 +43413,22 @@ The test asks both directions at once - **some** ground becomes forest, **no** c
 
 **Still not ported from generation**: rivers, lakes, the roads between towns, and the standalone specials (`place_specials`). Each is a pass with its own rules, and this one has
 shown the pattern they will follow.
+
+## How far a square is from a town (round 465)
+
+Four small functions, and every one of them weighs a town by its **edge**, not its middle:
+
+- `city::get_distance_from` (`city.cpp:95-98`): `max( trig_dist - size, 0 )` - the **real** distance truncated, **then** the radius taken off, floored at zero. A square inside a
+  town of size five is at zero, not five from the middle.
+- `overmap::get_nearest_city` (`:4157-4171`): the closest edge, from a starting distance of **999** - so a square more than 999 from every town has **no** nearest town, and a rule
+  that trusted the furthest would place specials wrongly.
+- `overmap::approx_distance_to_city` (`:4260-4275`): **zero immediately** when a square is inside a town, the closest edge within a limit otherwise, nothing when no town is that near.
+- `overmap_special::can_belong_to_city` (`:2917-2933`): four branches in the reference's order - asks nothing of towns at all; the **nearest** town's size within the special's
+  `CITY_SIZES`; the distance ceiling past the overmap's side, where only the **minimum** matters; and the ordinary case where the distance must be inside the range.
+
+**A test that failed taught the subtlety**: a special with `CITY_DISTANCE (10, 1000)` and no minimum city size does **not** require a city at all - `requires_city()` is
+`city_size.min > 0 || city_distance.max < max(OMAPX, OMAPY)`, and a ceiling of a thousand is past the overmap, so the whole rule short-circuits to "yes" before any town is
+consulted. The port was right; the fixture needed a minimum city size to enter the branch it was testing. That is the same class of mistake as the empty shop bin: **a test about a
+rule must make the rule reachable.**
+
+The mutation that drops the radius subtraction fails three of the four tests.
