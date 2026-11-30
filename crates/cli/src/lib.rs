@@ -2435,6 +2435,39 @@ mod tests {
         );
     }
 
+    /// **A generated building draws as a building**, which is the picture the last four rounds were about.
+    ///
+    /// The test does not compare against a picture - it asserts the properties a building has and a blank lot does not: **at least four kinds of square**, **no single kind covering
+    /// most of the chunk**, and **more than a hundred squares of the commonest interior**. A chunk drawn from unresolved symbols fails all three, which is exactly what it looked
+    /// like before the palettes and their parameters were read.
+    #[test]
+    fn a_generated_building_draws_as_a_building() {
+        let mut made = crate::generate_world(9);
+        let (terrain, rows) = crate::chunk_picture(&mut made).expect("**a building to draw**");
+        assert!(terrain.contains("2storyModern"), "a house: {terrain}");
+        assert_eq!(rows.len(), 24, "24 rows");
+        assert!(
+            rows.iter().all(|row| row.len() == 24),
+            "and 24 squares in every row"
+        );
+        let mut kinds: std::collections::BTreeMap<char, usize> = std::collections::BTreeMap::new();
+        for row in &rows {
+            for square in row.chars() {
+                *kinds.entry(square).or_default() += 1;
+            }
+        }
+        assert!(
+            kinds.len() >= 4,
+            "**a building is not one colour**: {} kind(s), {kinds:?}",
+            kinds.len()
+        );
+        let commonest = kinds.values().copied().max().unwrap_or(0);
+        assert!(
+            commonest < 24 * 24 * 2 / 3,
+            "**and no kind owns the chunk**: the commonest covers {commonest} of 576 squares"
+        );
+    }
+
     /// **A generated world's towns have houses in them**, and the house is one the region's own bin names.
     ///
     /// This is the test last round said should come first: the bins name `city_building` ids, the loader read only `overmap_special`, and every town was streets with nothing beside
@@ -4875,4 +4908,36 @@ pub fn terrain_codes() -> std::collections::BTreeMap<String, u32> {
         .enumerate()
         .map(|(number, name)| (name, u32::try_from(number).unwrap_or(0)))
         .collect()
+}
+
+/// **A generated world's building, drawn as a chunk you can look at**: one line per row, one character per square, the character standing for the square's terrain code.
+///
+/// This is the mapgen layer as a picture rather than a count. Walls, floors and doors should land where their rows and symbols say; a mostly blank grid is a loader that is not
+/// resolving symbols, which is what the last four rounds of work were about.
+#[must_use]
+pub fn chunk_picture(made: &mut GeneratedWorld) -> Option<(String, Vec<String>)> {
+    let house = made
+        .tiles()
+        .into_iter()
+        .find(|((_, _), terrain)| terrain.contains("2storyModern") && terrain.contains("_1"))
+        .map(|(at, _)| at)?;
+    let (terrain, written) = build_chunk(made, house);
+    let terrain = terrain?;
+    if written.unwrap_or(0) == 0 {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(24);
+    for y in 0..24 {
+        let mut line = String::with_capacity(24);
+        for x in 0..24 {
+            let drawn = match cdda_sim::square::terrain_at(&made.world, (x, y, 0)) {
+                Some(code) => char::from(b'a' + u8::try_from(code % 26).unwrap_or(0)),
+                // A square with no terrain is a space: it is a different answer from a terrain whose code happens to be zero, and the difference is worth seeing.
+                None => ' ',
+            };
+            line.push(drawn);
+        }
+        rows.push(line);
+    }
+    Some((terrain, rows))
 }

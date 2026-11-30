@@ -38,6 +38,7 @@ fn main() {
         "index" => index(),
         "worldgen" => worldgen(&rest[..]),
         "worldmap" => worldmap(&rest[..]),
+        "chunk" => chunk(&rest[..]),
         other => {
             eprintln!("unknown command `{other}`");
             usage();
@@ -321,6 +322,21 @@ fn qa() {
         }
     );
     std::process::exit(i32::from(!green));
+}
+
+/// **Prints one generated building as a chunk**, the mapgen layer's own picture.
+fn chunk(args: &[String]) {
+    let seed = number(args, "--seed").unwrap_or(9);
+    let mut made = cdda_cli::generate_world(seed);
+    match cdda_cli::chunk_picture(&mut made) {
+        Some((terrain, rows)) => {
+            println!("a `{terrain}` at 24 by 24, seed {seed}:");
+            for row in &rows {
+                println!("{row}");
+            }
+        }
+        None => println!("seed {seed} has no building to draw"),
+    }
 }
 
 fn shot(args: &[String]) {

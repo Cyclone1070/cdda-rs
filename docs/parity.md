@@ -43700,3 +43700,25 @@ back to `(49, 35)`, so the rule is load-bearing rather than decorative.
 
 **Why this was worth doing now**: without it a placed house is mostly a blank lot, and the next thing the game needs - a player standing in a generated world - would have looked
 broken for a reason two layers away from the bug.
+
+## The house draws as a house (round 480)
+
+Four rounds of palette work, seen at last:
+
+```text
+yyyyyyyyyyyyyyyyyyyyyyyy
+yyyyyyaayyyyyayooooooooo
+yyayyaaaaaayyppooooooooo
+yyayaaaaaaaavppooooooooo
+yaaytaaaaaaavppooooooooo
+yyaytaaaaaaavppooooooooo
+yyayaaaaaaaavppooooooooo
+yayyaaaaaaayyppooooooooo
+yayaaaaaaayypppyyyyyyyyy
+```
+
+That is `2storyModern02_1_east` - walls, rooms, doors, a garage - drawn by `cdda-cli chunk --seed 9` from a generated world's own town, through `mapgen_tile::generate`. Before the
+palettes and their parameter defaults it was a 7x7 block of squares in a corner and default ground everywhere else.
+
+The test asserts what a **building** has and a blank lot does not: at least four kinds of square, no kind owning two thirds of the chunk, 24 rows of 24. Removing the palette merge
+fails it with "the commonest covers 533 of 576 squares" - which is precisely what a mostly blank chunk measured.
