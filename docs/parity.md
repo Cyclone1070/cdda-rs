@@ -43960,3 +43960,17 @@ for something it never wrote - and would have stayed red forever while the port 
 
 The five gaps the chase found were all real and all fixed: palettes, move costs, furniture codes, item groups, dice. **The lesson is the one that keeps repeating**: count before
 concluding, and read the data before asking the code to match an expectation the data never had.
+
+## The towns are joined by roads (round 495)
+
+The generator's own comment said the roads between towns were placed. They were not: `grow_city` drew each town's streets and **nothing joined one town to the next**, so a world's towns
+stood in a forest with no way between them - a P9 gap hiding behind a true-sounding sentence.
+
+The pass is the reference's own: `overmap::place_roads` (`overmap.cpp:5521`) connects each city to a neighbour with `build_connection` (`:6697`), and the port now walks the **L** the
+reference's `line_to` produces between neighbouring towns' centres and hands it to the `write_connection` that already existed for town streets. Corners count once, so no square gets
+two road writes.
+
+The test walks that L between the first two towns and requires **more than nine tenths of its squares to carry a road**; with the pass removed it counts **7 of 221** - forest where the
+road should be, which is exactly the world that was there before this round.
+
+`between` is `overmap_generation::between(from, to)`: east or west along the first town's row, then north or south along the second's column.

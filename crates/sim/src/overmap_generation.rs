@@ -92,6 +92,23 @@ pub fn generate_towns(
         tiles += crate::city_placement::grow_city(world, &mut plan, *city, rolls);
     }
     tiles += crate::cities::fill_enclosed_tiles(world, crate::city_placement::OVERMAP_SIDE);
+    // **The roads between the towns**, which is the pass the comment above names and the port was not running: the cities grew their own streets, and nothing joined one town to the
+    // next, so a world's towns stood in a forest with no way between them.
+    //
+    // Reference: `overmap::place_roads` (`overmap.cpp:5521`) connects each city to the nearest it has not connected yet (`build_connection`, `:6697`). The port joins each pair of
+    // neighbouring towns with the **L-shaped line** the reference's own `line_to` produces, which is the same path a first connection takes before anything is in its way.
+    for pair in cities.windows(2) {
+        let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else {
+            continue;
+        };
+        let path = between(from.centre, to.centre);
+        tiles += crate::street_layout::write_connection(
+            world,
+            data.connection,
+            data.road_locations,
+            &path,
+        );
+    }
     // **The standalone specials come last.** Reference: `overmap::generate` places the cities (`:3723`), the roads between them, and only then the specials (`:3744`) - because a
     // special weighs its distance from the towns and needs them to already be there.
     let known: Vec<crate::nearest_city::KnownCity> = cities
@@ -113,4 +130,24 @@ pub fn generate_towns(
         tiles,
         specials,
     }
+}
+
+/// **The line a road takes between two towns**: east or west along the first town's row, then north or south along the second's column.
+///
+/// Reference: `overmap::line_to` (`overmap.cpp`) walks the difference one axis at a time, and a connection between two points that nothing blocks is exactly that - the L the port's
+/// own street layout then turns into directional road tiles. The corners are included once each, so the path never has two tiles for one square.
+#[must_use]
+pub fn between(from: (i32, i32), to: (i32, i32)) -> Vec<(i32, i32)> {
+    let mut path = Vec::new();
+    let mut at = from;
+    path.push(at);
+    while at.0 != to.0 {
+        at.0 += (to.0 - at.0).signum();
+        path.push(at);
+    }
+    while at.1 != to.1 {
+        at.1 += (to.1 - at.1).signum();
+        path.push(at);
+    }
+    path
 }

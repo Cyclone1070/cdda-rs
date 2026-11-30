@@ -2484,6 +2484,37 @@ mod tests {
         );
     }
 
+    /// **The towns are joined by roads**, which is the pass that was named in the generator's own comment and never run.
+    ///
+    /// The test takes the first two towns and walks the L between their centres: **more than nine tenths of those squares carry a road**. A world where the towns stand unconnected
+    /// has forest there, and that is what the count says.
+    #[test]
+    fn the_towns_are_joined_by_roads() {
+        let made = crate::generate_world(9);
+        assert!(
+            made.generated.cities.len() >= 2,
+            "**the world has two towns to join**: {}",
+            made.generated.cities.len()
+        );
+        let (Some(from), Some(to)) = (made.generated.cities.first(), made.generated.cities.get(1))
+        else {
+            return;
+        };
+        let path = cdda_sim::overmap_generation::between(from.centre, to.centre);
+        let mut road = 0;
+        for at in &path {
+            if cdda_sim::overmap::terrain_at(&made.world, *at).is_some_and(|id| id.contains("road"))
+            {
+                road += 1;
+            }
+        }
+        assert!(
+            road * 10 > path.len() * 9,
+            "**the road runs the whole way**: {road} of {} squares between the first two towns",
+            path.len()
+        );
+    }
+
     /// **A house holds the thing its mapgen names**, which is what the last four rounds' four gaps were hiding.
     ///
     /// `2storyModern02_1`'s `place_loot` is **one entry**: a television at `(15, 2)` (`data/json/mapgen/house/2storyModern02.json`). So the house having one item was never a bug - it
