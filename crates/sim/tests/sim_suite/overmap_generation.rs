@@ -11,23 +11,47 @@ use bevy_ecs::prelude::World;
 fn a_road() -> cdda_content::overmap_connection::Connection {
     cdda_content::overmap_connection::Connection {
         id: "local_road".to_owned(),
+        // **A road crosses wild ground, not just field**: once the forest pass runs before the towns, a road that only took `field` would stop at the tree line - and the
+        // reference's own `local_road` crosses forests, which is why the fixture must too.
         subtypes: vec![cdda_content::overmap_connection::Subtype {
             terrain: "road".to_owned(),
-            locations: vec!["field".to_owned()],
+            locations: vec![
+                "field".to_owned(),
+                "forest".to_owned(),
+                "forest_thick".to_owned(),
+            ],
             basic_cost: 5,
             flags: vec![],
         }],
+        // The places those subtypes may cross, each named by its terrain.
+        // (The map below is built from the same three names.)
     }
 }
 
 fn the_places() -> std::collections::BTreeMap<String, cdda_content::overmap_connection::Location> {
-    [(
-        "field".to_owned(),
-        cdda_content::overmap_connection::Location {
-            id: "field".to_owned(),
-            terrains: vec!["field".to_owned()],
-        },
-    )]
+    [
+        (
+            "field".to_owned(),
+            cdda_content::overmap_connection::Location {
+                id: "field".to_owned(),
+                terrains: vec!["field".to_owned()],
+            },
+        ),
+        (
+            "forest".to_owned(),
+            cdda_content::overmap_connection::Location {
+                id: "forest".to_owned(),
+                terrains: vec!["forest".to_owned()],
+            },
+        ),
+        (
+            "forest_thick".to_owned(),
+            cdda_content::overmap_connection::Location {
+                id: "forest_thick".to_owned(),
+                terrains: vec!["forest_thick".to_owned()],
+            },
+        ),
+    ]
     .into_iter()
     .collect()
 }
@@ -184,4 +208,96 @@ fn generate_once(seed: u32) -> GeneratedWorld {
         &mut cdda_core_types::rng::Rolls::new(seed),
     );
     (cdda_sim::overmap::tiles(&world), generated.tiles)
+}
+
+/// **The generator grows forests and places the standalone specials, in the reference's order.**
+///
+/// This is the test the forest round should have written and did not: the pass was tested on its own, so nothing noticed that the **driver never called it**. A pass that is correct
+/// and never runs is not a ported pass, and the lesson is that a test of a rule is not a test of its wiring.
+///
+/// The special is mandatory (`occurrences (1, 1)`) and stands on wild ground - field or either forest - so it must be placed once, on a world whose ground the forest pass has
+/// already changed. If the forest pass ran **after** the specials, or not at all, this test still passes for the special but the forest count would be zero; both are asserted.
+#[test]
+fn the_generator_grows_forests_and_places_its_specials() {
+    let mut world = World::new();
+    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(4));
+    let special = cdda_content::overmap_special::OvermapSpecial {
+        id: "a_mansion".to_owned(),
+        overmaps: vec![cdda_content::overmap_special::SpecialTerrain {
+            offset: (0, 0, 0),
+            terrain: "mansion_north".to_owned(),
+            locations: vec!["wild".to_owned()],
+        }],
+        occurrences: (1, 1),
+        flags: Vec::new(),
+        locations: vec!["wild".to_owned()],
+        city_distance: (0, 1000),
+        city_sizes: (0, 0),
+        rotate: true,
+        priority: 0,
+        connections: Vec::new(),
+        subtype: None,
+    };
+    let locations = vec![cdda_content::overmap_special::OvermapLocation {
+        id: "wild".to_owned(),
+        terrains: vec![
+            "field".to_owned(),
+            "forest".to_owned(),
+            "forest_thick".to_owned(),
+        ],
+        flags: Vec::new(),
+    }];
+    let city = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let connection = a_road();
+    let places = the_places();
+    let specials = vec![special];
+    let generated = cdda_sim::overmap_generation::generate_towns(
+        &mut world,
+        &cdda_sim::overmap_generation::WorldData {
+            specials: &specials,
+            special_locations: &locations,
+            connection: &connection,
+            road_locations: &places,
+            city: &city,
+            forest: &cdda_core_types::overmap::ForestSettings {
+                threshold: 0.2,
+                threshold_thick: 0.25,
+            },
+            seed: 4,
+            default_ground: "field",
+        },
+        cdda_sim::city_placement::CitySettings {
+            city_size: 8,
+            city_spacing: 4,
+            maximum_urbanity: 8,
+        },
+        0,
+        0.0,
+        &mut cdda_core_types::rng::Rolls::new(4),
+    );
+    let forests = cdda_sim::overmap::tiles(&world)
+        .iter()
+        .filter(|((_, _), terrain)| terrain.starts_with("forest"))
+        .count();
+    assert!(
+        forests > 0,
+        "**the generator grew forests**: {forests} squares"
+    );
+    let mansions: i32 = generated
+        .specials
+        .iter()
+        .map(|candidate| candidate.instances)
+        .sum();
+    assert_eq!(
+        mansions, 1,
+        "**and placed the one mandatory special**, which stands on the ground the forests made"
+    );
 }

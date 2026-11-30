@@ -43464,3 +43464,22 @@ inclusive and fails at the boundary.
 
 **This is the right shape, not a retreat.** A rule that only decides *which of two specials is offered first* is a rule about a decision, and a test that needs a whole world and a
 lucky draw to observe a decision is a test that will be flaky when it is not vacuous. Naming the predicate is what makes it checkable.
+
+## A pass that never ran, and the docs that said it did (round 468)
+
+**A correction first, plainly.** Round 464's entry says "the pass now runs on the store, and the order it runs in is the rule that matters ... the reference calls `place_forests`
+before `place_cities`". The pass ran. **The generator did not call it.** The wiring was written, then lost in a later edit to the same file, and the commit that claimed the order
+contained no change to `overmap_generation.rs` at all. The tests passed because they called `place_forests` **directly** - a test of a rule is not a test of its wiring.
+
+That is the whole lesson of this round, and it is why the new test asks the **driver** rather than the pass:
+
+- `the_generator_grows_forests_and_places_its_specials` runs `generate_towns` and asserts the world it returns **has forest on it** and **holds the one mandatory special**.
+- Removing the forest call from the driver fails it with "the generator grew forests: **0** squares"; removing the specials call fails it with "placed the one mandatory special:
+  **0**". Both mutations were made **compiling** - the first attempt left an unbalanced call and was caught by the compiler, which is not a mutation at all.
+
+**Both passes are in the driver now, in the reference's order**: forests (`:3714`), cities (`:3723`), and the standalone specials **last** (`:3744`), because a special weighs its
+distance from towns that must already be there.
+
+**And the wider fixture had to change with it**: the generation test's road only crossed `field`, so once forests came first a town's cross lost a street - three of four. The
+reference's own `local_road` crosses wild ground, and the fixture now does too (field, forest, forest_thick). A fixture narrower than the world is a test that breaks when the world
+gets bigger.

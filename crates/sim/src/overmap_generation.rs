@@ -5,8 +5,7 @@
 //! sequence - city placement (`city_placement::place_cities`), growth (`city_placement::grow_city`) and the enclosed-hole fill (`cities::fill_enclosed_tiles`) - and this module is
 //! the driver that runs them in that order.
 //!
-//! **What is not here, and is named rather than approximated**: the forest pass (`overmap::place_forests`, `:6163-...`), the standalone specials (`place_specials`), the river and
-//! lake passes, and the roads **between** towns (`place_roads`). Each is a pass with its own rules and its own oracle; this driver exists so that a world has towns in it and so
+//! **What is not here, and is named rather than approximated**: the river and lake passes, and the roads **between** towns (`place_roads`). Each is a pass with its own rules and its own oracle; this driver exists so that a world has towns in it and so
 //! that each of those can be added as a step rather than as a rewrite.
 //!
 //! The driver answers what it made, because a generator that answers nothing cannot be checked: [`Generated`] carries the cities and the count of tiles written.
@@ -20,6 +19,8 @@ pub struct Generated {
     pub cities: Vec<crate::city_placement::PlacedCity>,
     /// How many tiles the town passes wrote - streets, their buildings, and the holes they enclosed.
     pub tiles: usize,
+    /// The standalone specials the world holds, with how many times each was placed.
+    pub specials: Vec<crate::standalone_specials::SpecialCandidate>,
 }
 
 /// The data a town pass draws from, as one value: the specials, where they may stand, the road connection and the region's city settings.
@@ -59,6 +60,15 @@ pub fn generate_towns(
     forestosity: f64,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) -> Generated {
+    // **The forests come first.** Reference: `overmap::generate` calls `place_forests` (`:3714`) before `place_cities` (`:3723`), so a square a town will claim is still default
+    // ground when the forest pass asks, and the town clears what it needs; the other order would grow forest over the town's own streets.
+    let _ = crate::overmap_forest::place_forests(
+        world,
+        data.forest,
+        0.0,
+        data.seed,
+        data.default_ground,
+    );
     let cities =
         crate::city_placement::place_cities(world, (0, 0), settings, urbanity, forestosity);
     let mut tiles = 0;
@@ -82,5 +92,25 @@ pub fn generate_towns(
         tiles += crate::city_placement::grow_city(world, &mut plan, *city, rolls);
     }
     tiles += crate::cities::fill_enclosed_tiles(world, crate::city_placement::OVERMAP_SIDE);
-    Generated { cities, tiles }
+    // **The standalone specials come last.** Reference: `overmap::generate` places the cities (`:3723`), the roads between them, and only then the specials (`:3744`) - because a
+    // special weighs its distance from the towns and needs them to already be there.
+    let known: Vec<crate::nearest_city::KnownCity> = cities
+        .iter()
+        .map(|city| crate::nearest_city::KnownCity {
+            centre: city.centre,
+            size: city.size,
+        })
+        .collect();
+    let specials = crate::standalone_specials::place_specials(
+        world,
+        data.specials,
+        data.special_locations,
+        &known,
+        rolls,
+    );
+    Generated {
+        cities,
+        tiles,
+        specials,
+    }
 }
