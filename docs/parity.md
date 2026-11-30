@@ -43983,3 +43983,13 @@ own palette chain defines at all, and the next question is which chain does: the
 supposed to resolve in its parent's map is a question for the reference's own loader, not for a guess.
 
 Written down rather than papered over: the test keeps its honest `(49, 8)`, and the eight are named here so the next round starts where this one stopped.
+
+## A default distribution contributes every alternative (round 497)
+
+`house_general_palette`'s whole list is one `{"param": "construction_palette"}` entry, and that parameter's default is a **distribution** of construction palettes. The port was taking
+the distribution's **first** candidate - the standard domestic construction palette - and dropping the landscaping, bathroom and variant palettes that carry the symbols the house's rows
+actually name. **Eight characters undefined became five** the moment every alternative merged, which is the rule the reference follows anyway: it merges a distribution's alternatives
+when it sets the palette up, and rolls one for the chunk later (`mapgen.cpp`'s palette setup), so merging is not an approximation - it is the half the loader can do without dice.
+
+The test now counts **all layers** - terrain, furniture, traps, items, single items, nested - because `é` and `O` are `nested` keys and `[`/`+` are `items` keys, and it names the five
+still undefined (`% * o y +` region, printed by the assertion) so the next link is a list rather than a rumour.

@@ -345,15 +345,20 @@ fn a_chunk_s_symbols_come_from_its_palettes() {
     for row in &house.rows {
         asked.extend(row.chars().filter(|symbol| *symbol != ' '));
     }
-    let missing = asked
-        .iter()
-        .filter(|symbol| {
-            !house.terrain.contains_key(symbol) && !house.furniture.contains_key(symbol)
-        })
-        .count();
+    // **A character is defined by any layer that names it**: `é` and `O` are keys in a palette's `nested` map, `[` and `+` in its `items`, and counting only terrain and furniture made
+    // markers for other layers look like gaps.
+    let labelled = |symbol: &char| -> bool {
+        house.terrain.contains_key(symbol)
+            || house.furniture.contains_key(symbol)
+            || house.traps.contains_key(symbol)
+            || house.items.contains_key(symbol)
+            || house.items_single.contains_key(symbol)
+            || house.nested.contains_key(symbol)
+    };
+    let missing: Vec<&char> = asked.iter().filter(|symbol| !labelled(symbol)).collect();
     assert_eq!(
-        (asked.len(), missing),
-        (49, 8),
-        "**49 characters asked for, 8 still undefined**: the parameter's own default resolves eight of the nine missing palettes, and the rest are the next link"
+        (asked.len(), missing.len()),
+        (49, 5),
+        "**five characters are still undefined**: {missing:?} - every alternative of a default distribution now merges, which took the count from eight to five"
     );
 }

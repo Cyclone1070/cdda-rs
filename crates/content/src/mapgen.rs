@@ -3080,22 +3080,25 @@ fn merge_named_palettes(
                     });
                     match supplied {
                         Some(cdda_json::Value::Str(name)) => vec![name.clone()],
-                        Some(cdda_json::Value::Object(fields)) => fields
-                            .get("distribution")
-                            .and_then(|options| match options {
-                                cdda_json::Value::Array(options) => options.first(),
-                                _ => None,
-                            })
-                            .and_then(|option| match option {
-                                cdda_json::Value::Array(pair) => pair.first(),
-                                other => Some(other),
-                            })
-                            .and_then(|name| match name {
-                                cdda_json::Value::Str(name) => Some(name.clone()),
-                                _ => None,
-                            })
-                            .into_iter()
-                            .collect(),
+                        // **A default that is a distribution contributes every alternative**, the same rule the plain distribution branch follows: the reference merges the
+                        // alternatives when it sets a palette up and only then rolls one for the chunk. Taking the **first** candidate alone left eight of a house's forty-nine
+                        // symbols undefined, because the first one is a construction palette and the rest carry the landscaping, the bathroom and the furniture the rows name.
+                        Some(cdda_json::Value::Object(fields)) => {
+                            match fields.get("distribution") {
+                                Some(cdda_json::Value::Array(options)) => options
+                                    .iter()
+                                    .filter_map(|option| match option {
+                                        cdda_json::Value::Array(pair) => pair.first(),
+                                        other => Some(other),
+                                    })
+                                    .filter_map(|name| match name {
+                                        cdda_json::Value::Str(name) => Some(name.clone()),
+                                        _ => None,
+                                    })
+                                    .collect(),
+                                _ => Vec::new(),
+                            }
+                        }
                         _ => Vec::new(),
                     }
                 }
