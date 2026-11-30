@@ -418,223 +418,33 @@ fn worldgen(args: &[String]) {
         .and_then(|pair| pair.get(1))
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(0);
-    let mut world = World::new();
-    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(seed));
-    // **The region's own data, when it can be found.** With no data tree the towns are streets; with it they have buildings, because the specials, the locations they may stand on,
-    // the road they hang from and the region's city settings all come from the same walk - the one the loaders were written for.
-    let region = region_data();
-    if let Err(reason) = &region {
-        eprintln!("region: {reason}");
+    let made = cdda_cli::generate_world(seed);
+    match &made.region_trouble {
+        Some(reason) => {
+            println!("region: no use ({reason}), so the towns have streets and no buildings");
+        }
+        None => println!(
+            "region: {} special(s), {} location(s)",
+            made.region_specials, made.region_locations
+        ),
     }
-    let (specials, locations, connection, places, city) = match &region {
-        Ok(region) => (
-            region.specials.clone(),
-            region.locations.clone(),
-            region.connection.clone(),
-            region.places.clone(),
-            region.city.clone(),
-        ),
-        Err(_) => (
-            Vec::new(),
-            Vec::new(),
-            empty_connection(),
-            empty_places(),
-            empty_city(),
-        ),
-    };
-    let generated = cdda_sim::overmap_generation::generate_towns(
-        &mut world,
-        &cdda_sim::overmap_generation::WorldData {
-            specials: &specials,
-            special_locations: &locations,
-            connection: &connection,
-            road_locations: &places,
-            city: &city,
-            forest: &region_forest(),
-            seed,
-            default_ground: "field",
-        },
-        cdda_sim::city_placement::CitySettings {
-            city_size: 8,
-            city_spacing: 4,
-            maximum_urbanity: 8,
-        },
-        0,
-        0.0,
-        &mut cdda_core_types::rng::Rolls::new(seed),
-    );
-    let tiles = cdda_sim::overmap::tiles(&world);
-    match &region {
-        Ok(region) => println!(
-            "region: {} special(s), {} location(s), {} place(s), road `{}`",
-            region.specials.len(),
-            region.locations.len(),
-            region.places.len(),
-            region.connection.id
-        ),
-        Err(_) => println!("region: no use, so the towns have streets and no buildings"),
-    }
+    let tiles = made.tiles();
     println!(
-        "seed {seed}: {} town(s), {} squares written, {} on the overmap",
-        generated.cities.len(),
-        generated.tiles,
-        tiles.len()
+        "seed {seed}: {} town(s), {} squares written, {} on the overmap, {} forest",
+        made.generated.cities.len(),
+        made.generated.tiles,
+        tiles.len(),
+        made.forests()
     );
-    for city in &generated.cities {
+    for city in &made.generated.cities {
         println!("  town at {:?} of size {}", city.centre, city.size);
     }
-    println!("digest {}", digest_of(&tiles));
-}
-
-/// A short, stable number for a terrain map: what a script compares to tell two worlds apart without comparing every square.
-///
-/// The digest lives in the library ([`cdda_cli::digest_of`]) so a test can hold it to the same value the command prints - a command that printed one thing and a test that checked
-/// another would be the same duplication the rest of this round is undoing.
-fn digest_of(tiles: &[((i32, i32), String)]) -> u64 {
-    cdda_cli::digest_of(tiles)
-}
-
-/// **The region's generation data, read from the data tree** - or nothing when the tree is not there.
-///
-/// The five parts are read in one walk because that is what `overmap_connection::read_all`, `overmap_special::load_specials` and `load_locations` and `read_city_settings` each
-/// expect: a document, whatever kind it holds. `region_settings` is where the reference keeps the bins and radii (`region_settings.cpp`, `city` block), and `local_road` is the
-/// connection a town's streets are made of (`overmap_connection.cpp`).
-struct RegionData {
-    specials: Vec<cdda_content::overmap_special::OvermapSpecial>,
-    locations: Vec<cdda_content::overmap_special::OvermapLocation>,
-    connection: cdda_content::overmap_connection::Connection,
-    places: std::collections::BTreeMap<String, cdda_content::overmap_connection::Location>,
-    city: cdda_content::overmap_special::CitySettings,
-}
-
-/// Reads the data tree the binary looks for: `references/Cataclysm-DDA/data/json` first, then the oracle's copy, and nothing if neither is there.
-///
-/// A missing tree is not an error: the command still generates a world, it just has no buildings in it, which is the honest answer to "generate me a world" on a machine with no data.
-fn region_data() -> Result<RegionData, String> {
-    let candidates = [
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../references/Cataclysm-DDA/data/json"),
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json"),
-    ];
-    let Some(root) = candidates.iter().find(|path| path.is_dir()) else {
-        return Err("no data tree at either path".to_owned());
-    };
-    let files = cdda_content::json_files_in_load_order(root)
-        .map_err(|error| format!("the data tree could not be walked: {error}"))?;
-    let mut documents = Vec::new();
-    for path in &files {
-        if let Some(value) = cdda_content::read_json(path) {
-            documents.push((*value).clone());
-        }
-    }
-    if documents.is_empty() {
-        return Err(format!("{} file(s) found but none read", files.len()));
-    }
-    let (connections, locations) = cdda_content::overmap_connection::read_all(&documents);
-    let count = connections.len();
-    let Some(connection) = connections
-        .into_iter()
-        .find(|candidate| candidate.id == "local_road")
-    else {
-        return Err(format!(
-            "{count} connection(s) read, none of them local_road"
-        ));
-    };
-    let places = locations
-        .into_iter()
-        .map(|location| (location.id.clone(), location))
-        .collect();
-    let Some(city) = city_settings(&documents) else {
-        return Err("no region_settings document carries a city block".to_owned());
-    };
-    Ok(RegionData {
-        specials: cdda_content::overmap_special::load_specials(&documents),
-        locations: cdda_content::overmap_special::load_locations(&documents),
-        connection,
-        places,
-        city,
-    })
-}
-
-/// The region's city settings, from whichever document carries a `city` block.
-///
-/// A data file may hold **one object or a list of them** - `regional_map_settings.json` holds a list - so a document is read as both: the value itself when it is an object, and
-/// each of its elements when it is an array. Looking only at the top level is how this returned nothing while the block was right there.
-fn city_settings(
-    documents: &[cdda_json::Value],
-) -> Option<cdda_content::overmap_special::CitySettings> {
-    for document in documents {
-        for object in objects_in(document) {
-            let cdda_json::Value::Object(map) = object else {
-                continue;
-            };
-            let kind = map.get("type").and_then(|kind| match kind {
-                cdda_json::Value::Str(kind) => Some(kind.as_str()),
-                _ => None,
-            });
-            if kind != Some("region_settings") {
-                continue;
-            }
-            if let Some(settings) = map
-                .get("city")
-                .and_then(cdda_content::overmap_special::read_city_settings)
-            {
-                return Some(settings);
-            }
-        }
-    }
-    None
-}
-
-/// A document's objects: itself when it is one, and its elements when it is a list.
-fn objects_in(document: &cdda_json::Value) -> Vec<&cdda_json::Value> {
-    match document {
-        cdda_json::Value::Array(items) => items.iter().collect(),
-        other => vec![other],
-    }
-}
-
-/// A road that crosses only field, for a machine with no data tree.
-fn empty_connection() -> cdda_content::overmap_connection::Connection {
-    cdda_content::overmap_connection::Connection {
-        id: "local_road".to_owned(),
-        subtypes: vec![cdda_content::overmap_connection::Subtype {
-            terrain: "road".to_owned(),
-            locations: vec!["field".to_owned()],
-            basic_cost: 5,
-            flags: vec![],
-        }],
-    }
-}
-
-fn empty_places() -> std::collections::BTreeMap<String, cdda_content::overmap_connection::Location>
-{
-    [(
-        "field".to_owned(),
-        cdda_content::overmap_connection::Location {
-            id: "field".to_owned(),
-            terrains: vec!["field".to_owned()],
-        },
-    )]
-    .into_iter()
-    .collect()
-}
-
-fn empty_city() -> cdda_content::overmap_special::CitySettings {
-    cdda_content::overmap_special::CitySettings {
-        shop_radius: 0,
-        shop_sigma: 0,
-        park_radius: 0,
-        park_sigma: 0,
-        houses: Vec::new(),
-        shops: Vec::new(),
-        parks: Vec::new(),
-    }
-}
-
-/// The region's forest thresholds, or the reference's own defaults when the data tree is absent.
-fn region_forest() -> cdda_core_types::overmap::ForestSettings {
-    // The data tree's `regional_map_settings.json` carries `overmap_forest`, but the reader that would find it is the same one the content tests use, and this command has no
-    // content handle; the reference's **header defaults** are the region's own defaults, so a machine with no data and a machine with data agree on the thresholds.
-    cdda_core_types::overmap::ForestSettings::default()
+    let placed: i32 = made
+        .generated
+        .specials
+        .iter()
+        .map(|candidate| candidate.instances)
+        .sum();
+    println!("specials placed: {placed}");
+    println!("digest {}", made.digest());
 }

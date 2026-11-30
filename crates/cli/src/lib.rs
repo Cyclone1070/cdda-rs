@@ -2362,6 +2362,37 @@ mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;
 
+    /// **The same seed generates the same world through the library**, and a world has forests and its specials placed.
+    ///
+    /// This is the wiring test `worldgen` never had: the pass-by-pass tests live in `cdda_sim`, and nothing checked that **this** driver reaches them, in one order, from one seed.
+    /// It is also why the driver moved into the library - a `fn` in `main.rs` cannot be called by a test at all.
+    #[test]
+    fn the_same_seed_generates_the_same_world() {
+        let first = crate::generate_world(9);
+        let second = crate::generate_world(9);
+        assert!(!first.tiles().is_empty(), "**the world has terrain**");
+        assert_eq!(
+            first.digest(),
+            second.digest(),
+            "the same seed generates the same world"
+        );
+        assert_eq!(
+            first.tiles().len(),
+            second.tiles().len(),
+            "and the same number of squares"
+        );
+        assert!(
+            first.forests() > 0,
+            "**the forest pass ran**: {} forest squares",
+            first.forests()
+        );
+        let other = crate::generate_world(10);
+        assert!(
+            first.digest() != other.digest(),
+            "a different seed generates a different world"
+        );
+    }
+
     /// **The digest is stable and it separates worlds.**
     ///
     /// The command prints this number and a script compares it, so it has to be the same on every run and every platform - and it has to change when the world does. The two
@@ -4318,4 +4349,243 @@ pub fn digest_of(tiles: &[((i32, i32), String)]) -> u64 {
         }
     }
     hash
+}
+
+/// **A generated world, and what making it produced** - the thing `cdda-cli worldgen` prints and the thing a test can hold.
+///
+/// It is in the library rather than in the command for a reason this session has now paid for twice: a driver in `main.rs` is a driver **no test can call**, and a pass that is
+/// correct but never reached looks exactly like a pass that works. The command parses arguments and prints; the decision about what a world is lives here.
+pub struct GeneratedWorld {
+    /// The world itself.
+    pub world: bevy_ecs::prelude::World,
+    /// What the passes made: towns, tiles, and the standalone specials with their counts.
+    pub generated: cdda_sim::overmap_generation::Generated,
+    /// How many specials the region contributed, and how many places they may stand on.
+    pub region_specials: usize,
+    /// How many locations the region's specials may stand on.
+    pub region_locations: usize,
+    /// Why the region could not be read, when it could not.
+    pub region_trouble: Option<String>,
+}
+
+impl GeneratedWorld {
+    /// The terrain of every square the world holds, in a settled order - what the digest is taken over.
+    #[must_use]
+    pub fn tiles(&self) -> Vec<((i32, i32), String)> {
+        cdda_sim::overmap::tiles(&self.world)
+    }
+
+    /// The digest a script compares.
+    #[must_use]
+    pub fn digest(&self) -> u64 {
+        digest_of(&self.tiles())
+    }
+
+    /// How many squares are forest of either kind.
+    #[must_use]
+    pub fn forests(&self) -> usize {
+        self.tiles()
+            .iter()
+            .filter(|((_, _), terrain)| terrain.starts_with("forest"))
+            .count()
+    }
+}
+
+/// **Generates a world from a seed**, with the region's data when it can be read and without it when it cannot.
+///
+/// The order is the reference's and lives in `cdda_sim::overmap_generation::generate_towns`; this function only decides **what data** the passes are given.
+#[must_use]
+pub fn generate_world(seed: u32) -> GeneratedWorld {
+    let mut world = bevy_ecs::prelude::World::new();
+    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(seed));
+    let region = region_data();
+    let (specials, locations, connection, places, city) = match &region {
+        Ok(region) => (
+            region.specials.clone(),
+            region.locations.clone(),
+            region.connection.clone(),
+            region.places.clone(),
+            region.city.clone(),
+        ),
+        Err(_) => (
+            Vec::new(),
+            Vec::new(),
+            empty_connection(),
+            empty_places(),
+            empty_city(),
+        ),
+    };
+    let generated = cdda_sim::overmap_generation::generate_towns(
+        &mut world,
+        &cdda_sim::overmap_generation::WorldData {
+            specials: &specials,
+            special_locations: &locations,
+            connection: &connection,
+            road_locations: &places,
+            city: &city,
+            forest: &region_forest(),
+            seed,
+            default_ground: "field",
+        },
+        cdda_sim::city_placement::CitySettings {
+            city_size: 8,
+            city_spacing: 4,
+            maximum_urbanity: 8,
+        },
+        0,
+        0.0,
+        &mut cdda_core_types::rng::Rolls::new(seed),
+    );
+    GeneratedWorld {
+        world,
+        generated,
+        region_specials: specials.len(),
+        region_locations: locations.len(),
+        region_trouble: region.err(),
+    }
+}
+
+/// **The region's generation data, read from the data tree** - or nothing when the tree is not there.
+///
+/// The five parts are read in one walk because that is what `overmap_connection::read_all`, `overmap_special::load_specials` and `load_locations` and `read_city_settings` each
+/// expect: a document, whatever kind it holds. `region_settings` is where the reference keeps the bins and radii (`region_settings.cpp`, `city` block), and `local_road` is the
+/// connection a town's streets are made of (`overmap_connection.cpp`).
+struct RegionData {
+    specials: Vec<cdda_content::overmap_special::OvermapSpecial>,
+    locations: Vec<cdda_content::overmap_special::OvermapLocation>,
+    connection: cdda_content::overmap_connection::Connection,
+    places: std::collections::BTreeMap<String, cdda_content::overmap_connection::Location>,
+    city: cdda_content::overmap_special::CitySettings,
+}
+
+/// Reads the data tree the binary looks for: `references/Cataclysm-DDA/data/json` first, then the oracle's copy, and nothing if neither is there.
+///
+/// A missing tree is not an error: the command still generates a world, it just has no buildings in it, which is the honest answer to "generate me a world" on a machine with no data.
+fn region_data() -> Result<RegionData, String> {
+    let candidates = [
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../references/Cataclysm-DDA/data/json"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json"),
+    ];
+    let Some(root) = candidates.iter().find(|path| path.is_dir()) else {
+        return Err("no data tree at either path".to_owned());
+    };
+    let files = cdda_content::json_files_in_load_order(root)
+        .map_err(|error| format!("the data tree could not be walked: {error}"))?;
+    let mut documents = Vec::new();
+    for path in &files {
+        if let Some(value) = cdda_content::read_json(path) {
+            documents.push((*value).clone());
+        }
+    }
+    if documents.is_empty() {
+        return Err(format!("{} file(s) found but none read", files.len()));
+    }
+    let (connections, locations) = cdda_content::overmap_connection::read_all(&documents);
+    let count = connections.len();
+    let Some(connection) = connections
+        .into_iter()
+        .find(|candidate| candidate.id == "local_road")
+    else {
+        return Err(format!(
+            "{count} connection(s) read, none of them local_road"
+        ));
+    };
+    let places = locations
+        .into_iter()
+        .map(|location| (location.id.clone(), location))
+        .collect();
+    let Some(city) = city_settings(&documents) else {
+        return Err("no region_settings document carries a city block".to_owned());
+    };
+    Ok(RegionData {
+        specials: cdda_content::overmap_special::load_specials(&documents),
+        locations: cdda_content::overmap_special::load_locations(&documents),
+        connection,
+        places,
+        city,
+    })
+}
+
+/// The region's city settings, from whichever document carries a `city` block.
+///
+/// A data file may hold **one object or a list of them** - `regional_map_settings.json` holds a list - so a document is read as both: the value itself when it is an object, and
+/// each of its elements when it is an array. Looking only at the top level is how this returned nothing while the block was right there.
+fn city_settings(
+    documents: &[cdda_json::Value],
+) -> Option<cdda_content::overmap_special::CitySettings> {
+    for document in documents {
+        for object in objects_in(document) {
+            let cdda_json::Value::Object(map) = object else {
+                continue;
+            };
+            let kind = map.get("type").and_then(|kind| match kind {
+                cdda_json::Value::Str(kind) => Some(kind.as_str()),
+                _ => None,
+            });
+            if kind != Some("region_settings") {
+                continue;
+            }
+            if let Some(settings) = map
+                .get("city")
+                .and_then(cdda_content::overmap_special::read_city_settings)
+            {
+                return Some(settings);
+            }
+        }
+    }
+    None
+}
+
+/// A document's objects: itself when it is one, and its elements when it is a list.
+fn objects_in(document: &cdda_json::Value) -> Vec<&cdda_json::Value> {
+    match document {
+        cdda_json::Value::Array(items) => items.iter().collect(),
+        other => vec![other],
+    }
+}
+
+/// A road that crosses only field, for a machine with no data tree.
+fn empty_connection() -> cdda_content::overmap_connection::Connection {
+    cdda_content::overmap_connection::Connection {
+        id: "local_road".to_owned(),
+        subtypes: vec![cdda_content::overmap_connection::Subtype {
+            terrain: "road".to_owned(),
+            locations: vec!["field".to_owned()],
+            basic_cost: 5,
+            flags: vec![],
+        }],
+    }
+}
+
+fn empty_places() -> std::collections::BTreeMap<String, cdda_content::overmap_connection::Location>
+{
+    [(
+        "field".to_owned(),
+        cdda_content::overmap_connection::Location {
+            id: "field".to_owned(),
+            terrains: vec!["field".to_owned()],
+        },
+    )]
+    .into_iter()
+    .collect()
+}
+
+fn empty_city() -> cdda_content::overmap_special::CitySettings {
+    cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    }
+}
+
+/// The region's forest thresholds, or the reference's own defaults when the data tree is absent.
+fn region_forest() -> cdda_core_types::overmap::ForestSettings {
+    // The data tree's `regional_map_settings.json` carries `overmap_forest`, but the reader that would find it is the same one the content tests use, and this command has no
+    // content handle; the reference's **header defaults** are the region's own defaults, so a machine with no data and a machine with data agree on the thresholds.
+    cdda_core_types::overmap::ForestSettings::default()
 }

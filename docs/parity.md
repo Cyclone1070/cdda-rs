@@ -43483,3 +43483,23 @@ distance from towns that must already be there.
 **And the wider fixture had to change with it**: the generation test's road only crossed `field`, so once forests came first a town's cross lost a street - three of four. The
 reference's own `local_road` crosses wild ground, and the fixture now does too (field, forest, forest_thick). A fixture narrower than the world is a test that breaks when the world
 gets bigger.
+
+## The driver moves where a test can reach it (round 469)
+
+Round 468's lesson was that a pass nobody calls looks exactly like a pass that works. The same hole sat under `worldgen`: the driver was a `fn` in `main.rs`, and **a function in
+`main.rs` cannot be called by a test at all**. It is now `cdda_cli::generate_world(seed) -> GeneratedWorld`, and the command parses arguments and prints.
+
+`GeneratedWorld` carries the world, what the passes made, how much region data was read, and **why it was not** - so a test can ask the questions the command prints. The new test
+generates the same seed twice and asserts the same digest and the same number of squares, a different seed differs, and **the forest pass ran**.
+
+The command's line now says what the world is:
+
+```text
+seed 9: 10 town(s), 5854 squares written, 12476 on the overmap, 7902 forest
+specials placed: 37
+```
+
+**7902 forest squares and 37 specials placed** - the numbers the two passes of the last rounds produce, reachable from a shell and from a test with one call.
+
+**A duplicate deleted on the way**: `main.rs` had kept a one-line `digest_of` wrapper after the digest moved to the library. It survived one round as dead code; the compiler's
+"never used" warning caught it, which is the warning this project wants to keep on.
