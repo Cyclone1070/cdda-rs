@@ -304,3 +304,32 @@ fn a_town_built_from_the_reference_s_own_specials_places_real_buildings() {
         "every successful town built at least one building: {built_total} over {towns} attempts"
     );
 }
+
+/// **The distance that picks a building's bin is the reference's arithmetic, not an approximation of it.**
+///
+/// Reference: `overmap.cpp:6213` - `( trig_dist( ... ) * 100 ) / std::max( town.size, 1 )`, where `trig_dist` answers a float. The multiply by a hundred therefore happens on the
+/// **real** distance and the truncation happens once, at the end. The port used to truncate the square root first, which at `(1, 1)` from a town of size one gives **100** where the
+/// reference gives **141** - enough to move a square out of the shop radius and into the houses.
+#[test]
+fn the_town_distance_is_the_reference_s_arithmetic() {
+    assert_eq!(
+        cdda_content::overmap_build::town_distance((1, 1), (0, 0), 1),
+        141,
+        "**sqrt(2) * 100, truncated once**"
+    );
+    assert_eq!(
+        cdda_content::overmap_build::town_distance((3, 4), (0, 0), 5),
+        100,
+        "a 3-4-5 triangle at a town of size five is exactly a hundred percent"
+    );
+    assert_eq!(
+        cdda_content::overmap_build::town_distance((0, 0), (0, 0), 0),
+        0,
+        "and a size of zero is one, not a division by zero"
+    );
+    assert_eq!(
+        cdda_content::overmap_build::town_distance((0, 0), (0, 0), -3),
+        0,
+        "even a negative size reads as one"
+    );
+}

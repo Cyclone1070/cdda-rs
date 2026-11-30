@@ -43305,3 +43305,22 @@ It answers a `Generated { cities, tiles }`, because a generator that answers not
 
 **What the driver does not do, named in its own docs**: forests (`place_forests`), the standalone specials (`place_specials`), rivers and lakes, and the roads **between** towns
 (`place_roads`). Each is a pass with its own rules and its own oracle, and each now has a place to be added as a step rather than as a rewrite.
+
+## The distance that picks a building's bin (round 469)
+
+`overmap.cpp:6213` is one line and it was wrong in one of the port's two town builders:
+
+```cpp
+const int town_dist = ( trig_dist( building_pos.xy(), town.pos ) * 100 ) / std::max( town.size, 1 );
+```
+
+`trig_dist` answers a **float** (`line.h:170-177`), so the multiply by a hundred happens on the real distance and the truncation to `int` happens **once, at the end**.
+`content`'s `build_town` truncated the square root first and multiplied after: at `(1, 1)` from a town of size one, the reference answers **141** and the early truncation answers
+**100**. That is not a rounding detail - it is the difference between a square being inside the shop radius and outside it, which decides what kind of building a town gets.
+
+It is now `town_distance`, one function, with the reference's formula and its own test. The mutation that moves the truncation back to the front fails with `100` against `141`.
+
+**A real duplication surfaced while looking for the forest pass, and it is worth stating plainly**: the port has **two** town builders - `content::overmap_build::build_town`, which
+builds on a plain `Overmap` value, and `sim::city_building::place_building`, which writes the store. They are the same rule in two places, and this round proves the danger: one of
+them had the reference's arithmetic and the other did not. **Reconciling them is the next round's work**, and it should not wait: a rule with two implementations is a rule with two
+answers.

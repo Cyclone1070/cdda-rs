@@ -128,10 +128,8 @@ pub fn build_town(
                 report.refused.push((*street, Placement::WrongGround));
                 continue;
             };
-            let dx = f64::from(square.0 - centre.0);
-            let dy = f64::from(square.1 - centre.1);
-            #[allow(clippy::cast_possible_truncation)]
-            let distance = ((dx * dx + dy * dy).sqrt() as i32) * 100 / size.max(1);
+            // **The reference's arithmetic, in one place**: `trig_dist * 100 / max( size, 1 )`, truncated once at the end (`overmap.cpp:6213`).
+            let distance = town_distance(square, centre, size);
             let kind = building_kind(
                 distance,
                 city.shop_radius,
@@ -505,4 +503,21 @@ pub fn forest_terrain_furniture_pass(
         furniture.push(entries.pick(rolls).cloned());
     }
     furniture
+}
+
+/// **How far a building stands from its town's middle, as the percentage the bin is chosen by.**
+///
+/// Reference: `overmap.cpp:6213` - `const int town_dist = ( trig_dist( building_pos.xy(), town.pos ) * 100 ) / std::max( town.size, 1 );`. `trig_dist` answers a **float**
+/// (`line.h:170-177`), so the multiply by a hundred happens on the real distance and the division by the town's size comes next; the truncation to `int` happens **once, at the
+/// end**.
+///
+/// The port's first version truncated the square root first and multiplied after, which is a different number at every diagonal: at `(1, 1)` from a town of size one the reference
+/// answers **141**, and the early truncation answers **100**. That is the difference between a square being in the shop radius and outside it, so it is not a rounding detail.
+#[must_use]
+#[allow(clippy::cast_possible_truncation)]
+pub fn town_distance(square: (i32, i32), centre: (i32, i32), size: i32) -> i32 {
+    let dx = f64::from(square.0 - centre.0);
+    let dy = f64::from(square.1 - centre.1);
+    let distance = (dx * dx + dy * dy).sqrt();
+    (distance * 100.0 / f64::from(size.max(1))) as i32
 }
