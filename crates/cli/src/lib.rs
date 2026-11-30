@@ -2526,6 +2526,31 @@ mod tests {
         );
     }
 
+    /// **A trap on a square is drawn and can be sprung**, which needs the traps installed before the chunk is written.
+    ///
+    /// The test sets a trap the data carries on the square next to the player and requires its **own glyph** in the window - the registry's `sym` (`trap.h:109`), not a character chosen
+    /// here - and requires the world to have read more than a hundred traps, which is what installing them means.
+    #[test]
+    fn a_trap_is_drawn_and_known() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let known = cdda_sim::trap_registry::len(&world);
+        assert!(
+            known > 100,
+            "**the data's traps are installed**: {known} of them"
+        );
+        let glyph =
+            cdda_sim::trap_registry::symbol_of(&world, "tr_beartrap").expect("the bear trap");
+        cdda_sim::square::set_trap(&mut world, (at.0 + 1, at.1, 0), "tr_beartrap");
+        let rows = crate::look(&mut world, at, 6);
+        let shown: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        assert!(
+            shown.contains(&glyph),
+            "**the bear trap is drawn as `{glyph}`**: {shown:?}"
+        );
+    }
+
     /// **A scripted walk keeps its pictures**, and the pictures differ: the player's `@` is in a different column in the first frame and the last.
     ///
     /// This is the playtest surface in its smallest form - a turn, a step, a window - and the assertion is the one that matters: **the character moved**, which a loop that banked
@@ -5306,6 +5331,9 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     // it has no view distance yet.
     // **The kinds of thing, before anything is drawn**: a mapgen that places loot names item kinds, and a world that has not read them drops every one - the same failure shape the
     // furniture codes and the move costs had. Installed before the chunks are drawn so the items land in the squares the mapgen wrote them to.
+    // **The traps, before anything is drawn**: a mapgen writes a trap's **id** onto a square, and a world that has never read the traps can draw the floor but not what is on it - and
+    // cannot trigger it either. The same silent shape as the kinds, the groups, the furniture codes and the move costs.
+    let _ = install_traps(&mut made.world);
     let _ = install_item_data(&mut made.world);
     // **And what may be found where**: a mapgen's loot names an **item group**, not an item, and a world without the groups draws nothing from any of them - the same silent
     // failure the kinds, the furniture codes and the move costs each had.
@@ -5437,6 +5465,13 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
                 line.push(*item);
                 continue;
             }
+            // **A trap is drawn over the furniture it lies on** (`trap::sym`), which is the reference's order for a square: ground, furniture, trap, items, creatures.
+            if let Some(trap) = cdda_sim::square::trap_at(world, (x, y, 0))
+                .and_then(|id| cdda_sim::trap_registry::symbol_of(world, &id))
+            {
+                line.push(trap);
+                continue;
+            }
             // **A square the viewer cannot see is not drawn**, which is the reference's rule (`map::sees`): a wall is seen, the floor behind it is not.
             if !cdda_sim::sight::sees(world, (at.0, at.1, 0), (x, y, 0)) {
                 line.push(' ');
@@ -5537,4 +5572,16 @@ pub fn walk_with_views(
         frames.push((at, look(world, at, radius)));
     }
     frames
+}
+
+/// **Installs the traps the data carries**, so a square the mapgen trapped is a square that can be drawn and sprung.
+///
+/// Reference: `trap::load` (`trap.cpp`), whose `sym` a viewer draws and whose `on_enter` a step runs. Returns how many were read, or nothing where the data is not where the binary
+/// expects it.
+pub fn install_traps(world: &mut bevy_ecs::prelude::World) -> Option<usize> {
+    let root = data_root()?;
+    let traps = cdda_content::traps::load_paths(&[&root]).ok()?;
+    let count = traps.len();
+    cdda_sim::trap_registry::set_traps(world, &traps);
+    Some(count)
 }

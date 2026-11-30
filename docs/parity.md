@@ -44089,3 +44089,13 @@ test being wrong, not the code - the function now answers the **position it drew
 the first frame to the last, and the world under the player differs too.
 
 A turn banking the avatar's hundred moves is pinned separately (`a_turn_banks_the_avatar_its_moves`): it already did, so that rule needed a test rather than a fix.
+
+## Traps are installed and drawn (round 504)
+
+The CLI had **never installed the traps**: a mapgen writes a trap's **id** onto a square, `square::trap_at` could read it, and nothing knew what a trap *is* - so a trapped floor drew as a
+plain floor and the trap could not be sprung. **The fifth time this shape has appeared** (palettes, move costs, furniture codes, item kinds/groups, traps).
+
+`install_traps` reads the data's traps, `trap_registry::symbol_of` answers a trap's `sym` (`trap.h:109`), and `look` draws a square in the reference's order: **ground, furniture, trap,
+items, creatures**.
+
+The test sets `tr_beartrap` on the square next to the player, requires the registry to hold **more than a hundred** traps, and requires the trap's own glyph in the window.

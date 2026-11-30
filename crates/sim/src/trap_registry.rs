@@ -52,3 +52,13 @@ pub fn len(world: &World) -> usize {
         .and_then(|element| world.get::<TrapTypes>(element))
         .map_or(0, |table| table.kinds.len())
 }
+
+/// **The glyph a trap is drawn with**, or `None` when the store does not know the id.
+///
+/// Reference: `trap::sym` (`trap.h:109`), which every trap carries and which the map's `sees` path draws **over** the furniture and under the items: a floor with a bear trap on it shows
+/// the trap. A viewer that could not answer this would draw a trapped floor as a plain one, which is the difference between a corridor and a corridor full of spikes.
+#[must_use]
+pub fn symbol_of(world: &World, id: &str) -> Option<char> {
+    get(world, id)
+        .map(|trap| char::from_u32(u32::try_from(trap.symbol).unwrap_or(0)).unwrap_or('^'))
+}
