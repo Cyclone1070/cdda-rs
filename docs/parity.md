@@ -44202,3 +44202,20 @@ the pass lights every square the outside cache does not know, and it is not bein
 need that this world does not give it** - the outside cache, the weather, or the calendar's own turn count - before it belongs in the light map at all.
 
 The change and the test were both **withdrawn** rather than left lighting the night, and the numbers are here so the next round starts from them.
+
+## A count that counted the wrong thing, and an ambient floor (round 513)
+
+Two findings, both narrowing the sun's gap to one question.
+
+**`lit_squares()` counted entries, not light.** The sun pass records **every** square of the level whether or not it brings anything, so "1,382,976 squares lit at noon **and** at midnight"
+was a count of the level's own size. `Light::squares_with_light()` now counts squares **brighter than nothing**, and `lit_squares()`'s doc says what it really answers.
+
+**With the honest count, the sun still lights the night.** Wired into `cast_lights_with` (the order `build_map_cache` uses), the sunlight pass leaves **every** square of the extent with
+some brightness, at midnight, when `sun_light_from_altitude(-46°)` is **0.0**. So the floor is not the sun: it is the cascade's **ambient** - `inside_light_level` answers `AMBIENT_LOW`
+whenever the outdoor level is not bright, and the pass is charging it to squares the sky **does** reach. The outside cache is not the reason either: `outside_of` starts every square as
+sky and only stamps roofs around squares flagged `indoors`, and this world has no `INDOORS` flags installed, so it is all sky.
+
+**Next question, exact**: what in `run_sunlight` adds the ambient to a square the sky reaches - the `fully_outside` shortcut, the per-level carry, or the multiplier - because the
+reference gives `AMBIENT_LOW` to squares **under a roof** and nothing else.
+
+The wiring was withdrawn again; the honest counter and this narrowing stay.

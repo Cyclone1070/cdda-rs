@@ -1412,10 +1412,20 @@ impl Light {
         self.squares.clone()
     }
 
-    /// How many squares anything lights.
+    /// How many squares the answer has **an entry for**, which is not the same as how many are lit: the sun pass records every square of the level, including the ones it brings
+    /// nothing to. Ask [`Light::max_at`] for the brightness.
     #[must_use]
     pub fn lit_squares(&self) -> usize {
         self.squares.len()
+    }
+
+    /// How many squares are **brighter than nothing**, which is the count a picture asks for.
+    #[must_use]
+    pub fn squares_with_light(&self) -> usize {
+        self.squares
+            .values()
+            .filter(|quarters| quarters.max() > 0.0)
+            .count()
     }
 
     /// Raises every square by what another answer says, taking the brighter corner.
