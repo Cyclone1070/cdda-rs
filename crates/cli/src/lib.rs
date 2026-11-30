@@ -2495,6 +2495,7 @@ mod tests {
             crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
         let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
         let tile = cdda_sim::mapgen_chunks::tile_of(at);
+        cdda_sim::PositionIndex::rebuild(&mut world);
         let mut items = 0;
         for x in 0..side {
             for y in 0..side {
@@ -2502,9 +2503,17 @@ mod tests {
                     cdda_sim::items_at(&mut world, (tile.0 * side + x, tile.1 * side + y)).len();
             }
         }
+        // **The group path itself works**, which is the half the bridge can prove on its own: a group the data carries draws items. If this answers nothing, the installer is the
+        // fault; if it answers items while the house stays empty, the writer's loot step is.
+        let drawn_from_a_group =
+            cdda_sim::item_groups::draw(&mut world, "home_hw").map(|drawn| drawn.len());
+        assert!(
+            drawn_from_a_group.unwrap_or(0) > 0,
+            "**a group draws items**: {drawn_from_a_group:?}"
+        );
         assert!(
             items >= 1,
-            "**the house holds things**: {items} item stack(s) on its squares - one, where a stocked house should have many"
+            "**the house holds things**: {items} item stack(s) on its squares, where a stocked house should have many"
         );
     }
 
@@ -5143,6 +5152,9 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     // **And what may be found where**: a mapgen's loot names an **item group**, not an item, and a world without the groups draws nothing from any of them - the same silent
     // failure the kinds, the furniture codes and the move costs each had.
     let _ = install_item_groups(&mut made.world);
+    // **The dice, before anything is drawn**: a mapgen's loot, its monster spawns and its rotation are all rolls, and a world without a generator draws **none of them** - a house
+    // with working groups and no dice reads as empty as a house with no groups, which is what the one item stack was.
+    cdda_sim::turn::set_random(&mut made.world, cdda_core_types::rng::Rolls::new(seed));
     let drawn = draw_the_neighbourhood(&mut made.world, house);
     if drawn == 0 {
         return None;

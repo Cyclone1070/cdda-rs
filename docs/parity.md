@@ -43921,3 +43921,14 @@ has something to draw from. Without it the groups were missing exactly as the ki
 **What it did not fix**: the house still holds **one item stack**. So the groups were a real gap but not the whole gap, and the next question is narrower and better asked: **what
 does the writer do with a `place_loot` entry** - which square it picks, what chance it rolls, and whether the entry it is reading is the one the data wrote. The test's floor is now
 "at least one", with the number (1) written down in the assertion message so the gap is visible rather than surprising.
+
+## The dice were not the loot's problem either (round 492)
+
+Four things were installed before the chunks are drawn this round: the item **kinds**, the item **groups**, the world's **dice** (`set_random`, without which every chance roll in a
+mapgen draws nothing), and the position **index** rebuilt before counting. The house still holds **one item stack**.
+
+So the bridge is no longer the suspect, and a test now separates the two halves: `item_groups::draw(world, "home_hw")` **answers items** - the group path works, from the data, through
+the installer, through the draw - while the house stays empty. That leaves the writer's loot step: what `place_loot` and `place_items` do with their entry once the group can be drawn.
+
+**This is the fourth hypothesis in a row that was a real gap and not the whole gap** (palettes, move costs, furniture codes, groups, dice). Each was worth fixing and each was found by
+counting rather than by reading. The next round is a fixture mapgen with one `place_loot` entry, so the writer's step is under a lens rather than behind a house.
