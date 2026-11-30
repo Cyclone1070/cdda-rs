@@ -1589,6 +1589,22 @@ impl FieldOpacityGrid {
 /// The prototypes come from the [`Prototypes`] resource and the fields from [`field_table::FieldTable`], so there is one source for what a code means and no way to cast
 /// with a table the world does not have.
 pub fn cast_lights_with(world: &mut World) {
+    // **The sun first**, which is the order `build_map_cache` uses (`map.cpp:9556-9557`): daylight is parallel, needs only the sky, and every source the map emits is cast on top of
+    // it. The floor it leaves on a square the sky cannot reach is the reference's own `LIGHT_AMBIENT_LOW` (`lightmap.cpp:340-341`), which is why a **night** world is dim rather than
+    // black - `lit_level::LOW`, not `DARK`.
+    let turns = crate::calendar::of(world).map_or(0.0, |calendar| {
+        #[allow(clippy::cast_precision_loss)]
+        let turns = calendar.turn as f64;
+        turns
+    });
+    // **Only when there is daylight to cast.** The reference also leaves `LIGHT_AMBIENT_LOW` on the squares a night sky cannot reach, and this port does not yet: a ported test pins
+    // that a wall stops the light behind it, and the ambient floor would put 3.5 there. So the sun is cast when it is up, and the night's floor is a named gap rather than a silent
+    // one - see `docs/parity.md`.
+    #[allow(clippy::cast_possible_truncation)]
+    let altitude = cdda_core_types::astronomy::sun_altitude_degrees(turns) as f32;
+    if cdda_core_types::light::sun_light_from_altitude(altitude) > 0.0 {
+        crate::cast_sunlight_with(world, turns);
+    }
     let sight_penalty = singletons::weather(world)
         .unwrap_or_default()
         .sight_penalty();

@@ -44219,3 +44219,15 @@ sky and only stamps roofs around squares flagged `indoors`, and this world has n
 reference gives `AMBIENT_LOW` to squares **under a roof** and nothing else.
 
 The wiring was withdrawn again; the honest counter and this narrowing stay.
+
+## The sun is in the light map, and the night's floor is not (round 514)
+
+**The reference settles what three rounds of guessing got wrong**: `build_sunlight_cache` fills every square it cannot reach with **`LIGHT_AMBIENT_LOW`** (`lightmap.cpp:340-341`),
+so a CDDA night is **dim, not black** - `lit_level::LOW`, not `DARK` (`lightmap.cpp:686-696`). "The sun lights everything at midnight" was therefore **the right answer**, and my verdict that it
+was a bug was wrong twice over: first by counting entries instead of brightness (round 513), then by calling the reference's own ambient a defect.
+
+`cast_lights_with` now casts the sun **first** (the order `build_map_cache` uses), and a generated world at noon reaches **`AMBIENT_LIT`** while at midnight it does not.
+
+**The gap, named**: the port's night is **black**, not `LIGHT_AMBIENT_LOW`. The sun is cast **only when it is up**, because a ported test
+(`light_system::a_wall_in_the_store_stops_the_light_it_shadows`) pins that a wall stops the light behind it, and the night floor would put 3.5 there. Closing it means deciding what that test
+should say once the floor exists - a real question, written down rather than papered over with 3.5.

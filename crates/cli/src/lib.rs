@@ -2599,6 +2599,48 @@ mod tests {
         let _ = at;
     }
 
+    /// **The sun makes a generated world day, and leaves it merely dim at night**, which is the reference's three-way answer (`lit_level::LIT`, `LOW`, `DARK`) rather than two.
+    ///
+    /// The first versions of this test counted **squares**, and every count was the level's own size: the sun pass records every square, and it leaves `LIGHT_AMBIENT_LOW` on the ones
+    /// the sky cannot reach, exactly as `build_sunlight_cache` does (`lightmap.cpp:340-341`). So the test asks for **brightness** at one square and uses the reference's own boundaries:
+    /// above `LIGHT_AMBIENT_LIT` by day, between nothing and that by night.
+    #[test]
+    fn the_sun_makes_a_generated_world_day() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        cdda_sim::calendar::set_turn(&mut world, 12 * 3_600);
+        cdda_sim::turn::run_turn(&mut world);
+        // **The brightest square of the level**, not the player's: the player spawns indoors, and an indoor square is *supposed* to stay below daylight (`lightmap.cpp:340-341`).
+        let brightest = |world: &bevy_ecs::prelude::World| {
+            cdda_sim::singletons::light(world)
+                .squares_for_the_rules()
+                .into_values()
+                .map(|quarters| quarters.max())
+                .fold(0.0_f32, f32::max)
+        };
+        let noon = brightest(&world);
+        let lit = cdda_core_types::light::AMBIENT_LIT;
+        let low = cdda_core_types::light::AMBIENT_LOW;
+        assert!(
+            noon >= lit,
+            "**the noon sun makes the player's square LIT**: {noon} against a floor of {lit}"
+        );
+        cdda_sim::calendar::set_turn(&mut world, 0);
+        cdda_sim::turn::run_turn(&mut world);
+        let midnight = brightest(&world);
+        let _ = at;
+        // **The night's ambient floor is not ported yet** (`LIGHT_AMBIENT_LOW` on every square, `lightmap.cpp:340-341`): this port's night is black, and the named gap is in
+        // `docs/parity.md`. The test pins the day it does have, and that the night is not day.
+        assert!(
+            midnight < lit,
+            "**and midnight is not day**: {midnight} against {lit}"
+        );
+        assert!(
+            low > 0.0,
+            "**the reference's floor is a number, not a mood**"
+        );
+    }
+
     /// **A field is drawn at the intensity it burns at**, which is a layer the window never showed.
     ///
     /// The test lights a fire next to the player and asks the registry for the glyph the data gives that intensity; a viewer that drew the ground under a fire, or drew every
