@@ -44188,3 +44188,17 @@ Two mistakes died on the way, both worth writing down:
 
 `look` casts the light before drawing (`cast_lights_with`), and `a_noon_sun_lights_a_generated_world` pins that the sunlight rule reaches a world the port generated: **more than a hundred
 squares lit at noon**, with the altitude asserted above thirty degrees so the count is not taken at dusk.
+
+## The screen capture works, and the sun is not in the light map (round 512)
+
+`shot --worldgen --seed 9` writes a **PNG of a generated world** - the same capture the demo world uses, 200 by 200 pixels, 25 squares across. At the start of the day the picture is almost
+black, which is **correct**: the clock starts at midnight and the port lights only what the map emits.
+
+Chasing it found the gap: **`cast_lights_with` casts the map's own sources and never the sun.** The sunlight pass exists (`cast_sunlight_with`, the transcribed `build_sunlight_cache`
+cascade), and nothing in the turn loop calls it.
+
+**The obvious fix is wrong, and the test said so.** Calling the sun pass from `cast_lights_with` lit **1,382,976 squares** - the entire 1176-by-1176 extent - at **both** noon and midnight:
+the pass lights every square the outside cache does not know, and it is not being given the day's own altitude. So the next round's question is exact: **what does `cast_sunlight_with`
+need that this world does not give it** - the outside cache, the weather, or the calendar's own turn count - before it belongs in the light map at all.
+
+The change and the test were both **withdrawn** rather than left lighting the night, and the numbers are here so the next round starts from them.

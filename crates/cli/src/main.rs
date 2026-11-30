@@ -431,12 +431,25 @@ fn shot(args: &[String]) {
         eprintln!("shot needs a file to write");
         std::process::exit(2);
     };
-    let radius = number(args.get(1..).unwrap_or(&[]), "--radius").unwrap_or(15);
-    let mut world = World::new();
-    load_demo_world(&mut world);
+    let rest = args.get(1..).unwrap_or(&[]);
+    let radius = number(rest, "--radius").unwrap_or(15);
     let radius = i32::try_from(radius).unwrap_or(15);
+    // **A generated world when asked for**: the same capture either way, which is the point of having both - the demo world is hand-built and the generated one came out of the mapgen.
+    let (mut world, where_) = if rest.iter().any(|arg| arg == "--worldgen") {
+        let seed = number(rest, "--seed").unwrap_or(9);
+        let Some((mut world, at)) = cdda_cli::a_generated_world_to_play_in(seed) else {
+            eprintln!("seed {seed} has no building to draw");
+            std::process::exit(2);
+        };
+        let _ = cdda_sim::spawn_player(&mut world, at, 100, 0);
+        (world, at)
+    } else {
+        let mut world = World::new();
+        load_demo_world(&mut world);
+        (world, (6, 6))
+    };
     cdda_sim::turn::run_turn(&mut world);
-    let capture = cdda_cli::capture::draw(&mut world, (6, 6), radius);
+    let capture = cdda_cli::capture::draw(&mut world, where_, radius);
     if let Err(error) = std::fs::write(path, capture.image.png()) {
         eprintln!("cannot write `{path}`: {error}");
         std::process::exit(2);
