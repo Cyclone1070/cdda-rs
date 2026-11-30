@@ -125,12 +125,22 @@ pub fn read_special(value: &Value) -> Option<OvermapSpecial> {
     let Value::Object(fields) = value else {
         return None;
     };
-    if fields.get("type") != Some(&Value::Str("overmap_special".to_string())) {
+    // **Two type names, one family.** Reference: `city_buildings::load` (`overmap.cpp:540-544`) is an *alias* -
+    // `overmap_specials::load( jo, src )` and nothing else - so a `city_building` document is an overmap special, and the region's
+    // city bins (`city.houses`, `city.shops`, `city.parks`) name **these** ids. A loader that only accepted `overmap_special` read nobody's
+    // houses, which is why a generated town had streets and no buildings.
+    let kind = match fields.get("type") {
+        Some(Value::Str(kind)) => kind.as_str(),
+        _ => return None,
+    };
+    if kind != "overmap_special" && kind != "city_building" {
         return None;
     }
     // Two specials describe their shape as a **graph of named nodes** for the mutable generator rather than as a list
     // of tiles. They are still specials and are still counted; their tiles arrive when the mutable generator does.
-    let overmaps = match fields.get("overmaps") {
+    // A `city_building` writes its shape under `points`, one entry per z-layer (`multitile_city_buildings.json`), which is the same
+    // tile list under another name; the loader reads both, because the family is one.
+    let overmaps = match fields.get("overmaps").or_else(|| fields.get("points")) {
         Some(Value::Array(tiles)) => tiles,
         _ => &Vec::new(),
     };

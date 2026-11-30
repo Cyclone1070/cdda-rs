@@ -239,3 +239,63 @@ fn every_special_the_port_reads_is_one_the_reference_has() {
         "and the port reads every one of the reference's 292 core specials"
     );
 }
+
+/// **A `city_building` is an overmap special**, and the region's city bins name its ids.
+///
+/// Reference: `city_buildings::load` (`overmap.cpp:540-544`) is an alias for `overmap_specials::load`, so the two type names are one family. The region's `city.houses` names
+/// ids like `2storyModern01`, which live in `data/json/overmap/multitile_city_buildings.json` as `city_building` documents whose shape is written under **`points`**, one entry per
+/// z-layer. A loader that accepted only `overmap_special`, and read only `overmaps`, saw neither - and a town built from those bins placed nothing, silently.
+#[test]
+fn a_city_building_is_an_overmap_special() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../references/Cataclysm-DDA/data/json");
+    let files = cdda_content::json_files_in_load_order(&root).expect("the data tree");
+    let mut documents = Vec::new();
+    for path in &files {
+        if let Some(value) = cdda_content::read_json(path) {
+            documents.push((*value).clone());
+        }
+    }
+    let specials = cdda_content::overmap_special::load_specials(&documents);
+    let house = specials
+        .iter()
+        .find(|special| special.id == "2storyModern01")
+        .expect("**the house the region's bin names is loaded**");
+    assert_eq!(
+        house.overmaps.len(),
+        4,
+        "its four z-layers: basement, first, second and roof"
+    );
+    let ground: Vec<&str> = house
+        .overmaps
+        .iter()
+        .filter(|tile| tile.offset.2 == 0)
+        .map(|tile| tile.terrain.as_str())
+        .collect();
+    assert_eq!(
+        ground,
+        vec!["2storyModern01_first_north"],
+        "and the layer a town stands on is its first floor"
+    );
+    // The count proves non-vacuity in both directions: the family grew, and the specials did not shrink.
+    let city_buildings = documents
+        .iter()
+        .flat_map(|document| match document {
+            cdda_json::Value::Array(items) => items.clone(),
+            other => vec![other.clone()],
+        })
+        .filter(|object| {
+            matches!(object, cdda_json::Value::Object(fields)
+                if fields.get("type") == Some(&cdda_json::Value::Str("city_building".to_owned())))
+        })
+        .count();
+    assert!(
+        city_buildings > 100,
+        "**the data carries the city buildings this loader now reads**: {city_buildings}"
+    );
+    assert!(
+        specials.len() > 292,
+        "and the specials the loader holds grew past the 292 that were read before: {}",
+        specials.len()
+    );
+}

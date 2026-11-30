@@ -2362,6 +2362,37 @@ mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;
 
+    /// **A generated world's towns have houses in them**, and the house is one the region's own bin names.
+    ///
+    /// This is the test last round said should come first: the bins name `city_building` ids, the loader read only `overmap_special`, and every town was streets with nothing beside
+    /// them. The assertion names the **bin's own first house** rather than "some building", so a world that grew a shop by accident cannot pass it.
+    #[test]
+    fn a_generated_worlds_towns_have_houses_in_them() {
+        let region = region_data().expect("the data tree, which the gate machine has");
+        let house = region
+            .city
+            .houses
+            .first()
+            .map(|(id, _)| id.clone())
+            .expect("the region names houses");
+        let made = crate::generate_world(9);
+        let found = made
+            .tiles()
+            .iter()
+            .filter(|((_, _), terrain)| terrain.starts_with(&house))
+            .count();
+        assert!(
+            found > 0,
+            "**the town holds the bin's own house `{house}`**: {found} square(s) of it"
+        );
+        // The buildings are not the whole map either: a pass that wrote `house_` everywhere would satisfy the count above and be wrong.
+        let total = made.tiles().len();
+        assert!(
+            found < total / 4,
+            "and they are buildings, not the world: {found} of {total}"
+        );
+    }
+
     /// **The overmap is drawn at one pixel a tile, in more than one colour, and the same world draws the same picture.**
     ///
     /// A picture that is one flat colour is a picture of nothing, and every such picture is equal to every other - the same trap the demo world's glyph table had. The test counts

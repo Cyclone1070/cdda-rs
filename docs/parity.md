@@ -43550,3 +43550,36 @@ than broken.
 **This is the next round's work, and it is a real port gap**: a `city_building` loader (`overmap::load_city_building`? the data is read by `city_building` handling in
 `regional_map_settings`/`overmap.cpp`), and a town builder that looks a bin id up in that registry rather than in the specials. The diagnostic test that found this was removed rather
 than kept red; the finding is recorded here, and the first test of the next round should be the one that says a town's house bin produces a house.
+
+## The alias that hides a whole family of buildings (round 472)
+
+Last round's finding was right about the symptom and wrong about the cure: `city_building` is **not** a separate data family - `city_buildings::load` (`overmap.cpp:540-544`) is an
+**alias** for `overmap_specials::load` and nothing else:
+
+```cpp
+void city_buildings::load( const JsonObject &jo, const std::string &src ) {
+    overmap_specials::load( jo, src );   // Just an alias
+}
+```
+
+So `2storyModern01` **is** an overmap special. Two things kept it out of the port, and both were one line:
+
+1. the type filter accepted only `"type": "overmap_special"`, so every `city_building` document was skipped - **every house, shop and park the region's bins name**;
+2. the shape was read only from `overmaps`, while a `city_building` writes its shape under **`points`**, one entry per z-layer.
+
+The loader now accepts both type names and both shape keys, with the reference's comment quoted where the rule is written. The test pins `2storyModern01`: **four z-layers**, the layer a
+town stands on being `2storyModern01_first_north`, and the counts prove non-vacuity - more than a hundred `city_building` documents are read, and the loader's total grew past the 292 it
+held before.
+
+**The towns have 682 building squares now**, up from zero:
+
+```text
+specials placed: 288
+  building: 682
+  forest: 7843
+  other: 3473
+  road: 1271
+```
+
+and the wiring test names the **bin's own first house**, so a world that grew a shop by accident cannot pass it. Removing the alias fails it. **Un-reading a whole data family is silent by
+construction**: nothing errors, the bins are full, the lookup misses, and the town is drawn with streets alone.
