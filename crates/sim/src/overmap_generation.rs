@@ -38,6 +38,12 @@ pub struct WorldData<'a> {
         &'a std::collections::BTreeMap<String, cdda_content::overmap_connection::Location>,
     /// The region's city settings: radii, spreads and the three building bins.
     pub city: &'a cdda_content::overmap_special::CitySettings,
+    /// The region's forest thresholds, and the world's forest size adjustment (`overmap.cpp:5941-5966`).
+    pub forest: &'a cdda_core_types::overmap::ForestSettings,
+    /// The world's seed, which is the forest noise's third axis.
+    pub seed: u32,
+    /// The terrain an unclaimed square reads as - the region's default ground.
+    pub default_ground: &'a str,
 }
 
 /// **Generates a world's towns**: place them, grow each one, fill the holes they enclose.

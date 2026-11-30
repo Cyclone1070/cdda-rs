@@ -177,6 +177,7 @@ mod no_corpse_quiet;
 mod npc_templates;
 mod npcs;
 mod numbers;
+mod overmap_forest;
 mod overmap_generation;
 mod overmap_reveal;
 mod pathfinding;

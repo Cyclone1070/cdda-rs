@@ -64,6 +64,12 @@ fn a_generated_world_has_towns_with_streets_in_them() {
             connection: &connection,
             road_locations: &places,
             city: &city_settings,
+            forest: &cdda_core_types::overmap::ForestSettings {
+                threshold: 0.2,
+                threshold_thick: 0.25,
+            },
+            seed: 9,
+            default_ground: "field",
         },
         cdda_sim::city_placement::CitySettings {
             city_size: 8,
@@ -161,6 +167,12 @@ fn generate_once(seed: u32) -> GeneratedWorld {
             connection: &connection,
             road_locations: &places,
             city: &city_settings,
+            forest: &cdda_core_types::overmap::ForestSettings {
+                threshold: 0.2,
+                threshold_thick: 0.25,
+            },
+            seed,
+            default_ground: "field",
         },
         cdda_sim::city_placement::CitySettings {
             city_size: 8,

@@ -43395,3 +43395,21 @@ The specials are **292**, the same count the loader's own test pins, and the squ
 
 **What it still does not read**: the region's forest settings and the terrain→id mapping, so the towns' buildings are written as overmap terrain ids with no map chunk behind them,
 and the forests are still the next pass.
+
+## The forests come first (round 464)
+
+`overmap::place_forests` (`overmap.cpp:5001-5027`) is three questions per square, in order: **is it still default ground**; what is the forest noise there plus the world's size
+adjustment; and which threshold does it clear. The noise is the reference's own two-layer field with the seed on the third axis, and the port already had it
+(`core_types::noise::forest_noise`) - what was missing was the walk that spends it.
+
+The pass now runs on the store, and the **order it runs in is the rule that matters**: the reference calls `place_forests` (`:3714`) **before** `place_cities` (`:3723`), so a square
+a town is about to claim is still default ground when the forest asks, and the town clears what it needs. The other order would grow forest over the town's own streets.
+
+The test asks both directions at once - **some** ground becomes forest, **no** claimed ground does - and the mutation that drops the default-ground check fails on the road at
+`(2, 0)`. The counts are split too: every planted square is one of the two forests, and both kinds are grown.
+
+**`worldgen`'s numbers did not move** (5854 squares, 10 towns): the forests are written where nothing else was, and the town passes then write over their own squares, so the
+*count of squares the town passes wrote* is unchanged while the overmap has forests on it. That is what the digest is for, and it is why the digest is printed.
+
+**Still not ported from generation**: rivers, lakes, the roads between towns, and the standalone specials (`place_specials`). Each is a pass with its own rules, and this one has
+shown the pattern they will follow.

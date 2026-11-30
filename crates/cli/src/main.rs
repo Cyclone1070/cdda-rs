@@ -450,6 +450,9 @@ fn worldgen(args: &[String]) {
             connection: &connection,
             road_locations: &places,
             city: &city,
+            forest: &region_forest(),
+            seed,
+            default_ground: "field",
         },
         cdda_sim::city_placement::CitySettings {
             city_size: 8,
@@ -627,4 +630,11 @@ fn empty_city() -> cdda_content::overmap_special::CitySettings {
         shops: Vec::new(),
         parks: Vec::new(),
     }
+}
+
+/// The region's forest thresholds, or the reference's own defaults when the data tree is absent.
+fn region_forest() -> cdda_core_types::overmap::ForestSettings {
+    // The data tree's `regional_map_settings.json` carries `overmap_forest`, but the reader that would find it is the same one the content tests use, and this command has no
+    // content handle; the reference's **header defaults** are the region's own defaults, so a machine with no data and a machine with data agree on the thresholds.
+    cdda_core_types::overmap::ForestSettings::default()
 }
