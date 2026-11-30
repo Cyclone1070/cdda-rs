@@ -43866,3 +43866,29 @@ a turn is a hundred.**
 
 Second finding, same shape: the test had never drawn the chunk, so `terrain_at` answered `None` and the walk was refused for having no square at all. **The chunk has to be drawn
 before it can be walked on**, which is the module's own point.
+
+## The world is visible (round 489)
+
+```text
+    ##..#### . .........
+  .##......##...........
+  .#........#...........
+  .#........#...........
+ .##.......##...........
+ .........#.... ######
+ .........#....##....##
+ .#.......#.@..#......#
+ .##......#....#.......
+ ###+.#...##..##......#
+ #....................#
+ #....#<#.##...#.......
+ #....###.>#...#.......
+```
+
+`cdda-cli look --seed 9` draws the window around the player from the **store**: each square's terrain code becomes its own symbol through the prototype table, and the player is `@`.
+Rooms, `#` walls, `.` floors, `+` doors, `<`/`>` stairs, and a second building across the way - the first view of this port where a person can tell what they are looking at.
+
+The test pins what a **room** has and a blank window does not: seventeen rows of seventeen, the player in the middle, at least three symbols, and a wall among them.
+
+**What it does not draw**: furniture, items, creatures other than the player, and light. The symbols are terrain only, because that is the layer the mapgen now writes correctly; the
+next layers are visible the moment they are drawn into the same window.

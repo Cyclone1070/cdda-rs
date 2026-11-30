@@ -2484,6 +2484,39 @@ mod tests {
         );
     }
 
+    /// **The player can see the world**, which is the first thing a human can read to tell whether it is right.
+    ///
+    /// The window is drawn from the store: each square's terrain code becomes its own symbol, and the player is `@` in the middle. The assertions are what a **room** has and a
+    /// blank window does not: a centre, walls, a floor, and more than one kind of thing to look at.
+    #[test]
+    fn the_player_can_see_the_world() {
+        let (world, at) = crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let rows = crate::look(&world, at, 8);
+        assert_eq!(
+            rows.len(),
+            17,
+            "seventeen rows: eight either side of the player"
+        );
+        assert!(
+            rows.iter().all(|row| row.chars().count() == 17),
+            "and seventeen squares in every row"
+        );
+        assert_eq!(
+            rows.get(8).and_then(|row| row.chars().nth(8)),
+            Some('@'),
+            "**the player is in the middle**"
+        );
+        let mut kinds: std::collections::BTreeSet<char> = std::collections::BTreeSet::new();
+        for row in &rows {
+            kinds.extend(row.chars());
+        }
+        assert!(
+            kinds.len() >= 3,
+            "**a room is more than one symbol**: {kinds:?}"
+        );
+        assert!(kinds.contains(&'#'), "and it has walls: {kinds:?}");
+    }
+
     /// **A drawn square has a price to walk on**, which is what the walk rule charges and what the world was missing.
     ///
     /// The mapgen writes terrain **codes**; the walk rule reads each code's `move_cost` from the world's prototype table. A world with codes and no prototypes answers `None` for
@@ -5109,4 +5142,29 @@ pub fn terrain_prototypes() -> cdda_sim::terrain_table::TerrainTable {
         }
     }
     table
+}
+
+/// **What the player can see, as text**: a window of squares around a point, each drawn with its terrain's own symbol, and the player as `@`.
+///
+/// This is the smallest view the game can have and the one the goal asks for first - something a human can read to tell whether the world is right. It draws from the store: every
+/// square's terrain code is read, the code's symbol comes from the prototype table the bridge installed, and a square with no terrain is left blank rather than invented.
+#[must_use]
+pub fn look(world: &bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Vec<String> {
+    let symbols = cdda_sim::singletons::prototypes(world).map(|prototypes| &prototypes.terrain);
+    let mut rows = Vec::with_capacity(usize::try_from(radius * 2 + 1).unwrap_or(0));
+    for dy in -radius..=radius {
+        let mut line = String::new();
+        for dx in -radius..=radius {
+            let (x, y) = (at.0 + dx, at.1 + dy);
+            if (x, y) == at {
+                line.push('@');
+                continue;
+            }
+            let drawn = cdda_sim::square::terrain_at(world, (x, y, 0))
+                .and_then(|code| symbols.map(|table| table.symbol(code)));
+            line.push(drawn.unwrap_or(' '));
+        }
+        rows.push(line);
+    }
+    rows
 }

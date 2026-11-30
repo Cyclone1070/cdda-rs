@@ -39,6 +39,7 @@ fn main() {
         "worldgen" => worldgen(&rest[..]),
         "worldmap" => worldmap(&rest[..]),
         "chunk" => chunk(&rest[..]),
+        "look" => look(&rest[..]),
         other => {
             eprintln!("unknown command `{other}`");
             usage();
@@ -389,6 +390,23 @@ fn chunk(args: &[String]) {
             }
         }
         None => println!("seed {seed} has no building to draw"),
+    }
+}
+
+/// **Shows the world around the player**, which is the binary's own idea of a screen.
+fn look(args: &[String]) {
+    let seed = number(args, "--seed").unwrap_or(9);
+    let radius = i32::try_from(number(args, "--radius").unwrap_or(12)).unwrap_or(12);
+    let Some((mut world, at)) = cdda_cli::a_generated_world_to_play_in(seed) else {
+        println!("seed {seed} has no building to stand in");
+        return;
+    };
+    let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
+    let here = world
+        .get::<cdda_sim::Position>(me)
+        .map_or(at, |position| (position.x, position.y));
+    for row in cdda_cli::look(&world, here, radius) {
+        println!("{row}");
     }
 }
 
