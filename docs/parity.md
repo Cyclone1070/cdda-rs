@@ -43618,3 +43618,17 @@ The test walks the whole bridge: generate a world, find a **first floor** the to
 
 **Still not ported, and named**: the chunk is drawn **un-turned**. Rotating a mapgen's rows is the reference's own step when it draws (`mapgendata`'s rotation), and it is the next
 round's rule. The house is a house; its door may face the wrong way.
+
+## The terrain turns the chunk (round 475)
+
+The last step that made a placed house face the wrong way. Reference `mapgen.cpp:6096` rotates the chunk **as a whole after every phase**, and `mapgendata`'s rotation is the
+**terrain's** direction (`oter_north`/`_east`/...) composed with the mapgen's own drawn rotation. `write` now takes the terrain's quarter turns and adds them to the mapgen's own;
+`mapgen_tile::turns_of` reads the direction off the id, and the tile generator passes it. An update names its mapgen by id and carries no terrain, so it passes zero - the
+composition is a caller's decision, made explicitly at each call site.
+
+**The first test was vacuous, and the mutation proved it.** It asserted that the chunk's square count was non-zero and that `turns_of` answered one - both true whether or not the
+turn was applied, and dropping the turn left it passing. A rule about **where squares land** cannot be checked by counting them. The replacement draws one mapgen twice, north and a
+quarter turn east, and requires the two chunks to **differ**: the mutation now fails with "differ in 0 square(s)".
+
+That is the third time this session that a mutation exposed a test asserting the wrong thing - an extra dice draw, a picture of one colour, and now a count where a position was
+needed. **A test has to observe the thing the rule changes**, and the mutation is the only cheap way to find out whether it does.

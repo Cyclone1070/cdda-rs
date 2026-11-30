@@ -5489,3 +5489,57 @@ fn a_parked_cars_lights_and_doors_are_rolled_for() {
         "**whatever the dice say, because its line has no coin**"
     );
 }
+
+/// **A terrain's direction turns the chunk it is drawn in.**
+///
+/// Reference: `mapgen.cpp:6096` - the chunk is rotated as a whole after every phase, and `mapgendata`'s rotation is the **terrain's** (`oter_north`/`_east`/...) composed with the
+/// mapgen's own drawn rotation. The test draws one mapgen twice, once with no terrain turn and once with a quarter turn, and requires the two chunks to differ: a rule that silently
+/// dropped the terrain's turn would draw both identically - which is exactly the mutation that slipped past the wiring test on the first try.
+#[test]
+fn a_terrains_direction_turns_the_chunk() {
+    use cdda_sim::mapgen_update::write;
+    let mut north = bevy_ecs::prelude::World::new();
+    let mut east = bevy_ecs::prelude::World::new();
+    let mapgen = a_corner_mapgen();
+    for world in [&mut north, &mut east] {
+        cdda_sim::mapgen_update::set_terrain_codes(
+            world,
+            [("t_wall".to_owned(), 1u32), ("t_floor".to_owned(), 2u32)]
+                .into_iter()
+                .collect(),
+        );
+        cdda_sim::turn::set_random(world, cdda_core_types::rng::Rolls::new(1));
+    }
+    let first = write(&mut north, &mapgen, (0, 0, 0), 0);
+    let second = write(&mut east, &mapgen, (0, 0, 0), 1);
+    assert_eq!(
+        first, second,
+        "**the same squares, drawn one quarter turn apart**"
+    );
+    let mut differ = 0;
+    for x in 0..3 {
+        for y in 0..3 {
+            if cdda_sim::square::terrain_at(&north, (x, y, 0))
+                != cdda_sim::square::terrain_at(&east, (x, y, 0))
+            {
+                differ += 1;
+            }
+        }
+    }
+    assert!(
+        differ > 0,
+        "**the east-drawn chunk is the north-drawn one turned**, and they differ in {differ} square(s)"
+    );
+}
+
+/// A mapgen whose one wall is in a corner, so a quarter turn moves it.
+fn a_corner_mapgen() -> cdda_content::mapgen::MapgenObject {
+    let mut terrain = std::collections::BTreeMap::new();
+    terrain.insert('#', cdda_content::mapgen::Piece::Id("t_wall".to_owned()));
+    terrain.insert('.', cdda_content::mapgen::Piece::Id("t_floor".to_owned()));
+    let mut mapgen = a_mapgen("a_corner", "t_floor", 100);
+    mapgen.rows = vec!["#.".to_owned(), "..".to_owned()];
+    mapgen.terrain = terrain;
+    mapgen.rotation = (0, 0);
+    mapgen
+}

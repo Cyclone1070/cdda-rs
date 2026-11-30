@@ -97,5 +97,28 @@ fn generate_below(
         generate_below(world, predecessor, origin, depth + 1);
     }
     // The chosen mapgen is written by the **one** writer a drawn mapgen has, so a terrain's chunk and an update's chunk cannot disagree about what a symbol means.
-    Some(crate::mapgen_update::write(world, picked, origin))
+    // **The terrain's direction is the chunk's rotation**, which is what makes a turned building face the way its overmap id says (`oter_t::get_rotated`).
+    Some(crate::mapgen_update::write(
+        world,
+        picked,
+        origin,
+        turns_of(terrain),
+    ))
+}
+
+/// **How many quarter turns a terrain id's direction is**: north is none, east one, south two, west three.
+///
+/// The suffix is the overmap id's own way of saying which way a thing faces (`oter_north`, `oter_east`), and the mapgen is drawn as if it faced north. A terrain with no
+/// direction - a field, a road's line id - is drawn as it is.
+#[must_use]
+pub fn turns_of(terrain: &str) -> i32 {
+    if terrain.ends_with("_east") {
+        1
+    } else if terrain.ends_with("_south") {
+        2
+    } else if terrain.ends_with("_west") {
+        3
+    } else {
+        0
+    }
 }

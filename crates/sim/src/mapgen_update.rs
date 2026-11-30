@@ -75,7 +75,8 @@ pub fn apply(world: &mut World, update: &str, origin: (i32, i32, i32)) -> Option
                 .and_then(|filed| filed.first())
                 .cloned()
         })?;
-    Some(write(world, &mapgen, origin))
+    // An update names its mapgen by id and carries no terrain direction, so it is drawn as its data says.
+    Some(write(world, &mapgen, origin, 0))
 }
 
 /// Writes one mapgen's terrain at an origin, answering how many squares it filled.
@@ -86,6 +87,7 @@ pub fn write(
     world: &mut World,
     mapgen: &cdda_content::mapgen::MapgenObject,
     origin: (i32, i32, i32),
+    turns_from_terrain: i32,
 ) -> usize {
     // **The dice are taken once for the whole write**, because a layer that stopped mid-chunk would leave the generator half-spent - and a caller that held them would have to
     // hand them back for every square.
@@ -96,12 +98,16 @@ pub fn write(
     let mapgen = &resolved;
     // **The rotation is drawn next**, because the reference draws it before it draws anything else (`mapgen.cpp:6072`) - and it is a dice roll, so where it comes in the
     // stream is part of the mapgen's result.
-    let turns = match rolls.as_mut() {
+    // **The terrain's own turn is added to the mapgen's.** A placed building's overmap id carries a direction (`2storyModern02_1_east`), and the reference feeds that direction into
+    // the chunk as `mapgendata`'s rotation, which the mapgen composes with its own drawn rotation - so a house facing east is the north-drawn house turned once, plus whatever its
+    // data says. A caller with no terrain direction (an update, a nested chunk) passes zero.
+    let turns_from_mapgen = match rolls.as_mut() {
         Some(dice) if mapgen.rotation.1 > mapgen.rotation.0 => {
             dice.rng(mapgen.rotation.0, mapgen.rotation.1).rem_euclid(4)
         }
         _ => mapgen.rotation.0.rem_euclid(4),
     };
+    let turns = (turns_from_mapgen + turns_from_terrain).rem_euclid(4);
     let codes = crate::singletons::holder::<TheTerrainCodes>(world)
         .and_then(|holder| world.get::<TerrainCodes>(holder))
         .map(|codes| codes.0.clone())
