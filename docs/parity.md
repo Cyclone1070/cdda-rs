@@ -44173,3 +44173,18 @@ right and stays.
 natural light, the weather, or the field table that turns a fire into a light source.
 
 The test was **withdrawn rather than weakened** - a count with a floor of zero asserts nothing - and the number is written down here so the next round starts from it.
+
+## The light was right: it was midnight (round 511)
+
+Round 510's finding - a generated world with **zero** lit squares - was **not a light bug**. The port's clock starts at the **start of a day**, the sun is below the horizon then, and a
+port that lit the night would be the wrong one. The same test at **noon** finds the sun **68 degrees** up and more than a hundred squares lit.
+
+Two mistakes died on the way, both worth writing down:
+
+- The first scan looked for noon over `0.0..1.0` **fractions of a day** and found only midnight: a turn is a **second** (`calendar.cpp`'s `TURN`), so a day is **86,400** turns and the
+  scan walks **hours**.
+- The scan then **found** the sun rather than assuming a clock convention: it asks `sun_altitude_degrees` at each hour and keeps the highest, so the test cannot be testing the
+  convention it wrote itself.
+
+`look` casts the light before drawing (`cast_lights_with`), and `a_noon_sun_lights_a_generated_world` pins that the sunlight rule reaches a world the port generated: **more than a hundred
+squares lit at noon**, with the altitude asserted above thirty degrees so the count is not taken at dusk.

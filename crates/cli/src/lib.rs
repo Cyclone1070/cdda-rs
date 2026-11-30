@@ -2561,6 +2561,44 @@ mod tests {
         );
     }
 
+    /// **A noon sun lights a generated world**, which is the first time the sunlight rule has met a world the port made rather than one a test built.
+    ///
+    /// The first version of this test asked for lit squares with the world's clock at its start - **midnight** - and got zero, correctly: a port that lit the night would be the
+    /// wrong one. At noon the same world has lit squares, and that is the assertion. The altitude is the rule's own (`sun_altitude_degrees`), so the test says "when the sun is up"
+    /// rather than "some light".
+    #[test]
+    fn a_noon_sun_lights_a_generated_world() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        // **Noon is found rather than assumed**: the rule's own altitude is asked at a hundred points across a day and the highest is noon, so the test does not encode a clock
+        // convention it would then be testing itself against.
+        // A turn is a second (`calendar.cpp`'s `TURN`), so a day is 86 400 of them and the scan walks the hours.
+        let (noon, altitude) = (0..24)
+            .map(|hour| f64::from(hour) * 3_600.0)
+            .map(|turns| {
+                (
+                    turns,
+                    cdda_core_types::astronomy::sun_altitude_degrees(turns),
+                )
+            })
+            .fold(
+                (0.0, f64::MIN),
+                |best, next| if next.1 > best.1 { next } else { best },
+            );
+        assert!(
+            altitude > 30.0,
+            "**the day has a high sun**: {altitude} degrees"
+        );
+        cdda_sim::cast_sunlight_with(&mut world, noon);
+        let light = cdda_sim::singletons::light(&world);
+        assert!(
+            light.lit_squares() > 100,
+            "**the noon sun reaches the world**: {} square(s) lit",
+            light.lit_squares()
+        );
+        let _ = at;
+    }
+
     /// **A field is drawn at the intensity it burns at**, which is a layer the window never showed.
     ///
     /// The test lights a fire next to the player and asks the registry for the glyph the data gives that intensity; a viewer that drew the ground under a fire, or drew every
