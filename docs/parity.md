@@ -43583,3 +43583,19 @@ specials placed: 288
 
 and the wiring test names the **bin's own first house**, so a world that grew a shop by accident cannot pass it. Removing the alias fails it. **Un-reading a whole data family is silent by
 construction**: nothing errors, the bins are full, the lookup misses, and the town is drawn with streets alone.
+
+## Roofs on the ground floor, and the orientation a mapgen does not have (round 473)
+
+Two findings, both from trying to build a **chunk** under a generated world's building - the bridge between the overmap and the mapgen layer that nothing had yet joined.
+
+**1. A special's upper layers were written onto the ground floor.** The reference files a special's tiles per z-layer (`ter( {x, y, z} )`), and a multitile city building has
+four: basement, first floor, second floor, **roof**. The port's overmap is one layer, and `place_special` wrote **every** tile through a 2-D setter - so the roof landed on the
+ground floor, and a town's house ended up standing on `2storyModern02_roof_east`. Only the layer the overmap holds is written now, and the higher layers are recorded as placed and
+not written. **A z-layered overmap is the gap this names**, and it is a real one: a basement and a roof are not decoration, they are where a player goes.
+
+**2. A mapgen names no orientation, and a placed building does.** The data writes `"om_terrain": "2storyModern02_1"`; the overmap tile after placement is
+`2storyModern02_1_east`. The reference matches the two by stripping the suffix and **turning the mapgen's rows** as it draws. The port has neither the stripping nor the turn, so
+`mapgen_tile::generate` answers "no mapgen" for every turned building. The loader itself is in place (`cdda_cli::load_mapgens`, more than a thousand mapgens filed by terrain) and
+its test records the shape: most mapgens carry no orientation, and the minority that do (48 of them here) are written that way in the data.
+
+**Neither finding was visible from the overmap alone.** Both came from asking the next layer a question, which is the argument for building the bridge before the layer is complete.

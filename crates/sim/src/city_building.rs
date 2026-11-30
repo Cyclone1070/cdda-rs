@@ -195,7 +195,13 @@ pub fn place_special(
         let offset = turn_offset(tile.offset, direction);
         let square = (at.0 + offset.0, at.1 + offset.1, at.2 + offset.2);
         let turned = turn_oter_id(&tile.terrain, direction);
-        crate::overmap::set_terrain(world, (square.0, square.1), &turned);
+        // **Only the layer the overmap holds is written.** The reference files a special's tiles per z-layer (`ter( {x, y, z} )`), and a multitile city building has four of
+        // them: basement, first floor, second floor, roof. The port's overmap is one layer, so writing every tile would let a **roof** land on the ground floor and leave the town
+        // standing on `2storyModern02_roof_east` - which is exactly what a chunk test caught. The higher layers are recorded as placed and not written; a z-layered overmap is the
+        // gap this names.
+        if square.2 == 0 {
+            crate::overmap::set_terrain(world, (square.0, square.1), &turned);
+        }
         used.push(square);
     }
     crate::overmap_specials_at::record(world, &special.id, &used);

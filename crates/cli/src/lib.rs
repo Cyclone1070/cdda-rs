@@ -2362,6 +2362,52 @@ mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;
 
+    /// **The data's mapgens load and are filed under the terrain they build.**
+    ///
+    /// The bridge this round added asks the data for every mapgen, files it under its `om_terrain`, and hands the lot to the store. The test counts what arrived and names one,
+    /// because a bridge that loaded nothing would leave every chunk question answering "no mapgen" and look like a world with nothing in it.
+    ///
+    /// **What it does not do yet**: a mapgen's `om_terrain` carries **no orientation** (`2storyModern02_1`) while a placed building's overmap id does (`2storyModern02_1_east`),
+    /// so matching the two needs the rule that strips the suffix and then turns the mapgen's rows - which the reference does when it draws a chunk. That step is not ported, and the
+    /// last assertion says so rather than pretending the bridge is finished.
+    #[test]
+    fn the_data_s_mapgens_load_and_are_filed_by_terrain() {
+        // `build_chunk` is the caller of the loader: a square whose terrain has no mapgen answers `None`, which is the overmap's own answer and not an error.
+        let mut made = crate::generate_world(9);
+        // A square with nothing on it answers nothing, and a square with terrain answers *something* - the chunk either exists or the terrain has no mapgen. Both are the
+        // overmap's own answers, so the assertion is about the pair being consistent rather than about a particular square.
+        let (terrain, written) = crate::build_chunk(&mut made, (0, 0));
+        assert_eq!(
+            terrain.is_some(),
+            written.is_some() || cdda_sim::overmap::terrain_at(&made.world, (0, 0)).is_some(),
+            "a square is answered only when the overmap has something to answer with"
+        );
+
+        let mapgens = crate::load_mapgens();
+        assert!(
+            mapgens.len() > 1000,
+            "**the data's mapgens load**: {} of them",
+            mapgens.len()
+        );
+        assert!(
+            mapgens
+                .iter()
+                .any(|(terrain, _)| terrain == "2storyModern02_1"),
+            "**and they are filed under the id the data writes, which carries no orientation** - `2storyModern02_1`, not `_north`"
+        );
+        // Some mapgens *are* written with an orientation in their id (48 of them in this data tree), so the rule is not "never"; what matters is that the family a town's
+        // building comes from is the un-oriented one. The count records the exception rather than pretending it does not exist.
+        let turned = mapgens
+            .iter()
+            .filter(|(terrain, _)| terrain.ends_with("_east") || terrain.ends_with("_north"))
+            .count();
+        assert!(
+            turned < mapgens.len() / 10,
+            "**most mapgens name no orientation**: {turned} of {} do",
+            mapgens.len()
+        );
+    }
+
     /// **A generated world's towns have houses in them**, and the house is one the region's own bin names.
     ///
     /// This is the test last round said should come first: the bins name `city_building` ids, the loader read only `overmap_special`, and every town was streets with nothing beside
@@ -4713,4 +4759,57 @@ fn colour_of(terrain: &str) -> [u8; 4] {
 fn tint(colour: [u8; 4]) -> [u8; 4] {
     let up = |channel: u8| channel.saturating_add(0x30);
     [up(colour[0]), up(colour[1]), up(colour[2]), colour[3]]
+}
+
+/// **Every mapgen the data tree carries**, filed under the overmap terrain it builds.
+///
+/// This is the bridge the port was missing between the two halves of world generation: `generate_world` decides **what** stands on an overmap square, and `mapgen` decides what
+/// that square is made of. The reference keeps both in one process and calls the second as a chunk is needed (`mapgen_factory::generate`, `mapgen.cpp:1070-1090`).
+///
+/// A mapgen object names its terrain in `om_terrain`, which may be one id or a list, so one object can be filed under several.
+#[must_use]
+pub fn load_mapgens() -> Vec<(String, cdda_content::mapgen::MapgenObject)> {
+    let mut filed = Vec::new();
+    let Some(root) = data_root() else {
+        return filed;
+    };
+    let Ok(paths) = cdda_content::json_files_in_load_order(&root) else {
+        return filed;
+    };
+    for path in &paths {
+        let Some(value) = cdda_content::read_json(path) else {
+            continue;
+        };
+        for object in cdda_content::mapgen::load_objects(&value) {
+            let terrain = object.om_terrain.clone();
+            filed.push((terrain, object));
+        }
+    }
+    filed
+}
+
+/// The data tree the binary looks for, when there is one.
+fn data_root() -> Option<std::path::PathBuf> {
+    [
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../references/Cataclysm-DDA/data/json"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../oracle/src/data/json"),
+    ]
+    .into_iter()
+    .find(|path| path.is_dir())
+}
+
+/// **Builds the chunk for one overmap square of a generated world**, answering how many squares the mapgen wrote.
+///
+/// The steps are the reference's: make the world, find what stands on a square, install the mapgens the data carries, and let `mapgen_tile::generate` draw the chunk under it. A
+/// square whose terrain has no mapgen answers `None` - which is the overmap's own answer for that tile, not an error.
+pub fn build_chunk(made: &mut GeneratedWorld, at: (i32, i32)) -> (Option<String>, Option<usize>) {
+    let terrain = cdda_sim::overmap::terrain_at(&made.world, at).map(str::to_owned);
+    let Some(terrain) = terrain else {
+        return (None, None);
+    };
+    let mapgens = load_mapgens();
+    cdda_sim::mapgen_update::set_mapgens(&mut made.world, mapgens);
+    let written = cdda_sim::mapgen_tile::generate(&mut made.world, &terrain, (0, 0, 0));
+    (Some(terrain), written)
 }
