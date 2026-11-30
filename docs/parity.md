@@ -43912,3 +43912,12 @@ palettes.
 **furniture over the ground it stands on**, which is the reference's own order.
 
 The test counts both ends: more than ten furnished squares in the house's chunk, and a symbol in the window that the terrain table does not contain.
+
+## Item groups are installed, and a stocked house is still one stack (round 491)
+
+The bridge now installs **what may be found where**: `install_item_groups` reads every `item_group` document and files it in the world, so a mapgen's `place_loot`/`place_items` entry
+has something to draw from. Without it the groups were missing exactly as the kinds, the furniture codes and the move costs were - the fourth instance of the same silent shape.
+
+**What it did not fix**: the house still holds **one item stack**. So the groups were a real gap but not the whole gap, and the next question is narrower and better asked: **what
+does the writer do with a `place_loot` entry** - which square it picks, what chance it rolls, and whether the entry it is reading is the one the data wrote. The test's floor is now
+"at least one", with the number (1) written down in the assertion message so the gap is visible rather than surprising.

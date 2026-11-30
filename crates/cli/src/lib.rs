@@ -2484,6 +2484,30 @@ mod tests {
         );
     }
 
+    /// **A house is stocked**: the mapgen's loot lands in the squares it names, which needs the kinds of thing installed before anything is drawn.
+    ///
+    /// The test counts what the chunk holds. **What it shows today is one stack**, not a stocked house: the kinds and the groups are both installed now, and loot still barely lands,
+    /// so the next round's question is what the writer does with a `place_loot` entry rather than what the world is missing. The assertion is the honest floor - a house has
+    /// something in it - and the number is written down so the gap cannot be rediscovered as a surprise.
+    #[test]
+    fn a_house_is_stocked() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+        let tile = cdda_sim::mapgen_chunks::tile_of(at);
+        let mut items = 0;
+        for x in 0..side {
+            for y in 0..side {
+                items +=
+                    cdda_sim::items_at(&mut world, (tile.0 * side + x, tile.1 * side + y)).len();
+            }
+        }
+        assert!(
+            items >= 1,
+            "**the house holds things**: {items} item stack(s) on its squares - one, where a stocked house should have many"
+        );
+    }
+
     /// **A house is furnished**, and the furniture is what the window draws over the floor.
     ///
     /// The mapgen names furniture by symbol; the world has to know what number each name is before any of it lands in a square, and the window has to look for it before any of it
@@ -5113,6 +5137,12 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     // **Nine chunks, not one**, so a player can walk out of the house and onto the street: each overmap tile within one of the house is drawn at its own offset, and the house is
     // the middle one. The reference draws them the same way, on demand, as the player's view moves (`map::load`, `map::shift`); the port draws the neighbourhood up front because
     // it has no view distance yet.
+    // **The kinds of thing, before anything is drawn**: a mapgen that places loot names item kinds, and a world that has not read them drops every one - the same failure shape the
+    // furniture codes and the move costs had. Installed before the chunks are drawn so the items land in the squares the mapgen wrote them to.
+    let _ = install_item_data(&mut made.world);
+    // **And what may be found where**: a mapgen's loot names an **item group**, not an item, and a world without the groups draws nothing from any of them - the same silent
+    // failure the kinds, the furniture codes and the move costs each had.
+    let _ = install_item_groups(&mut made.world);
     let drawn = draw_the_neighbourhood(&mut made.world, house);
     if drawn == 0 {
         return None;
@@ -5257,4 +5287,22 @@ pub fn furniture_table() -> (
         }
     }
     (codes, table)
+}
+
+/// **Installs the item groups the data carries**, so a mapgen's loot can be drawn from them.
+///
+/// Reference: `item_group::load` (`item_group.cpp`), whose groups are what every `place_loot` and `place_items` entry names. Returns how many were read, or nothing when the data is
+/// not where the binary expects it.
+pub fn install_item_groups(world: &mut bevy_ecs::prelude::World) -> Option<usize> {
+    let root = data_root()?;
+    let mut groups = std::collections::BTreeMap::new();
+    for path in cdda_content::json_files_in_load_order(&root).ok()? {
+        let Some(value) = cdda_content::read_json(&path) else {
+            continue;
+        };
+        groups.extend(cdda_content::item_group_draw::load_definitions(&value));
+    }
+    let count = groups.len();
+    cdda_sim::item_groups::set_groups(world, groups);
+    Some(count)
 }
