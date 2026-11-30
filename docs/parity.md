@@ -43373,3 +43373,25 @@ cannot disagree about it. The mutation that drops the terrain from the hash fail
 
 **What the command does not do yet**: load the region's data, so its towns have no buildings. The generator takes the specials and city settings as one value (`WorldData`), so the
 next step is a `--content` path that reads the real region through the loaders the port already has, and then the same command prints towns with their buildings in them.
+
+## `worldgen` reads the region, so its towns have buildings (round 463)
+
+The command generated towns with no buildings because it loaded no content. It now reads the region from the data tree - `references/Cataclysm-DDA/data/json` first, the oracle's copy
+second - and reports what it found:
+
+```text
+region: 292 special(s), 61 location(s), 61 place(s), road `local_road`
+seed 9: 10 town(s), 5854 squares written, 2674 on the overmap
+```
+
+The specials are **292**, the same count the loader's own test pins, and the squares written went from **3686 to 5854**: the difference is the buildings, placed by the same
+`place_building` the store writes.
+
+**Three failures on the way, each worth keeping:**
+- The first version found no tree at all and said so only by generating a world without buildings. A command that silently does less is worse than one that fails, so the reader now
+  answers **why**: "no data tree at either path", "N connection(s) read, none of them local_road", "no region_settings document carries a city block".
+- The city block was there and the reader could not see it: `regional_map_settings.json` holds a **list** of objects, and the search only looked at documents that were objects.
+- `json_files_in_load_order` and `read_json` are the loaders the rest of the CLI already uses, so this adds no second way to read data.
+
+**What it still does not read**: the region's forest settings and the terrain→id mapping, so the towns' buildings are written as overmap terrain ids with no map chunk behind them,
+and the forests are still the next pass.
