@@ -43932,3 +43932,14 @@ the installer, through the draw - while the house stays empty. That leaves the w
 
 **This is the fourth hypothesis in a row that was a real gap and not the whole gap** (palettes, move costs, furniture codes, groups, dice). Each was worth fixing and each was found by
 counting rather than by reading. The next round is a fixture mapgen with one `place_loot` entry, so the writer's step is under a lens rather than behind a house.
+
+## The writer's loot step works; the ids it draws have no kinds (round 493)
+
+A fixture mapgen with one `place_loot` entry settles where the empty house is not:
+
+- The entry names a group, the group holds one rock at a hundred percent, the entry is at a hundred percent on a two-by-two chunk. **Nothing lands** - and the writer's step is the reason a
+  reader would guess first: `place_loot` resolves the id a group produces through the **kind registry** before dropping anything, and the fixture had never installed a rock. With the
+  kind installed, **the rock lands**.
+
+So the writer is right and the bridge's kind installation is the suspect: `install_item_data` runs before the chunks are drawn, returns an `Option`, and the house's loot is drawn only when
+a kind resolves. **The next question is exact**: how many kinds does that call install, and does it answer at all on this data? A count, not a theory.

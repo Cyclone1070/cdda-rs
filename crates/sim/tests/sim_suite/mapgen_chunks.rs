@@ -183,3 +183,65 @@ fn a_player_walks_when_a_turn_banks_its_moves() {
         "a floor step costs the whole hundred"
     );
 }
+
+/// **A mapgen places the loot its entry names**, which is the step the house's single stack pointed at.
+///
+/// The entry names an **item group** and a percentage; the group is drawn once and what it produces lands on a square of the rectangle. The fixture writes everything the test needs -
+/// a group of one rock at a hundred percent, a loot entry at a hundred percent on a two-by-two chunk - so the answer is about the writer's step and nothing else.
+#[test]
+fn a_mapgen_places_its_loot() {
+    let mut world = a_world_with_two_tiles();
+    // **What a rock is**, because the writer resolves the id a group produces into a kind before it drops anything: a group that answers an id the world has never heard of is a
+    // group whose loot lands nowhere, which is exactly what the fixture shows when this line is missing.
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "rock",
+            volume_ml: 250,
+            weight_g: 400,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    cdda_sim::item_groups::set_groups(
+        &mut world,
+        [(
+            "the_group".to_owned(),
+            cdda_content::item_group_draw::Definition {
+                id: "the_group".to_owned(),
+                distribution: true,
+                entries: vec![cdda_content::item_group_draw::Entry::Item {
+                    id: "rock".to_owned(),
+                    probability: 100,
+                    count: (1, 1),
+                    event: None,
+                }],
+            },
+        )]
+        .into_iter()
+        .collect(),
+    );
+    // The mapgen's own rows use the symbol it knows (`#` is its floor here), so the chunk draws squares for the loot to land on.
+    let mut mapgen = a_mapgen("a_house", "t_floor");
+    mapgen.place_loot = vec![cdda_content::mapgen::LootPlacement {
+        item: None,
+        group: Some("the_group".to_owned()),
+        chance: 100,
+        x: (0, 1),
+        y: (0, 1),
+    }];
+    cdda_sim::mapgen_update::set_mapgens(&mut world, [("a_house".to_owned(), mapgen)]);
+    assert!(cdda_sim::mapgen_chunks::ensure_drawn(&mut world, (0, 0)));
+    let items: usize = (0..2)
+        .flat_map(|y| (0..2).map(move |x| (x, y)))
+        .map(|at| cdda_sim::items_at(&mut world, at).len())
+        .sum();
+    assert!(
+        items > 0,
+        "**the loot entry put something on the ground**: {items}"
+    );
+}
