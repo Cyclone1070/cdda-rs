@@ -2455,7 +2455,16 @@ mod tests {
         );
         // The neighbourhood is drawn, so at least one square of the chunk across the street exists. A neighbour with **no mapgen** (a field) has no chunk at all, which is the
         // overmap's own answer - so the assertion counts the drawn area rather than naming one square.
-        let outside = [(12, 12), (60, 12), (12, 60), (60, 60)]
+        // The four corners of the eight neighbouring chunks, named relative to the player's own chunk.
+        let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+        let tile = cdda_sim::mapgen_chunks::tile_of(at);
+        let corner = |dx: i32, dy: i32| {
+            (
+                (tile.0 + dx) * side + side / 2,
+                (tile.1 + dy) * side + side / 2,
+            )
+        };
+        let outside = [corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1)]
             .into_iter()
             .filter(|(x, y)| cdda_sim::square::terrain_at(&world, (*x, *y, 0)).is_some())
             .count();
@@ -5001,8 +5010,13 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     if drawn == 0 {
         return None;
     }
-    // The middle chunk starts at (24, 24), so its centre is (36, 36).
-    Some((made.world, (36, 36)))
+    // **The player stands in the house's own chunk**, which the chunk module draws at the tile's absolute origin - so the square is the middle of *that* chunk, not a fixed
+    // coordinate. A fixed `(36, 36)` was right while the neighbourhood was always drawn at the world's origin, and wrong the moment drawing became tile-keyed.
+    let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+    Some((
+        made.world,
+        (house.0 * side + side / 2, house.1 * side + side / 2),
+    ))
 }
 
 /// **Draws the chunks of every overmap tile within one of `centre`**, answering how many drew something.
@@ -5013,18 +5027,10 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
 pub fn draw_the_neighbourhood(world: &mut bevy_ecs::prelude::World, centre: (i32, i32)) -> usize {
     cdda_sim::mapgen_update::set_mapgens(world, load_mapgens());
     cdda_sim::mapgen_update::set_terrain_codes(world, terrain_codes());
-    let mut drawn = 0;
-    for dx in -1..=1 {
-        for dy in -1..=1 {
-            let at = (centre.0 + dx, centre.1 + dy);
-            let Some(terrain) = cdda_sim::overmap::terrain_at(world, at).map(str::to_owned) else {
-                continue;
-            };
-            let origin = ((dx + 1) * 24, (dy + 1) * 24, 0);
-            if cdda_sim::mapgen_tile::generate(world, &terrain, origin).unwrap_or(0) > 0 {
-                drawn += 1;
-            }
-        }
-    }
-    drawn
+    // The player's square is the middle chunk's own centre, which is the square `a_generated_world_to_play_in` puts them on.
+    let square = (
+        centre.0 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
+        centre.1 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
+    );
+    cdda_sim::mapgen_chunks::ensure_around(world, square, 1)
 }

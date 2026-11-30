@@ -157,6 +157,14 @@ fn play(args: &[String]) {
         }
     }
     for turn in 1..=turns {
+        // **The neighbourhood follows the player** (`mapgen_chunks::ensure_around`): a tile already drawn is not drawn again, and one that came into reach is. This is the
+        // reference's `map::shift` in the smallest form the port can have while a chunk is never unloaded.
+        let at = me
+            .and_then(|me| world.get::<cdda_sim::Position>(me))
+            .map(|position| (position.x, position.y));
+        if let Some(at) = at {
+            let _ = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
+        }
         let before = cdda_sim::inspect::world_fingerprints(&world);
         cdda_sim::turn::run_turn(&mut world);
         let after = cdda_sim::inspect::world_fingerprints(&world);

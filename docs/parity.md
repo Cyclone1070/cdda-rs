@@ -43762,3 +43762,22 @@ corners of the neighbourhood rather than naming one square, because a neighbour 
 **What this is not yet**: the reference draws a chunk when the map **needs** it (`map::load`, `map::shift`) and keeps a bounded cache; the port draws a fixed 3x3 up front and has no
 view distance, so walking far enough reaches an undrawn edge. On-demand generation is the next layer, and it needs the cache question answered first: what happens to a chunk's
 entities when it leaves the view.
+
+## A chunk is drawn once, and the neighbourhood follows the player (round 483)
+
+`crates/sim/src/mapgen_chunks.rs`:
+
+- `DrawnChunks` is a singleton component holding the overmap tiles whose chunks are drawn - one fact, held once, in the store;
+- `ensure_drawn(tile)` draws a tile's chunk **only if it has not been drawn**, and records it;
+- `ensure_around(square, radius)` draws the tiles around a square, and `play` calls it **every turn**, so walking into a new tile draws it;
+- `chunk_origin` and `tile_of` are inverses, pinned by a test in both directions: `(23, 0)` is tile `(0, 0)`, `(24, 0)` is tile `(1, 0)`.
+
+**Why "drawn once" is a rule and not an optimisation**: a mapgen **rolls**. Drawing the same tile twice puts a different house on the same ground, so a redraw is a second answer to a
+question the world has already answered - a second source of truth by the back door. Removing the guard fails both tests, one of them with "the second ask draws nothing".
+
+**What the module deliberately does not do is unload.** The architecture has one store and the store is the world; a "loaded" region is a question a viewer asks, not a fact a store
+keeps. The reference's bounded cache (`map::load`/`map::shift`) is a decision deferred until there is a viewer that needs it - and the entry point says so where it happens.
+
+**A bug this round found**: the player's start square was hard-coded `(36, 36)`, which was right while the neighbourhood was drawn at the world's origin and wrong the moment drawing
+became tile-keyed - the player stood at `(36, 36)` while the house was drawn at its tile's own origin, thousands of squares away. The test caught it because it asserts the square
+under the player is **drawn**, not that a world was returned.
