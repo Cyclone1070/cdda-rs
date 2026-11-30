@@ -1363,3 +1363,34 @@ pub fn phase_named(name: &str) -> Option<Phase> {
         _ => None,
     }
 }
+
+/// **Installs the glyph each kind is drawn with**, as a code point (`itype::sym`, `itype.h`): a `,` for a rock, a `;` for a television's remote.
+///
+/// Kept apart from [`set_item_types`] for the reason the monsters' glyphs are: a glyph is a **viewer's** fact, and every rule test that says what a kind weighs and how much room it
+/// takes has no opinion about the character it is drawn with. A field on [`Kind`] would have made each of them spell it out.
+pub fn set_item_glyphs(world: &mut World, glyphs: &[(ItemTypeId, char)]) {
+    let holder = singletons::singleton::<ItemGlyphs, TheItemGlyphs>(world);
+    world.entity_mut(holder).insert(ItemGlyphs(
+        glyphs.iter().map(|(kind, glyph)| (*kind, *glyph)).collect(),
+    ));
+}
+
+/// The glyph each kind is drawn with, by the number the store uses for it.
+#[derive(Component, Debug, Clone, Default)]
+pub struct ItemGlyphs(
+    /// The glyph of each kind.
+    pub std::collections::BTreeMap<ItemTypeId, char>,
+);
+
+/// Marks the entity carrying [`ItemGlyphs`].
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct TheItemGlyphs;
+
+/// **The glyph a kind is drawn with**, or `None` when the world has never been told.
+#[must_use]
+pub fn glyph_of(world: &World, kind: ItemTypeId) -> Option<char> {
+    world
+        .iter_entities()
+        .find_map(|entity| entity.get::<ItemGlyphs>())
+        .and_then(|glyphs| glyphs.0.get(&kind).copied())
+}

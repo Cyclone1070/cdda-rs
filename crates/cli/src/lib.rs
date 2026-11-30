@@ -2526,6 +2526,26 @@ mod tests {
         );
     }
 
+    /// **What lies on the ground is drawn too**, by the glyph of what it holds: the house's television is a `;` on the window, where before it was invisible.
+    ///
+    /// The test asks the registry for the television's own glyph and then looks for it, so it pins the **link** between the item on the square and the character drawn for it rather
+    /// than a character somebody typed here.
+    #[test]
+    fn what_lies_on_the_ground_is_drawn() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let television =
+            cdda_sim::item_registry::id_of(&mut world, "television").expect("the television");
+        let glyph = cdda_sim::item_registry::glyph_of(&world, television).expect("its glyph");
+        let rows = crate::look(&mut world, at, 12);
+        let shown: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        assert!(
+            shown.contains(&glyph),
+            "**the television is drawn as `{glyph}`**: {shown:?}"
+        );
+    }
+
     /// **A creature is drawn by its own glyph**, which is what separates a rat from a hulk on a screen.
     ///
     /// Reference: `mtype::sym` (`mtype.h`) - every monster kind carries the character it is drawn with. The test puts a zombie a few squares from the player and looks for its
@@ -5326,6 +5346,19 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
     for (at, kind) in standing {
         creatures.insert(at, cdda_sim::monster_registry::symbol_of(world, kind));
     }
+    // **What lies on each square**: a stack is drawn by the glyph of what it holds, under the creatures and over the furniture.
+    let mut lying: std::collections::BTreeMap<(i32, i32), char> = std::collections::BTreeMap::new();
+    let mut stacks = world.query::<(&cdda_sim::Position, &cdda_sim::GroundItem)>();
+    let stacks: Vec<((i32, i32), cdda_sim::ItemTypeId)> = stacks
+        .iter(world)
+        .map(|(position, item)| ((position.x, position.y), item.kind))
+        .collect();
+    for (at, kind) in stacks {
+        if let Some(glyph) = cdda_sim::item_registry::glyph_of(world, kind) {
+            // **The first stack on a square is the one drawn**, which is the reference's own rule for a pile: one glyph, not one per item.
+            lying.entry(at).or_insert(glyph);
+        }
+    }
     let prototypes = cdda_sim::singletons::prototypes(world);
     let symbols = prototypes.map(|prototypes| &prototypes.terrain);
     let furniture_symbols = prototypes.map(|prototypes| &prototypes.furniture);
@@ -5340,6 +5373,10 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
             }
             if let Some(creature) = creatures.get(&(x, y)) {
                 line.push(*creature);
+                continue;
+            }
+            if let Some(item) = lying.get(&(x, y)) {
+                line.push(*item);
                 continue;
             }
             // **Furniture is drawn over the ground it stands on**, which is the order the reference draws a square: the terrain first, then what is on it.

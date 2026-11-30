@@ -44036,3 +44036,20 @@ square: ground, furniture, then whoever is standing there.
 it out - which is what the first attempt did, and why the suite went red across three files. A viewer's fact belongs with the viewer, not with the rule.
 
 The test puts a zombie two squares from the player and requires a `Z` in the window.
+
+## What lies on the ground is drawn (round 501)
+
+```text
+  ##XXXXXX#.@. #{XXXX^"
+  ##XXXXXY#    #{XHTX#"
+ ####"#XX^##""##{XXXX{#
+ #...."XXXXXXXXXXXXXX;#
+```
+
+The `;` at the right edge is the house's **television**, drawn for the first time. Item kinds already carried their glyph (`itype::sym`); nothing had ever filed it, so a square could be
+full of things and show only its floor.
+
+`set_item_glyphs` files them by kind when the kinds are installed, `glyph_of` answers one, and `look` draws a square in the reference's order: **creatures, then what lies there, then
+furniture, then ground** - the first stack on a square is the one drawn, which is the reference's own rule for a pile.
+
+The test asks the registry for the television's glyph and then looks for it in the window, so it pins the **link** between the square's contents and the character drawn for them.

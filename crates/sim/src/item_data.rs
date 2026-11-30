@@ -75,6 +75,15 @@ pub fn install(
         })
         .collect();
     item_registry::set_item_types(world, &borrowed);
+    // **And the glyph each one is drawn with** (`itype::sym`), which a viewer needs and no rule does.
+    let glyphs: Vec<(crate::ItemTypeId, char)> = kinds
+        .iter()
+        .filter_map(|kind| {
+            let glyph = char::from_u32(kind.symbol).unwrap_or(',');
+            item_registry::id_of(world, &kind.id).map(|id| (id, glyph))
+        })
+        .collect();
+    item_registry::set_item_glyphs(world, &glyphs);
     // **The stack size comes from the same records.** A kind that counts by charges says how many of them its own volume makes (`count_by_charges` and `stack_size`), which is
     // the only way a tank's capacity in millilitres becomes a number of charges: a litre of gasoline is eight hundred, not a thousand, and the rule is
     // `item::charges_per_volume`. Kinds that do not count by charges are left at one charge of themselves.
