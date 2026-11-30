@@ -36,6 +36,7 @@ fn main() {
         "shot" => shot(&rest[..]),
         "qa" => qa(),
         "index" => index(),
+        "worldgen" => worldgen(&rest[..]),
         other => {
             eprintln!("unknown command `{other}`");
             usage();
@@ -54,6 +55,7 @@ fn usage() {
          \x20 store                          what the world holds, by kind\n\
          \x20 square X Y Z                   everything standing on one square\n\
          \x20 index                          whether the index agrees with the store\n\
+         \x20 worldgen [--seed S]             make a world's towns and report what was made\n\
          \x20 shot FILE [--radius N]          draw the view around the fire and write it as a PNG\n\
          \x20 qa                             run every check and print the table"
     );
@@ -399,4 +401,89 @@ fn number(args: &[String], name: &str) -> Option<u32> {
         }
     }
     found
+}
+
+/// **Makes a world's towns and reports what was made.**
+///
+/// This is the port's first honest answer to "generate a world": `overmap_generation::generate_towns` places cities, grows each into a cross of streets with buildings beside them, and
+/// fills the holes the streets enclose. It runs with no content loaded, so the region's specials are empty and the town is streets only - which is exactly what makes the command
+/// useful: it answers "did the generation run", and a caller that adds the region's data afterwards gets the towns' buildings for free.
+///
+/// The digest is the point of it. Two runs with one seed print the same digest; a run with another seed does not. `--seed` defaults to 0, so the command is reproducible by default
+/// rather than by luck.
+fn worldgen(args: &[String]) {
+    let seed = args
+        .windows(2)
+        .find(|pair| pair.first().is_some_and(|flag| flag == "--seed"))
+        .and_then(|pair| pair.get(1))
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    let mut world = World::new();
+    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(seed));
+    let specials: [cdda_content::overmap_special::OvermapSpecial; 0] = [];
+    let city = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let connection = cdda_content::overmap_connection::Connection {
+        id: "local_road".to_owned(),
+        subtypes: vec![cdda_content::overmap_connection::Subtype {
+            terrain: "road".to_owned(),
+            locations: vec!["field".to_owned()],
+            basic_cost: 5,
+            flags: vec![],
+        }],
+    };
+    let places: std::collections::BTreeMap<String, cdda_content::overmap_connection::Location> =
+        [(
+            "field".to_owned(),
+            cdda_content::overmap_connection::Location {
+                id: "field".to_owned(),
+                terrains: vec!["field".to_owned()],
+            },
+        )]
+        .into_iter()
+        .collect();
+    let generated = cdda_sim::overmap_generation::generate_towns(
+        &mut world,
+        &cdda_sim::overmap_generation::WorldData {
+            specials: &specials,
+            special_locations: &[],
+            connection: &connection,
+            road_locations: &places,
+            city: &city,
+        },
+        cdda_sim::city_placement::CitySettings {
+            city_size: 8,
+            city_spacing: 4,
+            maximum_urbanity: 8,
+        },
+        0,
+        0.0,
+        &mut cdda_core_types::rng::Rolls::new(seed),
+    );
+    let tiles = cdda_sim::overmap::tiles(&world);
+    println!(
+        "seed {seed}: {} town(s), {} squares written, {} on the overmap",
+        generated.cities.len(),
+        generated.tiles,
+        tiles.len()
+    );
+    for city in &generated.cities {
+        println!("  town at {:?} of size {}", city.centre, city.size);
+    }
+    println!("digest {}", digest_of(&tiles));
+}
+
+/// A short, stable number for a terrain map: what a script compares to tell two worlds apart without comparing every square.
+///
+/// The digest lives in the library ([`cdda_cli::digest_of`]) so a test can hold it to the same value the command prints - a command that printed one thing and a test that checked
+/// another would be the same duplication the rest of this round is undoing.
+fn digest_of(tiles: &[((i32, i32), String)]) -> u64 {
+    cdda_cli::digest_of(tiles)
 }

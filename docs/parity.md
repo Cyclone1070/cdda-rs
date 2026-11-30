@@ -43353,3 +43353,23 @@ and it should have: both runs took the same extra draw, so it perturbed nothing.
 is the difference between a test that is checked and a test that is merely run.
 
 A second seed is compared too, and must differ - otherwise the equality above would be consistent with a generator that ignores its seed entirely.
+
+## `cdda-cli worldgen`: a world you can generate and compare (round 462)
+
+The port could generate towns and had no way to ask it to. `cdda-cli worldgen [--seed S]` is that way: it runs `generate_towns` with no content loaded - so the region's specials are
+empty and the towns are streets - and prints what it made and a **digest**:
+
+```text
+seed 9: 10 town(s), 3686 squares written, 1754 on the overmap
+  town at (142, 173) of size 2
+digest 11363066313146874292
+```
+
+The same seed prints the same ten towns and the same digest; `--seed 10` prints a different ten and a different digest. That is the property the determinism test pins, now reachable
+from a shell - and the reason a digest exists at all: a script can compare two worlds without comparing every square.
+
+The digest is **FNV-1a over each square's coordinates and terrain, in the order the overmap settles them**, in the library rather than in the command, so the test and the command
+cannot disagree about it. The mutation that drops the terrain from the hash fails the test with "terrain is part of it".
+
+**What the command does not do yet**: load the region's data, so its towns have no buildings. The generator takes the specials and city settings as one value (`WorldData`), so the
+next step is a `--content` path that reads the real region through the loaders the port already has, and then the same command prints towns with their buildings in them.

@@ -2358,8 +2358,41 @@ fn game_data_present() -> bool {
 
 #[cfg(test)]
 mod tests {
+
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;
+
+    /// **The digest is stable and it separates worlds.**
+    ///
+    /// The command prints this number and a script compares it, so it has to be the same on every run and every platform - and it has to change when the world does. The two
+    /// negative cases matter as much as the positive: a digest that ignored the terrain, or the coordinates, would call two different worlds the same.
+    #[test]
+    fn the_world_digest_is_stable_and_separates_worlds() {
+        let one = vec![((0, 0), "field".to_owned()), ((1, 0), "road_ew".to_owned())];
+        let same = one.clone();
+        let other_terrain = vec![((0, 0), "field".to_owned()), ((1, 0), "road_ns".to_owned())];
+        let other_place = vec![((0, 0), "field".to_owned()), ((2, 0), "road_ew".to_owned())];
+        assert_eq!(
+            super::digest_of(&one),
+            super::digest_of(&same),
+            "**the same world digests the same**"
+        );
+        assert_ne!(
+            super::digest_of(&one),
+            super::digest_of(&other_terrain),
+            "terrain is part of it"
+        );
+        assert_ne!(
+            super::digest_of(&one),
+            super::digest_of(&other_place),
+            "and so is where the square is"
+        );
+        assert_eq!(
+            super::digest_of(&[]),
+            0xcbf2_9ce4_8422_2325,
+            "an empty world is the bare hash"
+        );
+    }
 
     /// **A turn nobody watches pays no fingerprint.** The fingerprint describes every component of every thing, and doing it twice per turn was the largest single cost in
     /// the playtest gate - so the walk happens only for a scenario that reads `expect changed`.
@@ -4264,4 +4297,25 @@ mod predicate_install_tests {
             cdda_sim::item_registry::pocket_specs_of(&world, backpack)
         );
     }
+}
+
+/// **The digest a generated world is compared by**, and the same one the `worldgen` command prints.
+///
+/// A digest is how a script tells two worlds apart without comparing every square, and it must be **stable**: FNV-1a over each square's coordinates and terrain in the order the
+/// overmap settles them, so the same world gives the same number on every run, machine and platform. A `HashMap`'s order would not, which is why the squares come from a sorted walk.
+#[must_use]
+pub fn digest_of(tiles: &[((i32, i32), String)]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for ((x, y), terrain) in tiles {
+        for byte in x
+            .to_le_bytes()
+            .iter()
+            .chain(y.to_le_bytes().iter())
+            .chain(terrain.as_bytes().iter())
+        {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    hash
 }
