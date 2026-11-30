@@ -135,7 +135,19 @@ def main() -> None:
     for name, count in standalone:
         lines.append(f"* `{name}` — {count} cases")
 
-    OUT.write_text("\n".join(lines) + "\n")
+    # **The table is generated; the notes after it are not.** This file was once overwritten whole, which deleted every hand-written section under the
+    # table - 1,823 lines in one run. The generator now keeps everything from the notes marker onwards, so a regeneration cannot lose prose it did not write.
+    marker = "<!-- hand-written notes begin: the generator keeps everything from here down -->"
+    tail = ""
+    if OUT.exists():
+        existing = OUT.read_text()
+        if marker in existing:
+            tail = "\n" + existing[existing.index(marker):]
+        elif existing.strip():
+            raise SystemExit(
+                f"{OUT} has content but no {marker!r} marker; add it above the hand-written notes rather than losing them"
+            )
+    OUT.write_text("\n".join(lines) + "\n" + tail)
     print(f"wrote {OUT} with {len(rows)} files and {total_cases} cases")
 
 

@@ -44126,3 +44126,14 @@ it cost in behaviour and the round that closed it, plus the named next visual mi
 
 **Not updated**: `docs/13-test-inventory.md`. Its generator (`tools/test_inventory.py`) emptied the file when run here - 1,823 deleted lines - so the file was restored and the generator is
 a thing to fix, not a thing to run blind. Named rather than silently skipped.
+
+## The inventory generator keeps what it did not write (round 507)
+
+`tools/test_inventory.py` wrote the whole of `docs/13-test-inventory.md` from its table, so regenerating it **deleted 1,823 lines** of hand-written notes that sit under the table - the
+audit of what each schedule stage reaches, and the ported-file ledger. The file was restored and the generator fixed:
+
+- The document carries a **marker** before its hand-written notes, and the generator keeps **everything from the marker down**, byte for byte.
+- A file with content but **no marker** is refused with a message saying where the marker goes, rather than overwritten. Proven: with the marker removed, the run exits non-zero and the
+  message names the file.
+
+Running it twice now changes the file once (the marker) and then nothing, so the table and the prose can be regenerated independently.

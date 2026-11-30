@@ -349,6 +349,7 @@ These 98 files (459 cases) run without a game world, so they can be taken whenev
 * `worldfactory_test.cpp` — 1 cases
 * `zzip_test.cpp` — 4 cases
 
+<!-- hand-written notes begin: the generator keeps everything from here down -->
 ## The wires: what each stage reaches (audit at round 1039)
 
 Two rounds found the same shape - **a rule that is right and nothing calls** - so this is the ledger of what the schedule actually reaches, stage by stage. A rule is
