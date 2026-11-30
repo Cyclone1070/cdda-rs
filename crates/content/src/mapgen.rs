@@ -3022,10 +3022,19 @@ pub fn load_palettes(value: &cdda_json::Value) -> Vec<(String, Object)> {
         if object.get("type") != Some(&cdda_json::Value::Str("palette".to_owned())) {
             continue;
         }
-        let Some(cdda_json::Value::Str(id)) = object.get("id") else {
-            continue;
-        };
-        out.push((id.clone(), object.clone()));
+        // **A palette may be filed under one id or under a list of them**, and the data uses both: `"id": "standard_domestic_landscaping_palette"` and `"id": [ "a", "b" ]`. Reading only
+        // the string form silently dropped every list-filed palette - the landscaping one among them - which is why a house's `%` and `[` stayed undefined.
+        match object.get("id") {
+            Some(cdda_json::Value::Str(id)) => out.push((id.clone(), object.clone())),
+            Some(cdda_json::Value::Array(ids)) => {
+                for id in ids {
+                    if let cdda_json::Value::Str(id) = id {
+                        out.push((id.clone(), object.clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
     }
     out
 }

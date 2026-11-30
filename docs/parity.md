@@ -43993,3 +43993,15 @@ when it sets the palette up, and rolls one for the chunk later (`mapgen.cpp`'s p
 
 The test now counts **all layers** - terrain, furniture, traps, items, single items, nested - because `é` and `O` are `nested` keys and `[`/`+` are `items` keys, and it names the five
 still undefined (`% * o y +` region, printed by the assertion) so the next link is a list rather than a rumour.
+
+## Five symbols, three wrong guesses (round 498)
+
+The five still-undefined characters (`% * + O [`) were chased through three hypotheses, each disproved by running rather than by reading:
+
+1. **Depth**: raising the palette walk's depth limit from 8 to 32 changed nothing. (Reverted.)
+2. **`copy-from`**: the house's four mapgens do not use it.
+3. **List-filed palette ids**: `load_palettes` only accepted `"id": "name"`, so a palette filed as `"id": [ "a", "b" ]` was dropped. Reading the list form is **correct** and is kept - but it is **not** the cause here.
+
+The palettes that do define them were located in the data: `standard_domestic_construction_palette` defines `* + O`, `standard_domestic_landscaping_palette` defines `[ %`, and the house
+names the landscaping palette **directly**. So the next question is narrow and answerable: **why does a palette named directly by the mapgen not merge its two symbols** - a question about
+the merge's order and its entry-vs-palette precedence, not about the data's structure.
