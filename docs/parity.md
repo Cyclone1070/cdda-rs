@@ -43974,3 +43974,12 @@ The test walks that L between the first two towns and requires **more than nine 
 road should be, which is exactly the world that was there before this round.
 
 `between` is `overmap_generation::between(from, to)`: east or west along the first town's row, then north or south along the second's column.
+
+## The eight symbols are not a counting error (round 496)
+
+`2storyModern02_1`'s rows ask for **49** characters and the loaded mapgen defines **41**. The tempting explanation was a cheap one: count a symbol as defined when it appears in **any** layer's
+map - terrain, furniture, traps, items, nested - because `é` is a `nested` marker and `[` an `items` marker. **The count stays 8.** So the eight (`% * + O [ o y é`) are not markers the house's
+own palette chain defines at all, and the next question is which chain does: the nested chunks the house places bring their own palettes, and whether a marker a nested chunk defines is
+supposed to resolve in its parent's map is a question for the reference's own loader, not for a guess.
+
+Written down rather than papered over: the test keeps its honest `(49, 8)`, and the eight are named here so the next round starts where this one stopped.
