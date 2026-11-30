@@ -1247,6 +1247,17 @@ pub fn install_monster_data(world: &mut World) -> Option<usize> {
         })
         .collect();
     cdda_sim::monster_registry::set_monster_types(world, &kinds);
+    // **And the glyph each one is drawn with**, which is a viewer's fact and not a rule's: the kinds above need no opinion about it.
+    let glyphs: Vec<(&str, char)> = monsters
+        .iter()
+        .map(|monster| {
+            (
+                monster.id.as_str(),
+                monster.symbol.chars().next().unwrap_or(' '),
+            )
+        })
+        .collect();
+    cdda_sim::monster_registry::set_monster_glyphs(world, &glyphs);
     // **Every monster's body comes from its own `bodytype`** (`mtype::bodytype`, `mtype.h:236`), resolved through the same anatomy join the avatar uses. Without this a monster is a
     // creature with no parts, so a blow has nowhere to land and an attack spell cannot touch it.
     // What each kind's hide stops, by damage type (`mtype::armor_bash`, `armor_cut`, `armor_stab`).
@@ -2515,6 +2526,36 @@ mod tests {
         );
     }
 
+    /// **A creature is drawn by its own glyph**, which is what separates a rat from a hulk on a screen.
+    ///
+    /// Reference: `mtype::sym` (`mtype.h`) - every monster kind carries the character it is drawn with. The test puts a zombie a few squares from the player and looks for its
+    /// `Z`: a viewer that drew every creature the same would show something, just not this.
+    #[test]
+    fn a_creature_is_drawn_by_its_glyph() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let kinds = &[cdda_sim::monster_registry::MonsterKind {
+            id: "mon_zombie",
+            hp: 80,
+        }];
+        cdda_sim::monster_registry::set_monster_types(&mut world, kinds);
+        cdda_sim::monster_registry::set_monster_glyphs(&mut world, &[("mon_zombie", 'Z')]);
+        let kind = cdda_sim::monster_registry::id_of(&mut world, "mon_zombie").expect("the zombie");
+        let mut spawn = world.spawn(cdda_sim::Position {
+            x: at.0 + 2,
+            y: at.1,
+            z: 0,
+        });
+        spawn.insert(cdda_sim::creature::CreatureKind(kind));
+        let rows = crate::look(&mut world, at, 8);
+        let shown: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        assert!(
+            shown.contains(&'Z'),
+            "**the zombie is drawn as a Z**: {shown:?}"
+        );
+    }
+
     /// **A house holds the thing its mapgen names**, which is what the last four rounds' four gaps were hiding.
     ///
     /// `2storyModern02_1`'s `place_loot` is **one entry**: a television at `(15, 2)` (`data/json/mapgen/house/2storyModern02.json`). So the house having one item was never a bug - it
@@ -2560,7 +2601,8 @@ mod tests {
     /// is drawn. The test counts both ends: squares with furniture in the house's chunk, and a symbol in the window that is not terrain.
     #[test]
     fn a_house_is_furnished() {
-        let (world, at) = crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
         let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
         let tile = cdda_sim::mapgen_chunks::tile_of(at);
         let mut furnished = 0;
@@ -2578,7 +2620,7 @@ mod tests {
             "**the house is furnished**: {furnished} square(s) of furniture"
         );
         // The symbols the window shows, against the terrain-only symbols: a house with furniture shows something the terrain table does not have.
-        let rows = crate::look(&world, at, 10);
+        let rows = crate::look(&mut world, at, 10);
         let shown: std::collections::BTreeSet<char> =
             rows.iter().flat_map(|row| row.chars()).collect();
         let terrain: std::collections::BTreeSet<char> = cdda_sim::singletons::prototypes(&world)
@@ -2600,8 +2642,9 @@ mod tests {
     /// blank window does not: a centre, walls, a floor, and more than one kind of thing to look at.
     #[test]
     fn the_player_can_see_the_world() {
-        let (world, at) = crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
-        let rows = crate::look(&world, at, 8);
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let rows = crate::look(&mut world, at, 8);
         assert_eq!(
             rows.len(),
             17,
@@ -5270,7 +5313,19 @@ pub fn terrain_prototypes() -> cdda_sim::terrain_table::TerrainTable {
 /// This is the smallest view the game can have and the one the goal asks for first - something a human can read to tell whether the world is right. It draws from the store: every
 /// square's terrain code is read, the code's symbol comes from the prototype table the bridge installed, and a square with no terrain is left blank rather than invented.
 #[must_use]
-pub fn look(world: &bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Vec<String> {
+pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Vec<String> {
+    // **What stands on each square**: a creature is drawn over the ground and the furniture, by its kind's own glyph. Built first because a square's most interesting
+    // inhabitant is the one a viewer wants to see.
+    let mut creatures: std::collections::BTreeMap<(i32, i32), char> =
+        std::collections::BTreeMap::new();
+    let mut standing = world.query::<(&cdda_sim::Position, &cdda_sim::creature::CreatureKind)>();
+    let standing: Vec<((i32, i32), cdda_sim::MonsterKindId)> = standing
+        .iter(world)
+        .map(|(position, kind)| ((position.x, position.y), kind.0))
+        .collect();
+    for (at, kind) in standing {
+        creatures.insert(at, cdda_sim::monster_registry::symbol_of(world, kind));
+    }
     let prototypes = cdda_sim::singletons::prototypes(world);
     let symbols = prototypes.map(|prototypes| &prototypes.terrain);
     let furniture_symbols = prototypes.map(|prototypes| &prototypes.furniture);
@@ -5281,6 +5336,10 @@ pub fn look(world: &bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -> Ve
             let (x, y) = (at.0 + dx, at.1 + dy);
             if (x, y) == at {
                 line.push('@');
+                continue;
+            }
+            if let Some(creature) = creatures.get(&(x, y)) {
+                line.push(*creature);
                 continue;
             }
             // **Furniture is drawn over the ground it stands on**, which is the order the reference draws a square: the terrain first, then what is on it.

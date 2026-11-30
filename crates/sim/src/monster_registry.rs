@@ -31,6 +31,8 @@ pub struct MonsterTypes {
     names: Vec<String>,
     /// The hit points of each kind, in registry order.
     hit_points: Vec<i32>,
+    /// The glyph of each kind, in registry order - what a viewer draws a creature as.
+    glyphs: Vec<char>,
     /// The speed of each kind, in registry order (`mtype::speed`, `mtype.h`).
     speeds: Vec<i32>,
     /// The number of each kind, by name.
@@ -448,6 +450,7 @@ pub struct TheMonsterTypes;
 pub fn set_monster_types(world: &mut World, kinds: &[MonsterKind<'_>]) {
     let mut names = vec![String::new()];
     let mut hit_points = vec![0];
+    let mut glyphs = vec![' '];
     let mut by_name = BTreeMap::new();
     for kind in kinds {
         #[allow(clippy::cast_possible_truncation)]
@@ -455,6 +458,7 @@ pub fn set_monster_types(world: &mut World, kinds: &[MonsterKind<'_>]) {
         by_name.insert(kind.id.to_owned(), number);
         names.push(kind.id.to_owned());
         hit_points.push(kind.hp);
+        glyphs.push(' ');
     }
     let entity = singletons::singleton::<MonsterTypes, TheMonsterTypes>(world);
     world.entity_mut(entity).insert(MonsterTypes {
@@ -473,6 +477,7 @@ pub fn set_monster_types(world: &mut World, kinds: &[MonsterKind<'_>]) {
         dissect_ranges: Vec::new(),
         names,
         hit_points,
+        glyphs,
         by_name,
         speeds: Vec::new(),
         blood: Vec::new(),
@@ -747,4 +752,31 @@ pub fn death_drops_of(world: &mut World, kind: MonsterKindId) -> String {
         .get::<MonsterTypes>(entity)
         .and_then(|registry| registry.death_drops.get(kind.0 as usize).cloned())
         .unwrap_or_default()
+}
+
+/// **The glyph a kind is drawn with**, or a space for a kind the registry has never seen.
+#[must_use]
+pub fn symbol_of(world: &mut World, kind: crate::MonsterKindId) -> char {
+    let entity = singletons::singleton::<MonsterTypes, TheMonsterTypes>(world);
+    world
+        .get::<MonsterTypes>(entity)
+        .and_then(|registry| registry.glyphs.get(kind.0 as usize).copied())
+        .unwrap_or(' ')
+}
+
+/// **Installs the glyph each kind is drawn with**, by name (`mtype::sym`, `mtype.h`): a `Z` for a zombie, an `r` for a rat.
+///
+/// Kept apart from [`set_monster_types`] rather than added to [`MonsterKind`], because a glyph is a **viewer's** fact: every test that says a monster has eighty hit points has no
+/// opinion about the character it is drawn with, and a field would have made every one of them spell it out.
+pub fn set_monster_glyphs(world: &mut World, glyphs: &[(&str, char)]) {
+    let entity = singletons::singleton::<MonsterTypes, TheMonsterTypes>(world);
+    if let Some(mut held) = world.get_mut::<MonsterTypes>(entity) {
+        for (id, glyph) in glyphs {
+            if let Some(kind) = held.by_name.get(*id).copied()
+                && let Some(slot) = held.glyphs.get_mut(kind.0 as usize)
+            {
+                *slot = *glyph;
+            }
+        }
+    }
 }

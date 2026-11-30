@@ -44025,3 +44025,14 @@ before this round.
 
 This closes the arc that started with "a drawn house is a blank lot": **palettes, palettes' parameters, distributions of palettes, weighted symbol lists, move costs, furniture codes,
 item kinds, item groups, dice.** Each was a real gap, each was found by counting, and the house now draws as a house.
+
+## A creature is drawn by its own glyph (round 500)
+
+Every monster kind carries the character it is drawn with (`mtype::sym`), and the port had no way to answer it: a screen could not tell a rat from a hulk. `MonsterTypes` now keeps a
+**glyph per kind**, `set_monster_glyphs` files them by id, `symbol_of` answers one, and `look` draws **creatures over the ground and the furniture** the way the reference draws a
+square: ground, furniture, then whoever is standing there.
+
+**Why a separate installer**: every test that says a monster has eighty hit points has no opinion about its character, and a field on `MonsterKind` would have made a dozen fixtures spell
+it out - which is what the first attempt did, and why the suite went red across three files. A viewer's fact belongs with the viewer, not with the rule.
+
+The test puts a zombie two squares from the player and requires a `Z` in the window.

@@ -405,7 +405,7 @@ fn look(args: &[String]) {
     let here = world
         .get::<cdda_sim::Position>(me)
         .map_or(at, |position| (position.x, position.y));
-    for row in cdda_cli::look(&world, here, radius) {
+    for row in cdda_cli::look(&mut world, here, radius) {
         println!("{row}");
     }
 }
