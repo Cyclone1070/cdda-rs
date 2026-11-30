@@ -43849,3 +43849,20 @@ The test counts: **more than a hundred of a house's 576 squares have a price**, 
 `play --walk east` now crosses the house and stops at a wall, which is what a house should do. **What is still missing** is the walk being **tested** through the bridge rather than the
 binary: the sim-level walk test wants a fixture whose squares have prices, and the fixture's prototype table is the next thing to fix - a floor is a hundred, and the port's own
 fixture said nothing at all.
+
+## A player walks, and the scale that made a step cost five thousand moves (round 488)
+
+The walk is **tested** now: bank a turn, price the step, take it, and check the moves.
+
+Getting there found a **scale error in the port's own fixture**, and it is worth writing down because it is the kind of mistake that looks like a rule bug:
+
+- `mapdata`'s `move_cost` for a floor is **2**, not 100. The reference's `MapData.move_cost` is the small number; the hundred-point scale belongs to the **character**, whose
+  `run_cost` multiplies it.
+- `combined_move_cost` (`creature.cpp:153`) is `(from + to + modifier) * multiplier / 2` with `multiplier = 50` for a one-axis step - the reference's own arithmetic, `map.cpp:2470-2478`.
+  So two squares at **2** cost **100**: exactly one turn of a hundred-speed creature. Two squares at **100** cost **5000**, and the walk rule then refuses every step.
+
+The fixture said 100 and the step was refused. The fix was to make the fixture speak the data's scale - and the test now pins the identity that matters: **a floor step is a hundred, and
+a turn is a hundred.**
+
+Second finding, same shape: the test had never drawn the chunk, so `terrain_at` answered `None` and the walk was refused for having no square at all. **The chunk has to be drawn
+before it can be walked on**, which is the module's own point.

@@ -84,9 +84,11 @@ fn a_world_with_two_tiles() -> World {
     terrain.insert_symbol(8, '.');
     terrain.insert(7, false);
     terrain.insert(8, true);
-    // **And what a square costs to enter**, which is the number the walk rule charges: a floor is a hundred, the number one step of a hundred-speed creature pays for.
+    // **And what a square costs to enter**, in the data's own scale: a floor is **two** (`mapdata`'s `move_cost`), and a step's price is that number through
+    // `combined_move_cost`'s fifty-halves - `(2 + 2) * 50 / 2` is a hundred, one turn of a hundred-speed creature. Using a hundred here would make a step cost five
+    // thousand moves, which is what the walk rule then refuses.
     terrain.insert_move_cost(7, 0);
-    terrain.insert_move_cost(8, 100);
+    terrain.insert_move_cost(8, 2);
     cdda_sim::singletons::set_prototypes(
         &mut world,
         cdda_sim::Prototypes {
@@ -142,5 +144,42 @@ fn walking_into_the_next_tile_draws_it() {
         cdda_sim::mapgen_chunks::ensure_around(&mut world, (12, 12), 1),
         0,
         "**asking again draws nothing**, which is what makes walking cheap"
+    );
+}
+
+/// **A player walks when a turn banks its moves**, which is what a speed of zero made impossible.
+///
+/// Reference: `Creature::speed_base = 100` (`creature.cpp:188`) and `game::do_turn` giving the avatar `set_moves( get_speed() )`. Before the default, a player banked **nothing** and
+/// the walk rule refused every step with `TooSlow` - a world where the character cannot act. The step's price comes from the world's prototype table, so this test also pins that a
+/// drawn square is a square something can walk on.
+#[test]
+fn a_player_walks_when_a_turn_banks_its_moves() {
+    let mut world = a_world_with_two_tiles();
+    // **The chunk has to be drawn before it can be walked on**, which is the whole point of the module: a world with an overmap and no chunk is a world with no squares.
+    assert!(cdda_sim::mapgen_chunks::ensure_drawn(&mut world, (0, 0)));
+    let me = cdda_sim::spawn_player(&mut world, (0, 0), 100, 0);
+    cdda_sim::creature::set_moves(&mut world, me, 0);
+    cdda_sim::creature::bank_a_turn(&mut world);
+    assert_eq!(
+        cdda_sim::creature::moves_left(&world, me),
+        100,
+        "**a turn of a hundred-speed creature is a hundred moves**"
+    );
+    let cost = cdda_sim::walk::step_cost(&world, (0, 0, 0), (1, 0, 0));
+    assert_eq!(
+        cost,
+        Some(100),
+        "**and the floor to the east costs its hundred**"
+    );
+    let outcome = cdda_sim::walk::walk(&mut world, me, 1, 0);
+    assert_eq!(
+        outcome,
+        cdda_sim::creature::StepOutcome::Moved,
+        "**so the step it pays for lands**"
+    );
+    assert_eq!(
+        cdda_sim::creature::moves_left(&world, me),
+        0,
+        "a floor step costs the whole hundred"
     );
 }
