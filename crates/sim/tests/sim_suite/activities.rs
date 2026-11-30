@@ -111,7 +111,9 @@ fn a_speed_based_job_is_quicker_for_a_quicker_creature() {
 fn a_busy_creature_does_not_walk() {
     let mut world = a_world();
     let busy = spawn_creature(&mut world, "the survivor", (0, 0, 0));
-    give_moves(&mut world, busy, 100);
+    // **The turn banks the moves**, so the fixture starts the creature with none: a creature whose speed is a hundred earns its hundred when the turn runs, and the activity is
+    // what spends it. Giving the hundred up front as well would leave a hundred behind and the assertion below would be about the fixture rather than the rule.
+    give_moves(&mut world, busy, 0);
     world
         .entity_mut(busy)
         .insert(doing("reading", 1_000, Basis::Time));

@@ -65,7 +65,8 @@ fn a_world_with_two_tiles() -> World {
     cdda_sim::mapgen_update::set_mapgens(
         &mut world,
         [
-            ("a_house".to_owned(), a_mapgen("a_house", "t_wall")),
+            // **Floor, not wall**: these tests walk across it, and a wall is a square the walk rule refuses for a different reason.
+            ("a_house".to_owned(), a_mapgen("a_house", "t_floor")),
             ("a_shop".to_owned(), a_mapgen("a_shop", "t_floor")),
         ],
     );
@@ -76,6 +77,23 @@ fn a_world_with_two_tiles() -> World {
             .collect(),
     );
     cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(4));
+    // **A square is only walkable if the world says so**: without a prototype table the walk rule has no cost to charge and refuses the step, which looks exactly like a blocked
+    // doorway. The fixture says the floor is floor and the wall is a wall, as the demo world does.
+    let mut terrain = cdda_sim::terrain_table::TerrainTable::default();
+    terrain.insert_symbol(7, '#');
+    terrain.insert_symbol(8, '.');
+    terrain.insert(7, false);
+    terrain.insert(8, true);
+    // **And what a square costs to enter**, which is the number the walk rule charges: a floor is a hundred, the number one step of a hundred-speed creature pays for.
+    terrain.insert_move_cost(7, 0);
+    terrain.insert_move_cost(8, 100);
+    cdda_sim::singletons::set_prototypes(
+        &mut world,
+        cdda_sim::Prototypes {
+            terrain,
+            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+        },
+    );
     world
 }
 

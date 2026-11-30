@@ -1231,7 +1231,8 @@ fn tool_charges_are_spent_a_twentieth_at_a_time() {
 
     // Twenty turns of a hundred moves is a tenth of the work, which is two fifth-percent steps and two twentieths of the charges.
     for _ in 0..20 {
-        cdda_sim::creature::give_moves(&mut world, crafter, 100);
+        // **The turn banks the hundred**, so the fixture does not hand one over as well: two hundred a turn would be two turns of work in one, which is what this test measured
+        // when the bank was added and the fixture still gave its own.
         cdda_sim::turn::run_turn(&mut world);
     }
     assert_eq!(
@@ -1241,7 +1242,8 @@ fn tool_charges_are_spent_a_twentieth_at_a_time() {
     );
 
     for _ in 0..200 {
-        cdda_sim::creature::give_moves(&mut world, crafter, 100);
+        // **The turn banks the hundred**, so the fixture does not hand one over as well: two hundred a turn would be two turns of work in one, which is what this test measured
+        // when the bank was added and the fixture still gave its own.
         cdda_sim::turn::run_turn(&mut world);
     }
     assert_eq!(

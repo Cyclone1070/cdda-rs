@@ -56,12 +56,23 @@ pub struct Moves {
 ///
 /// Reference: `Creature::get_speed` is `get_speed_base() + get_speed_bonus()` (`src/creature.cpp`),
 /// and a monster's base comes from its type, scaled once at load time by the `MONSTER_SPEED` option.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Speed {
     /// The speed its type gives it.
     pub base: i32,
     /// What effects and enchantments add or take away.
     pub bonus: i32,
+}
+
+/// **A creature's speed starts at a hundred.** Reference: the `Creature` constructor sets `speed_base = 100` (`creature.cpp:188`), so a creature that has never been told otherwise
+/// earns a hundred moves a turn - which is what makes one step on floor cost one turn. A `Default` of zero, which this struct had by derivation, is a creature that can never act.
+impl Default for Speed {
+    fn default() -> Self {
+        Speed {
+            base: 100,
+            bonus: 0,
+        }
+    }
 }
 
 /// Speed as the reference scales it by the `MONSTER_SPEED` option.

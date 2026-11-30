@@ -43818,3 +43818,19 @@ fixture that wanted a still creature an explicit `base: 0`**, test by test, whic
 
 **Recorded as the next round's work, with the count**: the default is wrong by the reference's own number, the fix is one line, and five tests must be re-examined one at a time
 rather than patched in bulk.
+
+## Speed starts at a hundred, and the second reason the step is refused (round 486)
+
+**Landed**: `Speed::default()` is now `{ base: 100, bonus: 0 }`, which is the reference's own `speed_base = 100` (`creature.cpp:188`). Two tests encoded the old default and both were fixed
+at the **fixture**, not by weakening a rule:
+
+- `activities::a_busy_creature_does_not_walk` gave a creature a hundred moves *and* let the turn bank a hundred - two hundred for one activity. The fixture now starts it at zero and
+  lets the bank be the hundred, so the assertion "it has no moves left" is about the activity again.
+- `crafting::tool_charges_are_spent_a_twentieth_at_a_time` gave a hundred before every turn, so twenty turns became forty. The fixture no longer hands over a second hundred.
+
+`play --walk east` now **moves the player**: turns report changed squares, where before the player could not act at all.
+
+**The next link, found and measured**: a step is still refused, and the reason is not the price. `entering_cost` (`walk.rs:29`) returns `None` when `move_cost_at` answers a cost of
+zero, and a square **drawn by a mapgen has no move cost at all** - the writer sets the terrain code and never sets what the code costs to walk on. The diagnostic printed
+`cost None price 100`, which says the square being asked about has no price, not that the price is high. So the drawn world is, so far, uncrossable: the next round is the mapgen
+writer registering a square's move cost from the data as it writes the terrain, and then the walk test comes back.
