@@ -5519,6 +5519,9 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
             lying.entry(at).or_insert(glyph);
         }
     }
+    // **The light is answered before anything is drawn**: the map's own light map (`cast_lights_with`) is what tells a viewer which squares are black, and a window drawn from a world
+    // whose light was never cast is a window drawn in the dark and not saying so.
+    cdda_sim::cast_lights_with(world);
     let prototypes = cdda_sim::singletons::prototypes(world);
     let symbols = prototypes.map(|prototypes| &prototypes.terrain);
     let furniture_symbols = prototypes.map(|prototypes| &prototypes.furniture);

@@ -44162,3 +44162,14 @@ The test lights `fd_fire` next to the player and requires the glyph the data giv
 
 Each is a **count with a floor**, so a check that compared nothing fails rather than passing - the module's own rule. The gate prints it beside the corpus, the scenarios, the screens, the
 oracle replays and the index, and the run above shows all six green with their case counts.
+
+## The light map lights nothing in a generated world (round 510)
+
+`look` now **casts the light** before it draws (`cast_lights_with`), because a window drawn from a world whose light was never cast is a window drawn in the dark and not saying so. The call is
+right and stays.
+
+**What the test found**: after casting, `Light::lit_squares()` answers **0**. The light rule exists and runs - the turn loop already calls it (`turn.rs:578`) - but on a world the port
+**generates** it lights no square at all. So the next question is not "does the light rule work" but "what does it need that a generated world does not have": the map's extent, the day's
+natural light, the weather, or the field table that turns a fire into a light source.
+
+The test was **withdrawn rather than weakened** - a count with a floor of zero asserts nothing - and the number is written down here so the next round starts from it.
