@@ -43834,3 +43834,18 @@ at the **fixture**, not by weakening a rule:
 zero, and a square **drawn by a mapgen has no move cost at all** - the writer sets the terrain code and never sets what the code costs to walk on. The diagnostic printed
 `cost None price 100`, which says the square being asked about has no price, not that the price is high. So the drawn world is, so far, uncrossable: the next round is the mapgen
 writer registering a square's move cost from the data as it writes the terrain, and then the walk test comes back.
+
+## A drawn square has a price to walk on (round 487)
+
+The mapgen writer sets a square's terrain **code**; the walk rule charges what that code costs, and it reads the price from the world's **prototype table**. `play --worldgen` installed
+codes and never installed the table, so `entering_cost` answered `None` for every square and **the drawn world was uncrossable** - which looked like a wall and was not.
+
+`cdda_cli::terrain_prototypes()` builds the table from the data itself: each terrain's `move_cost`, its `transparent` flag and its symbol, keyed by the codes the bridge hands out.
+Both bridges install it (the one that draws a whole chunk, and the one that draws a neighbourhood).
+
+The test counts: **more than a hundred of a house's 576 squares have a price**, and the commonest price is a real number rather than zero. Removing the table fails it with
+"0 of 576 squares have a price" - which is exactly what the world was.
+
+`play --walk east` now crosses the house and stops at a wall, which is what a house should do. **What is still missing** is the walk being **tested** through the bridge rather than the
+binary: the sim-level walk test wants a fixture whose squares have prices, and the fixture's prototype table is the next thing to fix - a floor is a hundred, and the port's own
+fixture said nothing at all.

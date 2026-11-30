@@ -2484,6 +2484,40 @@ mod tests {
         );
     }
 
+    /// **A drawn square has a price to walk on**, which is what the walk rule charges and what the world was missing.
+    ///
+    /// The mapgen writes terrain **codes**; the walk rule reads each code's `move_cost` from the world's prototype table. A world with codes and no prototypes answers `None` for
+    /// every square, so nothing can be crossed - the diagnostic that found this printed `cost None price 100`. The count here is what proves the table is installed: a house has
+    /// floor, and a floor is a hundred.
+    #[test]
+    fn a_drawn_square_has_a_price() {
+        let (world, at) = crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
+        let tile = cdda_sim::mapgen_chunks::tile_of(at);
+        let mut prices: std::collections::BTreeMap<i32, usize> = std::collections::BTreeMap::new();
+        for x in 0..side {
+            for y in 0..side {
+                let square = (tile.0 * side + x, tile.1 * side + y, 0);
+                if let Some(cost) = cdda_sim::routing::square_cost(&world, square) {
+                    *prices.entry(cost).or_default() += 1;
+                }
+            }
+        }
+        let walkable: usize = prices.values().sum();
+        assert!(
+            walkable > 100,
+            "**most of a house is walkable**: {walkable} of 576 squares have a price"
+        );
+        let (commonest, count) = prices
+            .iter()
+            .max_by_key(|(_, count)| **count)
+            .map_or((0, 0), |(cost, count)| (*cost, *count));
+        assert!(
+            (1..=200).contains(&commonest) && count > 100,
+            "**and a floor has a price**: {count} square(s) at {commonest}, of {walkable}; the prices are {prices:?}"
+        );
+    }
+
     /// **A generated building draws as a building**, which is the picture the last four rounds were about.
     ///
     /// The test does not compare against a picture - it asserts the properties a building has and a blank lot does not: **at least four kinds of square**, **no single kind covering
@@ -5027,10 +5061,52 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
 pub fn draw_the_neighbourhood(world: &mut bevy_ecs::prelude::World, centre: (i32, i32)) -> usize {
     cdda_sim::mapgen_update::set_mapgens(world, load_mapgens());
     cdda_sim::mapgen_update::set_terrain_codes(world, terrain_codes());
+    // **What the codes cost to walk on**, without which the drawn world cannot be crossed.
+    cdda_sim::singletons::set_prototypes(
+        world,
+        cdda_sim::Prototypes {
+            terrain: terrain_prototypes(),
+            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+        },
+    );
     // The player's square is the middle chunk's own centre, which is the square `a_generated_world_to_play_in` puts them on.
     let square = (
         centre.0 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
         centre.1 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
     );
     cdda_sim::mapgen_chunks::ensure_around(world, square, 1)
+}
+
+/// **Installs what a drawn square costs to walk on**, from the terrain data, so a chunk the mapgen writes is a place a creature can cross.
+///
+/// The mapgen writer sets a square's terrain **code**; the walk rule charges the code's `move_cost`, which it reads from the world's prototype table. A world with codes and no
+/// prototypes is a world of squares nobody can walk on - `entering_cost` answers nothing, the step is refused, and it looks exactly like a wall. That is what a scripted walk found.
+///
+/// The table is built from the data's own numbers: `move_cost` for the price, `transparent` for the sight rule, and the symbol for a viewer that wants to draw it.
+#[must_use]
+pub fn terrain_prototypes() -> cdda_sim::terrain_table::TerrainTable {
+    let mut table = cdda_sim::terrain_table::TerrainTable::default();
+    let Some(root) = data_root() else {
+        return table;
+    };
+    let Ok(data) = cdda_content::mapdata::load_paths(&[&root]) else {
+        return table;
+    };
+    let codes = terrain_codes();
+    for entry in &data {
+        let Some(code) = codes.get(&entry.id).copied() else {
+            continue;
+        };
+        table.insert_move_cost(code, entry.move_cost);
+        table.insert(code, entry.transparent);
+        // The symbol is the first of the four seasons, which is the same in every season the data does not vary; a viewer that wants the seasonal glyph reads the data itself.
+        if let Some(ch) = entry
+            .symbol
+            .first()
+            .and_then(|symbol| char::from_u32(u32::try_from(*symbol).unwrap_or(0)))
+        {
+            table.insert_symbol(code, ch);
+        }
+    }
+    table
 }
