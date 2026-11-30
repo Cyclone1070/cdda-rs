@@ -43943,3 +43943,20 @@ A fixture mapgen with one `place_loot` entry settles where the empty house is no
 
 So the writer is right and the bridge's kind installation is the suspect: `install_item_data` runs before the chunks are drawn, returns an `Option`, and the house's loot is drawn only when
 a kind resolves. **The next question is exact**: how many kinds does that call install, and does it answer at all on this data? A count, not a theory.
+
+## The house was right: its mapgen names one thing (round 494)
+
+The last five rounds chased an empty house. The data settles it: `2storyModern02_1`'s `object` has **one `place_loot` entry** -
+
+```json
+"place_loot": [ { "item": "television", "x": 15, "y": 2 } ]
+```
+
+- and the port was holding **exactly one item: a television**. There was never a missing loot step. The **expectation** was wrong: a house's clutter comes from `place_nested` chunks and from
+  other mapgens' `items`, not from this one's `place_loot`.
+
+The test now says what the data says: **exactly one stack in the house's chunk, and its kind's name is `television`**. A test asking for a "stocked" house would have been asking the data
+for something it never wrote - and would have stayed red forever while the port was right.
+
+The five gaps the chase found were all real and all fixed: palettes, move costs, furniture codes, item groups, dice. **The lesson is the one that keeps repeating**: count before
+concluding, and read the data before asking the code to match an expectation the data never had.

@@ -2484,36 +2484,42 @@ mod tests {
         );
     }
 
-    /// **A house is stocked**: the mapgen's loot lands in the squares it names, which needs the kinds of thing installed before anything is drawn.
+    /// **A house holds the thing its mapgen names**, which is what the last four rounds' four gaps were hiding.
     ///
-    /// The test counts what the chunk holds. **What it shows today is one stack**, not a stocked house: the kinds and the groups are both installed now, and loot still barely lands,
-    /// so the next round's question is what the writer does with a `place_loot` entry rather than what the world is missing. The assertion is the honest floor - a house has
-    /// something in it - and the number is written down so the gap cannot be rediscovered as a surprise.
+    /// `2storyModern02_1`'s `place_loot` is **one entry**: a television at `(15, 2)` (`data/json/mapgen/house/2storyModern02.json`). So the house having one item was never a bug - it
+    /// was the data - and the test says so exactly: exactly one stack, and its kind's name is `television`. A test that asked for a "stocked" house would have been asking the data for
+    /// something it never wrote.
     #[test]
-    fn a_house_is_stocked() {
+    fn a_house_holds_the_television_its_mapgen_names() {
         let (mut world, at) =
             crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
         let side = cdda_sim::mapgen_chunks::CHUNK_SIDE;
         let tile = cdda_sim::mapgen_chunks::tile_of(at);
-        cdda_sim::PositionIndex::rebuild(&mut world);
-        let mut items = 0;
+        let mut found: Vec<String> = Vec::new();
         for x in 0..side {
             for y in 0..side {
-                items +=
-                    cdda_sim::items_at(&mut world, (tile.0 * side + x, tile.1 * side + y)).len();
+                for entity in cdda_sim::items_at(&mut world, (tile.0 * side + x, tile.1 * side + y))
+                {
+                    let kind = world
+                        .get::<cdda_sim::GroundItem>(entity)
+                        .map(|item| item.kind);
+                    if let Some(name) =
+                        kind.and_then(|kind| cdda_sim::item_registry::name_of(&mut world, kind))
+                    {
+                        found.push(name);
+                    }
+                }
             }
         }
-        // **The group path itself works**, which is the half the bridge can prove on its own: a group the data carries draws items. If this answers nothing, the installer is the
-        // fault; if it answers items while the house stays empty, the writer's loot step is.
-        let drawn_from_a_group =
-            cdda_sim::item_groups::draw(&mut world, "home_hw").map(|drawn| drawn.len());
-        assert!(
-            drawn_from_a_group.unwrap_or(0) > 0,
-            "**a group draws items**: {drawn_from_a_group:?}"
+        assert_eq!(
+            found.len(),
+            1,
+            "**the house's mapgen places one thing**: {found:?}"
         );
-        assert!(
-            items >= 1,
-            "**the house holds things**: {items} item stack(s) on its squares, where a stocked house should have many"
+        assert_eq!(
+            found.first().map(String::as_str),
+            Some("television"),
+            "**and that thing is the television the data names**"
         );
     }
 
