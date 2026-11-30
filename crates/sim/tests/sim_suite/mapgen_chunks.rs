@@ -269,3 +269,21 @@ fn a_wall_hides_what_is_behind_it() {
         "a diagonal that misses the wall is seen"
     );
 }
+
+/// **A turn gives the avatar its speed in moves**, which is the loop the whole game hangs on.
+///
+/// Reference: `game::do_turn` (`game.cpp`) begins with the avatar's `set_moves( get_speed() )` - and a turn that does not bank for the player leaves a character who cannot act, however
+/// many times the world ticks. The test drains the moves to zero, runs one turn, and requires a hundred back.
+#[test]
+fn a_turn_banks_the_avatar_its_moves() {
+    let mut world = a_world_with_two_tiles();
+    assert!(cdda_sim::mapgen_chunks::ensure_drawn(&mut world, (0, 0)));
+    let me = cdda_sim::spawn_player(&mut world, (0, 0), 100, 0);
+    cdda_sim::creature::set_moves(&mut world, me, 0);
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::creature::moves_left(&world, me),
+        100,
+        "**a turn of a hundred-speed avatar is a hundred moves**"
+    );
+}

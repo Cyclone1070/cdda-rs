@@ -2526,6 +2526,31 @@ mod tests {
         );
     }
 
+    /// **A scripted walk keeps its pictures**, and the pictures differ: the player's `@` is in a different column in the first frame and the last.
+    ///
+    /// This is the playtest surface in its smallest form - a turn, a step, a window - and the assertion is the one that matters: **the character moved**, which a loop that banked
+    /// moves and forgot to spend them, or spent them and forgot to bank, would not show.
+    #[test]
+    fn a_scripted_walk_keeps_its_pictures() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
+        let frames = crate::walk_with_views(&mut world, me, (1, 0), 4, 6);
+        assert_eq!(frames.len(), 4, "four turns asked for, four frames drawn");
+        let places: Vec<(i32, i32)> = frames.iter().map(|(where_, _)| *where_).collect();
+        assert_ne!(
+            places.first(),
+            places.last(),
+            "**the player is somewhere else by the last frame**: {places:?}"
+        );
+        // **And the window scrolls with them**: every frame has the player in the middle, so a picture that changed is a world that changed under the player.
+        assert_ne!(
+            frames.first().map(|(_, rows)| rows),
+            frames.last().map(|(_, rows)| rows),
+            "the world under the player differs four steps on"
+        );
+    }
+
     /// **The window shows what the viewer can see**, which is the reference's rule and the difference between a map and a view.
     ///
     /// The test counts the squares in the window that **have terrain** against the ones the window draws: a house with walls has squares behind them, so **some squares that exist are
@@ -5488,4 +5513,28 @@ pub fn install_item_groups(world: &mut bevy_ecs::prelude::World) -> Option<usize
     let count = groups.len();
     cdda_sim::item_groups::set_groups(world, groups);
     Some(count)
+}
+
+/// **A scripted walk that keeps its pictures**: one turn banked, one step taken, one window drawn - the smallest playtest that shows a character moving through a world.
+///
+/// The order is the reference's own: a turn **gives** the avatar its moves (`game::do_turn`'s opening), and only then does the character spend them. Drawing after the step is what makes a
+/// frame the state a player would see rather than the state they left.
+#[must_use]
+pub fn walk_with_views(
+    world: &mut bevy_ecs::prelude::World,
+    me: bevy_ecs::entity::Entity,
+    direction: (i32, i32),
+    turns: usize,
+    radius: i32,
+) -> Vec<((i32, i32), Vec<String>)> {
+    let mut frames = Vec::with_capacity(turns);
+    for _ in 0..turns {
+        cdda_sim::turn::run_turn(world);
+        let _ = cdda_sim::walk::walk(world, me, direction.0, direction.1);
+        let at = world
+            .get::<cdda_sim::Position>(me)
+            .map_or((0, 0), |position| (position.x, position.y));
+        frames.push((at, look(world, at, radius)));
+    }
+    frames
 }

@@ -44078,3 +44078,14 @@ replaces it when the light map exists.
 
 Two tests pin it: a wall hides the floor behind it while the wall itself is seen (`a_wall_hides_what_is_behind_it`, sim), and the window hides **more than twenty** of the two hundred
 squares that exist around the player (`the_window_shows_what_the_viewer_can_see`, cli) - a view that drew everything would pass the first count and fail the second.
+
+## A scripted walk keeps its pictures (round 503)
+
+`walk_with_views` is the playtest surface in its smallest form: **a turn banks the avatar's moves, a step spends them, a window is drawn** - in that order, which is the reference's own
+(`game::do_turn`'s opening) and not the order a loop is tempted to write.
+
+The first version of the test asked whether the player's `@` moved **in the picture** and failed: the window is centred on the player, so the `@` is in the middle of every frame. That was the
+test being wrong, not the code - the function now answers the **position it drew at** as well as the picture, and the assertion is the one that means something: the position differs from
+the first frame to the last, and the world under the player differs too.
+
+A turn banking the avatar's hundred moves is pinned separately (`a_turn_banks_the_avatar_its_moves`): it already did, so that rule needed a test rather than a fix.
