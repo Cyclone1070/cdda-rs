@@ -43632,3 +43632,22 @@ quarter turn east, and requires the two chunks to **differ**: the mutation now f
 
 That is the third time this session that a mutation exposed a test asserting the wrong thing - an extra dice draw, a picture of one colour, and now a count where a position was
 needed. **A test has to observe the thing the rule changes**, and the mutation is the only cheap way to find out whether it does.
+
+## The chunk that is mostly blank, and the palettes it never sees (round 476)
+
+Trying to draw a generated building as a picture exposed the next layer's gap, and the picture was withdrawn rather than shipped wrong.
+
+`2storyModern02_1`, read from the data: **24 rows, 49 distinct symbols**. Read by the port: **24 rows, 6 symbols**. The mapgen object carries its own `terrain` table and a
+**`palettes`** list - and the palette is where most symbols are defined:
+
+```json
+{ "type": "mapgen", "om_terrain": "2storyModern02_1",
+  "object": { "palettes": [ ... ], "fill_ter": "t_floor", "rows": [ ... ], "terrain": { ... } } }
+```
+
+The loader reads the object's own `terrain`/`furniture` tables and the palette merge that the reference performs (`mapgen.cpp`'s palette resolution, `:440-470`) is not what feeds
+`MapgenObject::terrain`. A chunk drawn from it therefore lands a handful of squares and leaves the rest at whatever the world's default ground is - the picture showed a 7x7 block in a
+corner and `i` everywhere else, which is **not a house**.
+
+The `chunk` command and its picture were **removed** rather than committed showing the wrong thing; the finding is recorded here. **The next round's first test**: the region's own
+`2storyModern02_1` loads with its palette's symbols - a symbol count pinned to the data, not to the loader's own table - and only then the picture is worth having.
