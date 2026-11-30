@@ -76,6 +76,25 @@ inherits its mistakes.
 
 M1 is the first milestone that proves anything. Everything before it is scaffolding.
 
+### The drawn world is complete at the terrain layer (rounds 489-505)
+
+A run of rounds took the port from "a chunk draws mostly blank" to **a view of a world a person can read**, and every step was a gap found by counting:
+
+| What was missing | What it cost | Round |
+|---|---|---|
+| palettes, their parameters, distributions of palettes | a house drew as a blank lot | 483-497 |
+| a symbol's value may be a **weighted list** | 41 of 49 characters resolved | 499 |
+| the world's **move costs** (no prototype table) | every drawn square was uncrossable | 487 |
+| **furniture codes** | furniture dropped silently | 490 |
+| **item kinds, groups and dice** before drawing | loot landed nowhere | 491-493 |
+| **traps** | a trapped floor drew as a plain floor and could not spring | 504 |
+| **sight** (`map::sees`) | the window was a map, not a view | 502 |
+
+The view now draws **ground, furniture, trap, items, creatures**, filtered by what the viewer can see, and the binary can print a frame per turn (`play --look`). Five of the seven rows above were
+the **same failure shape**: a code written by the mapgen and no data installed to read it.
+
+**What this does not do**: light. The reference dims and hides what is unlit; the port draws everything it can see. That is the light map, P2 work, and it is the next visual milestone.
+
 ### Where the port actually stands
 
 | Phase | State | Evidence |

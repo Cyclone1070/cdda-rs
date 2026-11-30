@@ -44118,3 +44118,11 @@ Two ends of the same thread:
 ```
 
 A round of glue and a round of wiring, and the view now shows every layer the reference draws: **ground, furniture, trap, items, creatures** - filtered by **what the viewer can see**.
+
+## The roadmap carries the drawn-world arc (round 506)
+
+`docs/05-roadmap.md` now has the table of the seven gaps this arc found - palettes, weighted symbol lists, move costs, furniture codes, item kinds/groups/dice, traps, sight - each with what
+it cost in behaviour and the round that closed it, plus the named next visual milestone (**light**: the reference dims and hides what is unlit, and the port does not).
+
+**Not updated**: `docs/13-test-inventory.md`. Its generator (`tools/test_inventory.py`) emptied the file when run here - 1,823 deleted lines - so the file was restored and the generator is
+a thing to fix, not a thing to run blind. Named rather than silently skipped.
