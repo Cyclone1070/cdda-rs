@@ -43798,3 +43798,23 @@ Three causes were considered and two were ruled out by measurement, not by argum
 
 The `--walk` flag stays: it is the binary's way to show a player crossing tiles, and it reports exactly what happened. The test that would have pinned walking was **withdrawn**
 rather than left red, because a rule whose price is not yet understood would have pinned a behaviour the port may replace.
+
+## The step is refused because a creature's speed starts at zero (round 485)
+
+The suspect from last round is **found, and it is worse than the price**: the port's `Speed::default()` is `{ base: 0, bonus: 0 }`, and the reference's is **100**:
+
+```cpp
+// src/creature.cpp:188, the Creature constructor
+speed_base = 100;
+```
+
+So a player banked **zero moves a turn** and could never act at all. `bank_a_turn` (`creature.rs:106`) gives each creature its speed in moves, and a speed of zero gives nothing -
+the walk was not refused by a price, it was refused because the character had no movement points to spend in the first place.
+
+**The fix was written, tested and then withdrawn, because it breaks five existing tests** - among them `activities::a_busy_creature_does_not_walk` ("and it has no moves left to
+spend") and `crafting::tool_charges_are_spent_a_twentieth_at_a_time`. Those tests encode the **old** default: they build a creature with `Speed::default()` and expect it to bank
+nothing. That is a deliberate default in their fixtures, not a bug in them - but it means the fix is not one line. It is: give `Speed` its reference default, then **give every
+fixture that wanted a still creature an explicit `base: 0`**, test by test, which is a round of work with a real risk of papering over a genuine "does not move" rule.
+
+**Recorded as the next round's work, with the count**: the default is wrong by the reference's own number, the fix is one line, and five tests must be re-examined one at a time
+rather than patched in bulk.
