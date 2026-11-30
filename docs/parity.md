@@ -43663,3 +43663,22 @@ palettes **they** name, eight deep) into its symbol tables, filling only symbols
 symbols through **`mapping` bundles** (`{"L": {"terrain": ..., "furniture": ...}}`), which the palette merge does not read - only the flat `terrain`/`furniture` tables. So the chunk
 still draws a fraction of a house. The test pins both numbers (49 asked, 35 missing) rather than pretending the merge is complete, so the next round starts from a count and not from a
 discovery.
+
+## The palette chain ends in a parameter (round 478)
+
+Two real improvements to the palette merge, and a sharper account of what is still missing.
+
+**Distributions are walked.** A `palettes` entry is not always a name: it may be `{"distribution": [["a", 1], ["b", 1]]}`, and every alternative's symbols are merged - the reference
+merges before it rolls. **Palette `mapping` bundles are read** too, so a palette that names its symbols as `{"L": {"terrain": ..., "furniture": ...}}` contributes them.
+
+**What remains, precisely.** `2storyModern02_1` names `domestic_general_and_variant_palette`, whose whole `palettes` list is:
+
+```json
+"palettes": [ { "param": "construction_palette" } ]
+```
+
+A **parameterised palette**: which palette is drawn depends on a value the caller supplies, and the port's merge has no value for it. So 35 of the house's 49 characters stay undefined,
+and the chunk is drawn with the fraction that is reachable. The test pins `(49, 35)` so the gap is a number to close.
+
+**The next step is parameter resolution**: the chunk's own `parameters` (or the overmap special's `mapgen_parameters`) choose which palette a `{"param": ...}` entry names, and only
+then can the house be drawn. That is a caller's rule, not a loader's - which is exactly why it was invisible until the picture was attempted.

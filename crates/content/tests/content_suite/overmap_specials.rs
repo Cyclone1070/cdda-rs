@@ -303,8 +303,9 @@ fn a_city_building_is_an_overmap_special() {
 /// **A chunk's symbols come from its palettes**, which is the first half of the step that made a drawn house a blank lot.
 ///
 /// `2storyModern02_1` writes **six** symbols of its own and names three palettes; with the palettes merged it holds more. The count is of symbols, not of the data's characters,
-/// because the merge is **not yet complete**: palettes also define symbols through `mapping` bundles, which this pass does not read, so 35 of the rows' 49 characters are still
-/// undefined. The gap is named in `docs/parity.md`; this test holds the half that works.
+/// and palettes define their symbols both as flat tables and as **`mapping` bundles**, so both are read. What it still cannot do is the last link: `2storyModern02_1`'s chain runs
+/// through `house_general_palette`, whose whole list is **one parameter** - `[{"param": "construction_palette"}]` - and a parameter is chosen by a caller the loader does not have.
+/// The test pins both counts, so the gap is a number to close rather than a puzzle to rediscover.
 #[test]
 fn a_chunk_s_symbols_come_from_its_palettes() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -353,6 +354,6 @@ fn a_chunk_s_symbols_come_from_its_palettes() {
     assert_eq!(
         (asked.len(), missing),
         (49, 35),
-        "**49 characters asked for, 35 still undefined** - the `mapping` bundles are the rest"
+        "**49 characters asked for, 35 still undefined**: the chain ends in a parameter (`construction_palette`) the loader has no value for"
     );
 }

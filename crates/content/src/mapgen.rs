@@ -3054,25 +3054,50 @@ fn merge_named_palettes(
             return;
         }
         for name in names {
-            let cdda_json::Value::Str(name) = name else {
-                continue;
+            // **A palette list is not only names**: an entry may be a **distribution** of alternatives (`{"distribution": [["a", 1], ["b", 1]]}`) or a
+            // **parameter** the overmap special supplies. A distribution contributes every alternative's symbols, which is what the reference merges before it rolls; a
+            // parameter is chosen by a caller the loader does not have and contributes nothing, which is the honest answer rather than a guess.
+            let candidates: Vec<String> = match name {
+                cdda_json::Value::Str(name) => vec![name.clone()],
+                cdda_json::Value::Object(fields) => match fields.get("distribution") {
+                    Some(cdda_json::Value::Array(options)) => options
+                        .iter()
+                        .filter_map(|option| match option {
+                            cdda_json::Value::Array(pair) => pair.first(),
+                            other => Some(other),
+                        })
+                        .filter_map(|name| match name {
+                            cdda_json::Value::Str(name) => Some(name.clone()),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
             };
-            let Some(palette) = palettes.get(name) else {
-                continue;
-            };
-            for (symbol, piece) in read_piece_symbols(palette, "terrain") {
-                terrain.entry(symbol).or_insert(piece);
+            for name in candidates {
+                let Some(palette) = palettes.get(&name) else {
+                    continue;
+                };
+                for (symbol, piece) in read_piece_symbols(palette, "terrain") {
+                    terrain.entry(symbol).or_insert(piece);
+                }
+                for (symbol, piece) in read_piece_symbols(palette, "furniture") {
+                    furniture.entry(symbol).or_insert(piece);
+                }
+                // **A palette may name its symbols in `mapping` bundles instead of flat tables**, and most of this data does: one object per symbol holding a terrain, a furniture
+                // and perhaps an item group (`{"L": {"terrain": "t_linoleum_white", "furniture": "f_locker"}}`). Reading only the flat tables left 35 of a house's 49 characters
+                // undefined, which is what a mostly blank chunk was. The bundle reader is the same one a chunk's own `mapping` goes through.
+                let mut ignored = std::collections::BTreeMap::new();
+                read_mapping(palette.get("mapping"), terrain, furniture, &mut ignored);
+                walk(
+                    palette.get("palettes"),
+                    palettes,
+                    terrain,
+                    furniture,
+                    depth + 1,
+                );
             }
-            for (symbol, piece) in read_piece_symbols(palette, "furniture") {
-                furniture.entry(symbol).or_insert(piece);
-            }
-            walk(
-                palette.get("palettes"),
-                palettes,
-                terrain,
-                furniture,
-                depth + 1,
-            );
         }
     }
     walk(names, palettes, terrain, furniture, 0);
