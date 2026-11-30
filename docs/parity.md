@@ -43341,3 +43341,15 @@ report it is to name which one and when it comes back.
 
 The architecture line this round enforces is the oldest one in the docs: **a rule with two implementations is a rule with two answers**. The forest passes in `overmap_build` stay for
 now and are the next candidate for the same treatment.
+
+## The same seed builds the same town (round 461)
+
+The determinism test the deleted `content` builder carried comes back, stronger and on the store: `generate_towns` runs twice from one seed and the two **whole overmaps** are compared
+square by square, not a report. A rule that drew in a different order moves a single square, and the test names the first square that differs rather than printing two towns into the
+failure output.
+
+The mutation that makes it real: **the growth dice taken from the clock instead of the caller's rolls** fails it. The first mutation tried - an extra draw before growing - **passed**,
+and it should have: both runs took the same extra draw, so it perturbed nothing. A mutation that changes no observable behaviour is not a mutation of determinism, and noticing that
+is the difference between a test that is checked and a test that is merely run.
+
+A second seed is compared too, and must differ - otherwise the equality above would be consistent with a generator that ignores its seed entirely.

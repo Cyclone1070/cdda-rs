@@ -98,3 +98,78 @@ fn a_generated_world_has_towns_with_streets_in_them() {
         "and its middle is town ground"
     );
 }
+
+/// **The same seed builds the same town, square for square.**
+///
+/// A generated world is the port's dice and its rules and nothing else, so two runs with the same seed must produce the **same terrain on every square** - not merely the same number
+/// of cities. This is the test the deleted `content` builder carried and `sim` did not, and it is stronger here because it compares the whole generated overmap rather than a
+/// report: a rule that drew in a different order would move a single square and fail.
+#[test]
+fn the_same_seed_builds_the_same_town() {
+    let first = generate_once(9);
+    let second = generate_once(9);
+    assert!(
+        first.1 > 0,
+        "**the run made a town to compare**: {} squares",
+        first.1
+    );
+    // **A compact comparison**: asserting the whole map equal prints two towns into the failure output, which is unreadable exactly when the test matters.
+    let difference = first
+        .0
+        .iter()
+        .zip(second.0.iter())
+        .position(|(left, right)| left != right);
+    assert!(
+        difference.is_none() && first.0.len() == second.0.len(),
+        "the same seed builds the same squares in the same order; they first differ at {:?} with {} against {} squares",
+        difference,
+        first.0.len(),
+        second.0.len()
+    );
+    // And a different seed is allowed to differ - if every seed built the same world, the comparison above would prove nothing about the dice.
+    let other = generate_once(10);
+    assert!(
+        first.0 != other.0,
+        "a different seed builds a different world, or the seed is not being used"
+    );
+}
+
+/// Generates one world from a seed, answering its terrain in a settled order and how many squares the town passes wrote.
+/// A generated world: its terrain in a settled order, and how many squares the town passes wrote.
+type GeneratedWorld = (Vec<((i32, i32), String)>, usize);
+
+fn generate_once(seed: u32) -> GeneratedWorld {
+    let mut world = World::new();
+    cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(seed));
+    let specials: [cdda_content::overmap_special::OvermapSpecial; 0] = [];
+    let city_settings = cdda_content::overmap_special::CitySettings {
+        shop_radius: 0,
+        shop_sigma: 0,
+        park_radius: 0,
+        park_sigma: 0,
+        houses: Vec::new(),
+        shops: Vec::new(),
+        parks: Vec::new(),
+    };
+    let connection = a_road();
+    let places = the_places();
+    let generated = cdda_sim::overmap_generation::generate_towns(
+        &mut world,
+        &cdda_sim::overmap_generation::WorldData {
+            specials: &specials,
+            special_locations: &[],
+            connection: &connection,
+            road_locations: &places,
+            city: &city_settings,
+        },
+        cdda_sim::city_placement::CitySettings {
+            city_size: 8,
+            city_spacing: 4,
+            maximum_urbanity: 8,
+        },
+        0,
+        0.0,
+        &mut cdda_core_types::rng::Rolls::new(seed),
+    );
+    (cdda_sim::overmap::tiles(&world), generated.tiles)
+}
