@@ -126,8 +126,8 @@ fn load_demo_world(world: &mut World) -> &mut World {
 fn play(args: &[String]) {
     let turns = number(args, "--turns").unwrap_or(10);
     let seed = number(args, "--seed").unwrap_or(1);
-    let mut world = World::new();
-    load_demo_world(&mut world);
+    // **A generated world when asked for**, a hand-made demo otherwise: the same turn loop either way, which is the point of having both.
+    let mut world = worldgen_world(args, seed);
     let avatar = give_the_avatar_a_body(&mut world);
     match cdda_cli::install_item_data(&mut world) {
         Some(kinds) => println!("the store knows {kinds} kinds of thing"),
@@ -171,6 +171,26 @@ fn play(args: &[String]) {
             }
         );
     }
+}
+
+/// **The world `play` runs in**: a generated region with the player standing in one of its houses, or the hand-made demo.
+///
+/// `--worldgen` is the switch, and the two worlds are not interchangeable fixtures: the demo exists to make a rule easy to see, and the generated one exists to prove the rules run
+/// on a world the game built from the data.
+fn worldgen_world(args: &[String], seed: u32) -> World {
+    if args.iter().any(|arg| arg == "--worldgen") {
+        match cdda_cli::a_generated_world_to_play_in(seed) {
+            Some((mut world, at)) => {
+                cdda_sim::spawn_player(&mut world, at, 100, 0);
+                println!("a generated world, seed {seed}, the player at {at:?}");
+                return world;
+            }
+            None => eprintln!("seed {seed} has no building to stand in; playing the demo"),
+        }
+    }
+    let mut world = World::new();
+    load_demo_world(&mut world);
+    world
 }
 
 /// Puts the avatar in the demo world with the body the corpus describes.

@@ -43722,3 +43722,24 @@ palettes and their parameter defaults it was a 7x7 block of squares in a corner 
 
 The test asserts what a **building** has and a blank lot does not: at least four kinds of square, no kind owning two thirds of the chunk, 24 rows of 24. Removing the palette merge
 fails it with "the commonest covers 533 of 576 squares" - which is precisely what a mostly blank chunk measured.
+
+## The turn loop runs on a generated world (round 481)
+
+```text
+$ cdda-cli play --worldgen --seed 9 --turns 3
+a generated world, seed 9, the player at (12, 12)
+the store knows 9912 kinds of thing
+the avatar wears carpet_cuirass - 5 point(s) on the torso
+turn 1: 0 square(s) changed
+turn 2: 0 square(s) changed
+turn 3: 0 square(s) changed
+```
+
+The player stands in a **house the game built**: the region was generated from the data, a town's building was turned into a chunk by its mapgen, and the turn loop ran there. `--worldgen`
+switches between that world and the hand-made demo; everything after the switch - the installers, the body, the armour, the clock - is the same code path, which is the point.
+
+The test asserts the square under the player was **drawn** (its terrain is a code the store holds) and that after a turn the player is **still there**. Removing the chunk from the
+entry point fails it with "the player stands on a drawn square" - the world is then only an overmap, and a player in an overmap is not in a world.
+
+**What is still a demo about this**: the town is one house, not a town; the shops, roads and forest around it are overmap tiles with no chunks; and the player cannot walk out of the
+chunk. Those are the next layer - chunks generated on demand as the player moves, which is the reference's `map::load`/`shift` behaviour.

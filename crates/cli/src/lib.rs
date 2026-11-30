@@ -2435,6 +2435,31 @@ mod tests {
         );
     }
 
+    /// **A generated world is playable**: the player stands on a drawn square of a house the game built, and a turn runs there.
+    ///
+    /// This is the join the whole session has been walking toward - the turn loop on a world nobody drew by hand. The assertions are that the square under the player was **drawn**
+    /// (its terrain is a code the store holds), and that after a turn the player is still there: a turn loop that threw the player out of the world would pass a smoke test and fail
+    /// this one.
+    #[test]
+    fn a_generated_world_is_playable() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        assert!(
+            cdda_sim::square::terrain_at(&world, (at.0, at.1, 0)).is_some(),
+            "**the player stands on a drawn square**: {at:?}"
+        );
+        let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
+        cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(9));
+        cdda_sim::turn::run_turn(&mut world);
+        assert_eq!(
+            world
+                .get::<cdda_sim::Position>(me)
+                .map(|position| (position.x, position.y)),
+            Some(at),
+            "**and is still where it was put**, after a turn"
+        );
+    }
+
     /// **A generated building draws as a building**, which is the picture the last four rounds were about.
     ///
     /// The test does not compare against a picture - it asserts the properties a building has and a blank lot does not: **at least four kinds of square**, **no single kind covering
@@ -4940,4 +4965,15 @@ pub fn chunk_picture(made: &mut GeneratedWorld) -> Option<(String, Vec<String>)>
         rows.push(line);
     }
     Some((terrain, rows))
+}
+
+/// **A world to play in that the game made itself**: a generated region, the chunk under one of its houses, and the square the player starts on.
+///
+/// This is the join the goal is about - the turn loop running on a world nobody drew by hand. `chunk_picture` finds the house and draws its chunk at the origin, so the chunk
+/// covers `(0, 0)` to `(24, 24)` and the player starts in the middle of it.
+#[must_use]
+pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::World, (i32, i32))> {
+    let mut made = generate_world(seed);
+    chunk_picture(&mut made)?;
+    Some((made.world, (12, 12)))
 }
