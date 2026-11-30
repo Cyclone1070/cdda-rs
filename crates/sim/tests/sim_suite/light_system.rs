@@ -114,13 +114,27 @@ fn a_wall_in_the_store_stops_the_light_it_shadows() {
     ));
     cast_lights_with(&mut world);
 
+    // **Behind the wall is the ambient floor, not zero.** `build_sunlight_cache` fills every square the sky cannot reach with `LIGHT_AMBIENT_LOW`
+    // (`lightmap.cpp:340-341`), so the wall stops the **torch** and leaves the night's floor standing - which is the whole difference between `lit_level::LOW` and `DARK`
+    // (`lightmap.cpp:686-696`). This test used to assert zero, which was the port before the light map met the sun.
     let light = light(&world);
-    assert!(light.max_at(7, 5) > 0.0, "in front of the wall");
-    assert_eq!(light.max_at(10, 5), 0.0, "behind it");
+    let in_front = light.max_at(7, 5);
+    let behind = light.max_at(10, 5);
+    assert!(
+        in_front > behind,
+        "**the torch's side is brighter than the wall's**: {in_front} against {behind}"
+    );
+    assert_eq!(
+        behind,
+        cdda_core_types::light::AMBIENT_LOW,
+        "**and the wall leaves the reference's floor standing, not darkness**"
+    );
 }
 
 #[test]
 fn with_nothing_shining_the_answer_is_empty() {
+    // **An open sky at night is dark, and that is the reference's own answer**: `build_sunlight_cache`'s `fully_outside` path fills the level with the **outdoor** light
+    // (`lightmap.cpp:344-348`), which at night is zero. The ambient floor is for squares a **roof** covers - the wall test beside this one measures it at 3.5.
     let mut world = world_with_floor();
     cast_lights_with(&mut world);
     assert_eq!(light(&world).lit_squares(), 0);

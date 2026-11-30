@@ -44231,3 +44231,18 @@ was a bug was wrong twice over: first by counting entries instead of brightness 
 **The gap, named**: the port's night is **black**, not `LIGHT_AMBIENT_LOW`. The sun is cast **only when it is up**, because a ported test
 (`light_system::a_wall_in_the_store_stops_the_light_it_shadows`) pins that a wall stops the light behind it, and the night floor would put 3.5 there. Closing it means deciding what that test
 should say once the floor exists - a real question, written down rather than papered over with 3.5.
+
+## The light is faithful, and the gap was a misreading (round 516)
+
+The sun is now cast **always**, at midnight as at noon, and the two ported store tests that pinned darkness were asking the wrong question - not both of them, as it turns out:
+
+| square | the reference | the port now |
+|---|---|---|
+| open sky at night | **0**, `lit_level::DARK` - the `fully_outside` path fills with the **outdoor** level (`lightmap.cpp:344-348`) | 0 |
+| behind a wall | **`LIGHT_AMBIENT_LOW`**, 3.5 - the level is no longer fully outside, so the per-square path starts every cell at the indoor floor (`lightmap.cpp:340-341`) | 3.5 |
+
+So `a_wall_in_the_store_stops_the_light_it_shadows` now asserts **3.5 behind the wall** and that the torch's side is brighter, and `with_nothing_shining_the_answer_is_empty` **stays as it was** -
+an open sky at night really is empty. The "night floor" gap I recorded in rounds 514-515 **does not exist**: the reference's ambient is for squares a roof covers, and an open night is dark.
+The round that "found" the gap had misread the cascade's two paths as one.
+
+This closes the light arc for the driven world: sun first, sources on top, indoor floor where the sky is blocked.
