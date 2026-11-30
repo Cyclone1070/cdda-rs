@@ -43324,3 +43324,20 @@ It is now `town_distance`, one function, with the reference's formula and its ow
 builds on a plain `Overmap` value, and `sim::city_building::place_building`, which writes the store. They are the same rule in two places, and this round proves the danger: one of
 them had the reference's arithmetic and the other did not. **Reconciling them is the next round's work**, and it should not wait: a rule with two implementations is a rule with two
 answers.
+
+## One town builder, not two (round 460)
+
+The port had **two** implementations of "put a building beside a street": `content::overmap_build::build_town`, which built on a plain `Overmap` value, and `sim::city_building::place_building`,
+which writes the one store. The previous round proved what that costs: one of them had the reference's distance arithmetic and the other did not, and nothing compared them.
+
+**`build_town` is gone**, with `Built`, `BuildReport`, `PLACEMENT_RETRIES` and the five helpers whose only caller it was. It had **no production caller** - every use was a test in its
+own file - so the deletion removes a second answer without removing a feature. The arithmetic that both places need stays in one function, `town_distance`, and `sim::city_building`
+now **calls it** rather than repeating the formula.
+
+**What this costs, stated plainly**: six tests went with the builder. Five of their behaviours are covered by `sim`'s own tests - a building beside the street, wrong ground refused, a
+unique placed once, a town's size refusing a large special, both sides of a street built on (the last is `a_city_street_hangs_buildings_on_its_sides`). The sixth - **"the same seed
+builds the same town"** - was a determinism test that `sim` does not have, and it is the next round's first test to write. Deleting a test is a real loss, and the only honest way to
+report it is to name which one and when it comes back.
+
+The architecture line this round enforces is the oldest one in the docs: **a rule with two implementations is a rule with two answers**. The forest passes in `overmap_build` stay for
+now and are the next candidate for the same treatment.

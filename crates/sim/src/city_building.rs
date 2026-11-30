@@ -290,13 +290,13 @@ pub fn place_building(
     let facing = direction.opposite();
     // `trig_dist` is the square root - a float - and the reference multiplies it by a hundred **before** dividing, then truncates into an int (`point.h`'s `trig_dist`,
     // `line.h:170-177`). Doing the division first would round differently at every distance, so the order is kept.
-    #[allow(clippy::cast_possible_truncation)]
-    let town_dist = {
-        let dx = f64::from(building.0 - town.centre.0);
-        let dy = f64::from(building.1 - town.centre.1);
-        let distance = (dx * dx + dy * dy).sqrt();
-        (distance * 100.0 / f64::from(town.size.max(1))) as i32
-    };
+    // **One arithmetic, in one place**: `content::overmap_build::town_distance` is the reference's `trig_dist * 100 / max( size, 1 )`, truncated once at the end, and both
+    // town builders call it - there is only one of them now, but the function stays where its test is.
+    let town_dist = cdda_content::overmap_build::town_distance(
+        (building.0, building.1),
+        town.centre,
+        town.size,
+    );
     for _ in 0..10 {
         let special = pick_building(
             placement.specials,
