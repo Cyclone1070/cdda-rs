@@ -4803,11 +4803,21 @@ pub fn load_mapgens() -> Vec<(String, cdda_content::mapgen::MapgenObject)> {
     let Ok(paths) = cdda_content::json_files_in_load_order(&root) else {
         return filed;
     };
+    // **Two passes.** A chunk names its symbols through palettes that live in their own files, so the palettes are collected from every document before any chunk is read.
+    let mut palettes = std::collections::BTreeMap::new();
     for path in &paths {
         let Some(value) = cdda_content::read_json(path) else {
             continue;
         };
-        for object in cdda_content::mapgen::load_objects(&value) {
+        for (id, object) in cdda_content::mapgen::load_palettes(&value) {
+            palettes.insert(id, object);
+        }
+    }
+    for path in &paths {
+        let Some(value) = cdda_content::read_json(path) else {
+            continue;
+        };
+        for object in cdda_content::mapgen::load_objects_with_palettes(&value, &palettes) {
             let terrain = object.om_terrain.clone();
             filed.push((terrain, object));
         }

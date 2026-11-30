@@ -759,6 +759,15 @@ fn as_whole(number: f64) -> Option<i32> {
 /// Reads every JSON mapgen in load order.
 #[must_use]
 pub fn load_objects(value: &cdda_json::Value) -> Vec<MapgenObject> {
+    load_objects_with_palettes(value, &std::collections::BTreeMap::new())
+}
+
+/// **Reads a document's mapgens with a palette registry**, so a chunk that names its symbols through palettes can draw them.
+#[must_use]
+pub fn load_objects_with_palettes(
+    value: &cdda_json::Value,
+    palettes: &std::collections::BTreeMap<String, Object>,
+) -> Vec<MapgenObject> {
     let mut out = Vec::new();
     // A file may hold one object or a list of them; the reference accepts both.
     let single = [value.clone()];
@@ -833,6 +842,8 @@ pub fn load_objects(value: &cdda_json::Value) -> Vec<MapgenObject> {
             &mut mapped_furniture,
             &mut mapped_items,
         );
+        // **A chunk's symbols also come from its named palettes** (`mapgen.cpp`'s palette resolution, `:440-470`).
+        merge_the_palettes(inner, palettes, &mut mapped_terrain, &mut mapped_furniture);
         for om_terrain in &om_terrains {
             out.push(MapgenObject {
                 om_terrain: om_terrain.clone(),
@@ -2989,4 +3000,90 @@ pub fn pick_furniture(choices: &[(String, i32)], roll: i32) -> Option<&str> {
         remaining -= *weight;
     }
     choices.last().map(|(id, _)| id.as_str())
+}
+
+/// **Collects the palettes a document defines**, by id, with their symbol tables.
+///
+/// Reference: a palette is `{"type": "palette", "id": "...", "terrain": {...}, "furniture": {...}}` (`mapgen.cpp`'s palette reader), and every mapgen in the data names them
+/// instead of repeating their tables. They live in their own files, so collecting them is a pass over every document before the mapgens are read.
+#[must_use]
+pub fn load_palettes(value: &cdda_json::Value) -> Vec<(String, Object)> {
+    let single = [value.clone()];
+    let entries: &[cdda_json::Value] = match value {
+        cdda_json::Value::Array(entries) => entries,
+        cdda_json::Value::Object(_) => &single,
+        _ => &[],
+    };
+    let mut out = Vec::new();
+    for entry in entries {
+        let cdda_json::Value::Object(object) = entry else {
+            continue;
+        };
+        if object.get("type") != Some(&cdda_json::Value::Str("palette".to_owned())) {
+            continue;
+        }
+        let Some(cdda_json::Value::Str(id)) = object.get("id") else {
+            continue;
+        };
+        out.push((id.clone(), object.clone()));
+    }
+    out
+}
+
+/// **Merges a chunk's named palettes into its symbol tables**, walking the palettes' own `palettes` lists too.
+///
+/// The entry's own table wins over any palette, which is why the merge only fills symbols that are **missing**; among palettes the reference's reverse walk means the *first*
+/// named palette is the most specific, so the list is walked in order and a symbol already taken is left alone.
+fn merge_named_palettes(
+    names: Option<&cdda_json::Value>,
+    palettes: &std::collections::BTreeMap<String, Object>,
+    terrain: &mut std::collections::BTreeMap<char, Piece>,
+    furniture: &mut std::collections::BTreeMap<char, Piece>,
+) {
+    fn walk(
+        names: Option<&cdda_json::Value>,
+        palettes: &std::collections::BTreeMap<String, Object>,
+        terrain: &mut std::collections::BTreeMap<char, Piece>,
+        furniture: &mut std::collections::BTreeMap<char, Piece>,
+        depth: usize,
+    ) {
+        let Some(cdda_json::Value::Array(names)) = names else {
+            return;
+        };
+        if depth > 8 {
+            return;
+        }
+        for name in names {
+            let cdda_json::Value::Str(name) = name else {
+                continue;
+            };
+            let Some(palette) = palettes.get(name) else {
+                continue;
+            };
+            for (symbol, piece) in read_piece_symbols(palette, "terrain") {
+                terrain.entry(symbol).or_insert(piece);
+            }
+            for (symbol, piece) in read_piece_symbols(palette, "furniture") {
+                furniture.entry(symbol).or_insert(piece);
+            }
+            walk(
+                palette.get("palettes"),
+                palettes,
+                terrain,
+                furniture,
+                depth + 1,
+            );
+        }
+    }
+    walk(names, palettes, terrain, furniture, 0);
+}
+
+/// Merges a chunk's palettes into its symbol tables, answering nothing.
+fn merge_the_palettes(
+    inner: &Object,
+    palettes: &std::collections::BTreeMap<String, Object>,
+    terrain: &mut std::collections::BTreeMap<char, Piece>,
+    furniture: &mut std::collections::BTreeMap<char, Piece>,
+) {
+    merge_named_palettes(inner.get("palettes"), palettes, terrain, furniture);
 }

@@ -43651,3 +43651,15 @@ corner and `i` everywhere else, which is **not a house**.
 
 The `chunk` command and its picture were **removed** rather than committed showing the wrong thing; the finding is recorded here. **The next round's first test**: the region's own
 `2storyModern02_1` loads with its palette's symbols - a symbol count pinned to the data, not to the loader's own table - and only then the picture is worth having.
+
+## Palettes are read, and half of them are not (round 477)
+
+The loader now reads palettes: `load_palettes` collects every `{"type": "palette", "id": ...}` document, and `load_objects_with_palettes` merges a chunk's named palettes (and the
+palettes **they** name, eight deep) into its symbol tables, filling only symbols the chunk's own table does not define - the entry wins, as in the reference.
+
+`cdda_cli::load_mapgens` reads in **two passes** for that reason: palettes from every file, then chunks. The data defines **481** palettes.
+
+**What it does not yet close**: `2storyModern02_1`'s rows use **49** characters, and **35** are still undefined after the merge. Palettes in this data define a large share of their
+symbols through **`mapping` bundles** (`{"L": {"terrain": ..., "furniture": ...}}`), which the palette merge does not read - only the flat `terrain`/`furniture` tables. So the chunk
+still draws a fraction of a house. The test pins both numbers (49 asked, 35 missing) rather than pretending the merge is complete, so the next round starts from a count and not from a
+discovery.

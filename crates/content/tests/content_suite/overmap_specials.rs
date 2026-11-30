@@ -299,3 +299,60 @@ fn a_city_building_is_an_overmap_special() {
         specials.len()
     );
 }
+
+/// **A chunk's symbols come from its palettes**, which is the first half of the step that made a drawn house a blank lot.
+///
+/// `2storyModern02_1` writes **six** symbols of its own and names three palettes; with the palettes merged it holds more. The count is of symbols, not of the data's characters,
+/// because the merge is **not yet complete**: palettes also define symbols through `mapping` bundles, which this pass does not read, so 35 of the rows' 49 characters are still
+/// undefined. The gap is named in `docs/parity.md`; this test holds the half that works.
+#[test]
+fn a_chunk_s_symbols_come_from_its_palettes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../references/Cataclysm-DDA/data/json");
+    let mut palettes = std::collections::BTreeMap::new();
+    let mut documents = Vec::new();
+    for path in &cdda_content::json_files_in_load_order(&root).expect("the data tree") {
+        let Some(value) = cdda_content::read_json(path) else {
+            continue;
+        };
+        for (id, object) in cdda_content::mapgen::load_palettes(&value) {
+            palettes.insert(id, object);
+        }
+        documents.push((*value).clone());
+    }
+    assert!(
+        palettes.len() > 400,
+        "**the data defines palettes**: {} of them",
+        palettes.len()
+    );
+    let mut found = None;
+    for document in &documents {
+        for object in cdda_content::mapgen::load_objects_with_palettes(document, &palettes) {
+            if object.om_terrain == "2storyModern02_1" {
+                found = Some(object);
+            }
+        }
+    }
+    let house = found.expect("**the house's first floor is loaded**");
+    assert!(
+        house.terrain.len() > 6,
+        "**the palettes brought symbols the entry does not write**: {} kinds",
+        house.terrain.len()
+    );
+    // The rows' own characters are what the chunk has to draw; counting how many are still undefined keeps the gap visible instead of letting it be discovered again.
+    let mut asked: std::collections::BTreeSet<char> = std::collections::BTreeSet::new();
+    for row in &house.rows {
+        asked.extend(row.chars().filter(|symbol| *symbol != ' '));
+    }
+    let missing = asked
+        .iter()
+        .filter(|symbol| {
+            !house.terrain.contains_key(symbol) && !house.furniture.contains_key(symbol)
+        })
+        .count();
+    assert_eq!(
+        (asked.len(), missing),
+        (49, 35),
+        "**49 characters asked for, 35 still undefined** - the `mapping` bundles are the rest"
+    );
+}
