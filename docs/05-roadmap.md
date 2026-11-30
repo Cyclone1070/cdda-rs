@@ -76,6 +76,22 @@ inherits its mistakes.
 
 M1 is the first milestone that proves anything. Everything before it is scaffolding.
 
+### Light: what the arc settled, and the one question left (rounds 510-515)
+
+The light map is **ported and wired**: `cast_lights_with` casts the sun first (the order `build_map_cache` uses) and then every source the map emits, and a generated world at noon reaches
+`AMBIENT_LIT`. Four rounds were spent learning what the light actually says, and every wrong turn is worth keeping because each looked right:
+
+| what was believed | what the reference says |
+|---|---|
+| "a generated world has no light" | it was **midnight**: the clock starts at the start of a day |
+| "the sun lights the night - a bug" | `build_sunlight_cache` fills unreachable squares with **`LIGHT_AMBIENT_LOW`**: night is `LOW`, not `DARK` |
+| "1,382,976 squares are lit" | that was the **level's own size**: the pass records every square |
+| "brightness proves the sun works" | the player spawns **indoors**; an indoor square is supposed to stay below daylight |
+
+**The open question, exact**: the port casts the sun **only when it is up**, so its night is black where the reference's is `LIGHT_AMBIENT_LOW`. Casting always makes two ported store tests fail
+- `a_wall_in_the_store_stops_the_light_it_shadows` and `with_nothing_shining_the_answer_is_empty` - because both pin **zero** light behind a wall, which is the pre-light-map answer. Closing it
+is a decision about those two tests, not about the light.
+
 ### The drawn world is complete at the terrain layer (rounds 489-505)
 
 A run of rounds took the port from "a chunk draws mostly blank" to **a view of a world a person can read**, and every step was a gap found by counting:
