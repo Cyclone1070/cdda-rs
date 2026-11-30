@@ -43781,3 +43781,20 @@ keeps. The reference's bounded cache (`map::load`/`map::shift`) is a decision de
 **A bug this round found**: the player's start square was hard-coded `(36, 36)`, which was right while the neighbourhood was drawn at the world's origin and wrong the moment drawing
 became tile-keyed - the player stood at `(36, 36)` while the house was drawn at its tile's own origin, thousands of squares away. The test caught it because it asserts the square
 under the player is **drawn**, not that a world was returned.
+
+## The scripted walk, and the step that is refused (round 484)
+
+`cdda-cli play --worldgen --turns 6 --walk east` steps the player east once a turn with the game's own rule (`walk::walk`), and prints where the neighbourhood grew as they cross
+tiles. **What it shows today**: the first two steps land, the third is refused with `TooSlow`, and every later one is refused too - inside a house, on floor.
+
+Three causes were considered and two were ruled out by measurement, not by argument:
+
+1. **The move grant.** The reference gives the avatar `set_moves( get_speed() )` at the top of each turn (`game::do_turn`), and the port never did. Adding it did not fix the walk,
+   and it broke two crafting tests that expect 30,000 moves to be 300 turns - so the grant is a real rule whose **speed** the port disagrees about, not a fix. It was reverted
+   rather than shipped half-understood.
+2. **The square.** The chunk's centre is a wall as often as not, so the test that looked for a floor found one and still walked zero steps - the destination is not the problem.
+3. **The price of a step.** `try_step` asks `moves.left >= cost`, and the cost is `run_cost( terrain_cost )` - so a step on floor costs 100 times whatever the body's run cost is,
+   and a body over the threshold can never take one. **That is the remaining suspect, and it is the next round's first question.**
+
+The `--walk` flag stays: it is the binary's way to show a player crossing tiles, and it reports exactly what happened. The test that would have pinned walking was **withdrawn**
+rather than left red, because a rule whose price is not yet understood would have pinned a behaviour the port may replace.

@@ -156,15 +156,40 @@ fn play(args: &[String]) {
             None => println!("the avatar wears nothing: the game data was not found"),
         }
     }
+    // **A scripted walk**, so the binary can show a player crossing tiles: `--walk east` steps east once per turn, with the same rule the game uses.
+    let walk = args
+        .iter()
+        .position(|arg| arg == "--walk")
+        .and_then(|at| args.get(at + 1))
+        .map(|direction| match direction.as_str() {
+            "north" => (0, -1),
+            "south" => (0, 1),
+            "east" => (1, 0),
+            _ => (-1, 0),
+        });
     for turn in 1..=turns {
+        let moved = match (walk, me) {
+            (Some((dx, dy)), Some(me)) => {
+                let outcome = cdda_sim::walk::walk(&mut world, me, dx, dy);
+                if outcome != cdda_sim::creature::StepOutcome::Moved {
+                    println!("turn {turn}: blocked ({outcome:?})");
+                }
+                outcome == cdda_sim::creature::StepOutcome::Moved
+            }
+            _ => false,
+        };
         // **The neighbourhood follows the player** (`mapgen_chunks::ensure_around`): a tile already drawn is not drawn again, and one that came into reach is. This is the
         // reference's `map::shift` in the smallest form the port can have while a chunk is never unloaded.
         let at = me
             .and_then(|me| world.get::<cdda_sim::Position>(me))
             .map(|position| (position.x, position.y));
         if let Some(at) = at {
-            let _ = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
+            let drew = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
+            if drew > 0 {
+                println!("  {drew} chunk(s) drawn around {at:?}");
+            }
         }
+        let _ = moved;
         let before = cdda_sim::inspect::world_fingerprints(&world);
         cdda_sim::turn::run_turn(&mut world);
         let after = cdda_sim::inspect::world_fingerprints(&world);
