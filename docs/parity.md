@@ -43432,3 +43432,22 @@ consulted. The port was right; the fixture needed a minimum city size to enter t
 rule must make the rule reachable.**
 
 The mutation that drops the radius subtraction fails three of the four tests.
+
+## Specials that stand on their own (round 466)
+
+`overmap::place_specials` is the pass that scatters a world's unique places outside its towns. The port now has it: **sectors** of `OMSPEC_FREQ` = 15 (`omdata.h:566`, `get_sectors`
+`:7288-7300`), walked in a shuffled order, ten attempts each (`:7360`), and each attempt drawing a square from the sector's whole area, finding the nearest town, then offering it
+to the specials **in descending priority order** (`:7318-7334`).
+
+Three of the reference's refusals are in place and tested: **the city check first** (cheapest), the **rotation shuffle** (`random_special_rotation` offers all four, rather than
+picking one and giving up), and the **maximum instances** (a special at its ceiling is not offered again).
+
+**Two things done honestly rather than glossed:**
+- The **minimum-instance check** (`!place_optional && instances >= occurrences.min`) is ported, and the mutation that removes it **passes the current tests**. The reason is real: the
+  maximum check shadows it in every fixture here, and the two only differ in *which special wins a scarce sector* - an interleaving that needs two competing specials to observe. It
+  is declared as untested rather than claimed as covered.
+- The reference's **spill of unplaced mandatory specials onto adjacent overmaps** (`:7449-7520`) is not ported: the port generates one overmap, so a mandatory special that finds
+  no room is **reported unplaced** instead of chased into a neighbour that does not exist.
+
+The architecture gate earned its keep again: the first draft named the instance counter `Candidate`, which collides with `martial_arts::Candidate`, and
+`a_type_name_is_defined_once_unless_it_means_two_things` refused it. It is `SpecialCandidate` now.

@@ -239,6 +239,7 @@ mod spell_walls;
 mod spellcasting;
 mod spread_gas;
 mod squares;
+mod standalone_specials;
 mod street_layout;
 mod summon_drops;
 mod summon_group;

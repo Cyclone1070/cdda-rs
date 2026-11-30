@@ -125,6 +125,7 @@ pub mod spell_targets;
 pub mod spell_types;
 pub mod spellcasting;
 pub mod square;
+pub mod standalone_specials;
 pub mod street_layout;
 pub mod summoned;
 pub mod teleport;
