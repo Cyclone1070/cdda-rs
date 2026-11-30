@@ -245,3 +245,27 @@ fn a_mapgen_places_its_loot() {
         "**the loot entry put something on the ground**: {items}"
     );
 }
+
+/// **A wall hides what is behind it**, and a wall itself is seen.
+///
+/// Reference: `map::sees` (`map.cpp:1290-1310`) - the line from the viewer to the target is walked and every square **between** them must be transparent; the target's own
+/// transparency is not asked, which is why the wall next to a viewer is visible and the floor behind it is not.
+#[test]
+fn a_wall_hides_what_is_behind_it() {
+    let mut world = a_world_with_two_tiles();
+    assert!(cdda_sim::mapgen_chunks::ensure_drawn(&mut world, (0, 0)));
+    // The fixture's chunk is floor everywhere; one wall goes in the middle of the line the test looks along.
+    cdda_sim::square::set_terrain(&mut world, (1, 0, 0), 7);
+    assert!(
+        cdda_sim::sight::sees(&world, (0, 0, 0), (1, 0, 0)),
+        "**the wall itself is seen**"
+    );
+    assert!(
+        !cdda_sim::sight::sees(&world, (0, 0, 0), (2, 0, 0)),
+        "**and the floor behind it is not**"
+    );
+    assert!(
+        cdda_sim::sight::sees(&world, (0, 0, 0), (1, 1, 0)),
+        "a diagonal that misses the wall is seen"
+    );
+}

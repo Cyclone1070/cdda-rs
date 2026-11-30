@@ -2526,6 +2526,39 @@ mod tests {
         );
     }
 
+    /// **The window shows what the viewer can see**, which is the reference's rule and the difference between a map and a view.
+    ///
+    /// The test counts the squares in the window that **have terrain** against the ones the window draws: a house with walls has squares behind them, so **some squares that exist are
+    /// hidden**. A view that drew everything would show every one, and a view that drew nothing would show none.
+    #[test]
+    fn the_window_shows_what_the_viewer_can_see() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let radius = 10;
+        let mut existing = 0;
+        let mut hidden = 0;
+        let rows = crate::look(&mut world, at, radius);
+        for (row, dy) in rows.iter().zip(-radius..=radius) {
+            for (drawn, dx) in row.chars().zip(-radius..=radius) {
+                let square = (at.0 + dx, at.1 + dy, 0);
+                if cdda_sim::square::terrain_at(&world, square).is_some() {
+                    existing += 1;
+                    if drawn == ' ' {
+                        hidden += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            existing > 200,
+            "**there is a world in the window**: {existing} square(s) with terrain"
+        );
+        assert!(
+            hidden > 20,
+            "**and walls hide some of it**: {hidden} of {existing} square(s) are behind something"
+        );
+    }
+
     /// **What lies on the ground is drawn too**, by the glyph of what it holds: the house's television is a `;` on the window, where before it was invisible.
     ///
     /// The test asks the registry for the television's own glyph and then looks for it, so it pins the **link** between the item on the square and the character drawn for it rather
@@ -5377,6 +5410,11 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
             }
             if let Some(item) = lying.get(&(x, y)) {
                 line.push(*item);
+                continue;
+            }
+            // **A square the viewer cannot see is not drawn**, which is the reference's rule (`map::sees`): a wall is seen, the floor behind it is not.
+            if !cdda_sim::sight::sees(world, (at.0, at.1, 0), (x, y, 0)) {
+                line.push(' ');
                 continue;
             }
             // **Furniture is drawn over the ground it stands on**, which is the order the reference draws a square: the terrain first, then what is on it.

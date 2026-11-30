@@ -44053,3 +44053,28 @@ full of things and show only its floor.
 furniture, then ground** - the first stack on a square is the one drawn, which is the reference's own rule for a pile.
 
 The test asks the registry for the television's glyph and then looks for it in the window, so it pins the **link** between the square's contents and the character drawn for them.
+
+## The window shows what the viewer can see (round 502)
+
+```text
+   ##^        ..........
+   #XXX      ..........
+   ##XX      .........
+   ##XXX     .......
+     XXXX    ......
+      XXX   #.....
+       XXX##...
+  ##XXXXXX#.@. #
+   #XXXXXY#    #
+   ## #XX^##""##      ;
+```
+
+**`map::sees` is ported** (`sight.rs`): the line from the viewer to a square is walked with an integer Bresenham line, every square **between** them must be transparent
+(`TerrainTable::transparency`, which is zero for an opaque terrain), and the target's own transparency is never asked - which is why the wall next to a character is seen and the floor
+behind it is not. The reference casts a ray through every point; the port walks the same squares for the distances a character sees, and says in the doc comment that the light map
+replaces it when the light map exists.
+
+`look` now draws **only what is seen**, so the window is a view rather than a map: the house's interior opens up as you look into it, and the world beyond the first wall is blank.
+
+Two tests pin it: a wall hides the floor behind it while the wall itself is seen (`a_wall_hides_what_is_behind_it`, sim), and the window hides **more than twenty** of the two hundred
+squares that exist around the player (`the_window_shows_what_the_viewer_can_see`, cli) - a view that drew everything would pass the first count and fail the second.
