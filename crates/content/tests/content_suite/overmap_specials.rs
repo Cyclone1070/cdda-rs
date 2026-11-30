@@ -358,7 +358,7 @@ fn a_chunk_s_symbols_come_from_its_palettes() {
     let missing: Vec<&char> = asked.iter().filter(|symbol| !labelled(symbol)).collect();
     assert_eq!(
         (asked.len(), missing.len()),
-        (49, 5),
-        "**five characters are still undefined**: {missing:?} - every alternative of a default distribution now merges, which took the count from eight to five"
+        (49, 0),
+        "**every character the rows ask for is a symbol the data defines**: {missing:?}"
     );
 }

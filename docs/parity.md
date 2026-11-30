@@ -44005,3 +44005,23 @@ The five still-undefined characters (`% * + O [`) were chased through three hypo
 The palettes that do define them were located in the data: `standard_domestic_construction_palette` defines `* + O`, `standard_domestic_landscaping_palette` defines `[ %`, and the house
 names the landscaping palette **directly**. So the next question is narrow and answerable: **why does a palette named directly by the mapgen not merge its two symbols** - a question about
 the merge's order and its entry-vs-palette precedence, not about the data's structure.
+
+## A symbol's value can be a weighted list (round 499)
+
+The five remaining characters (`% * + O [`) were defined all along, as **weighted lists**:
+
+```json
+"terrain": {
+  "%": ["t_region_shrub", "t_region_shrub_fruit", "t_region_shrub_decorative"],
+  "[": [["t_region_tree_fruit", 2], ["t_region_tree_nut", 2], "t_region_tree_shade"]
+}
+```
+
+`read_piece` handled a string, a parameter and a switch - and answered **nothing** for an array, so every symbol whose terrain varies by chunk was dropped. The reference rolls one
+candidate per chunk from that list; a loader without dice takes the **first**, the same dice-free bargain the rest of this file strikes.
+
+**All 49 of the house's characters now resolve**, and the test pins `(49, 0)`. Mutation - making the array arm answer `None` again - fails it with `(49, 5)`, which is exactly the world
+before this round.
+
+This closes the arc that started with "a drawn house is a blank lot": **palettes, palettes' parameters, distributions of palettes, weighted symbol lists, move costs, furniture codes,
+item kinds, item groups, dice.** Each was a real gap, each was found by counting, and the house now draws as a house.

@@ -311,6 +311,13 @@ fn read_piece_symbols(inner: &cdda_json::Object, key: &str) -> BTreeMap<char, Pi
 fn read_piece(value: &cdda_json::Value) -> Option<Piece> {
     match value {
         cdda_json::Value::Str(id) => Some(Piece::Id(id.clone())),
+        // **A weighted list of ids**, which is how the data writes a symbol that varies by chunk: `"%" : ["t_region_shrub", "t_region_shrub_fruit"]` or
+        // `"[" : [["t_region_tree_fruit", 2], "t_region_tree_shade"]`. The reference rolls one per chunk; a loader without dice takes the **first**, the same bargain every other
+        // dice-free choice in this file strikes - and reading no candidate at all, which is what happened before, left five of a house's forty-nine symbols undefined.
+        cdda_json::Value::Array(options) => options.iter().find_map(|option| match option {
+            cdda_json::Value::Array(pair) => pair.first().and_then(read_piece),
+            other => read_piece(other),
+        }),
         cdda_json::Value::Object(entry) => {
             // The three forms the reference accepts, in its own order: `param`, `distribution`, `switch`. The port reads the first and the third; a distribution over ids
             // is named as the gap it is.
