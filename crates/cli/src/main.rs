@@ -447,7 +447,25 @@ fn worldgen(args: &[String]) {
         .iter()
         .map(|candidate| candidate.instances)
         .sum();
+    // **What the towns actually contain**, by kind: a world whose towns are streets alone would print zeroes here, and that is worth seeing in the report rather than inferring from a
+    // digest.
+    let mut kinds: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for ((_, _), terrain) in &tiles {
+        let kind = if terrain.starts_with("road") {
+            "road"
+        } else if terrain.starts_with("forest") {
+            "forest"
+        } else if terrain.starts_with("house_") {
+            "building"
+        } else {
+            "other"
+        };
+        *kinds.entry(kind).or_default() += 1;
+    }
     println!("specials placed: {placed}");
+    for (kind, count) in &kinds {
+        println!("  {kind}: {count}");
+    }
     println!("digest {}", made.digest());
 }
 

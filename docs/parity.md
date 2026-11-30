@@ -43520,3 +43520,33 @@ the demo world's glyph table had. It also draws the same seed twice and compares
 
 **Clippy earned two fixes on the way**, both real: a `u32`-to-`i32` cast that could wrap on an overmap wider than `i32`, and an `i32`-to-`usize` cast that could turn a negative
 coordinate into a positive index. Both are `try_from` now, in one helper, and a square off the map is skipped instead of drawn in the wrong place.
+
+## The towns have no buildings, and now we know why (round 471)
+
+The `worldgen` report grew a count of what a world actually holds:
+
+```text
+specials placed: 288
+  forest: 7902
+  other: 2052
+  road: 2522
+```
+
+**No `building` line at all.** The picture already hinted at it - grey street grids with nothing beside them - and the count makes it a fact rather than a suspicion.
+
+The cause is a **registry mismatch, not a placement bug**: the region's city bins (`regional_map_settings.json`, `city.houses`) name ids like `2storyModern01`, and those are
+**`city_building`** objects - a data family of their own, defined in `data/json/overmap/multitile_city_buildings.json`, with `id`, `om_terrain` and a list of `points` for each
+z-layer:
+
+```json
+{ "type": "city_building", "id": "2storyModern01",
+  "points": [ { "point": [0, 0, 0], "overmap": "2storyModern01_first_north" }, ... ] }
+```
+
+They are **not** `overmap_special`s. The town builder looks a bin's id up in the specials it was handed (`find(specials, &id)`), finds nothing, and correctly places nothing - every
+house, shop and park in every town, silently. The standalone specials are a different family and are placed properly (288 of them), which is why the world looked half-finished rather
+than broken.
+
+**This is the next round's work, and it is a real port gap**: a `city_building` loader (`overmap::load_city_building`? the data is read by `city_building` handling in
+`regional_map_settings`/`overmap.cpp`), and a town builder that looks a bin id up in that registry rather than in the specials. The diagnostic test that found this was removed rather
+than kept red; the finding is recorded here, and the first test of the next round should be the one that says a town's house bin produces a house.
