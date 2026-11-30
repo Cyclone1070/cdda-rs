@@ -2448,6 +2448,21 @@ mod tests {
             cdda_sim::square::terrain_at(&world, (at.0, at.1, 0)).is_some(),
             "**the player stands on a drawn square**: {at:?}"
         );
+        // The chunk the player starts in is the **middle** of nine: (24, 24) to (48, 48).
+        assert!(
+            cdda_sim::square::terrain_at(&world, (at.0 - 12, at.1, 0)).is_some(),
+            "the middle chunk's west edge is drawn too"
+        );
+        // The neighbourhood is drawn, so at least one square of the chunk across the street exists. A neighbour with **no mapgen** (a field) has no chunk at all, which is the
+        // overmap's own answer - so the assertion counts the drawn area rather than naming one square.
+        let outside = [(12, 12), (60, 12), (12, 60), (60, 60)]
+            .into_iter()
+            .filter(|(x, y)| cdda_sim::square::terrain_at(&world, (*x, *y, 0)).is_some())
+            .count();
+        assert!(
+            outside > 0,
+            "**and something across the street**, which is what walking out needs"
+        );
         let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
         cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(9));
         cdda_sim::turn::run_turn(&mut world);
@@ -4974,6 +4989,42 @@ pub fn chunk_picture(made: &mut GeneratedWorld) -> Option<(String, Vec<String>)>
 #[must_use]
 pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::World, (i32, i32))> {
     let mut made = generate_world(seed);
-    chunk_picture(&mut made)?;
-    Some((made.world, (12, 12)))
+    let house = made
+        .tiles()
+        .into_iter()
+        .find(|((_, _), terrain)| terrain.contains("2storyModern") && terrain.contains("_1"))
+        .map(|(at, _)| at)?;
+    // **Nine chunks, not one**, so a player can walk out of the house and onto the street: each overmap tile within one of the house is drawn at its own offset, and the house is
+    // the middle one. The reference draws them the same way, on demand, as the player's view moves (`map::load`, `map::shift`); the port draws the neighbourhood up front because
+    // it has no view distance yet.
+    let drawn = draw_the_neighbourhood(&mut made.world, house);
+    if drawn == 0 {
+        return None;
+    }
+    // The middle chunk starts at (24, 24), so its centre is (36, 36).
+    Some((made.world, (36, 36)))
+}
+
+/// **Draws the chunks of every overmap tile within one of `centre`**, answering how many drew something.
+///
+/// A tile with no mapgen - a field, a stretch of road - draws nothing and is left as the overmap's own default ground, which is the overmap's answer rather than an error. The
+/// mapgens and their terrain codes are installed once for the whole neighbourhood: loading them nine times would read the data tree nine times.
+#[must_use]
+pub fn draw_the_neighbourhood(world: &mut bevy_ecs::prelude::World, centre: (i32, i32)) -> usize {
+    cdda_sim::mapgen_update::set_mapgens(world, load_mapgens());
+    cdda_sim::mapgen_update::set_terrain_codes(world, terrain_codes());
+    let mut drawn = 0;
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            let at = (centre.0 + dx, centre.1 + dy);
+            let Some(terrain) = cdda_sim::overmap::terrain_at(world, at).map(str::to_owned) else {
+                continue;
+            };
+            let origin = ((dx + 1) * 24, (dy + 1) * 24, 0);
+            if cdda_sim::mapgen_tile::generate(world, &terrain, origin).unwrap_or(0) > 0 {
+                drawn += 1;
+            }
+        }
+    }
+    drawn
 }

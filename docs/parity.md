@@ -43743,3 +43743,22 @@ entry point fails it with "the player stands on a drawn square" - the world is t
 
 **What is still a demo about this**: the town is one house, not a town; the shops, roads and forest around it are overmap tiles with no chunks; and the player cannot walk out of the
 chunk. Those are the next layer - chunks generated on demand as the player moves, which is the reference's `map::load`/`shift` behaviour.
+
+## A neighbourhood, so the player can walk out of the house (round 482)
+
+`play --worldgen` now draws **nine chunks** - the house and every overmap tile within one of it - each at its own offset, and starts the player in the middle one at `(36, 36)`:
+
+```text
+$ cdda-cli play --worldgen --seed 9
+a generated world, seed 9, the player at (36, 36)
+```
+
+The mapgens and their terrain codes are installed **once** for the whole neighbourhood; loading them per tile would read the data tree nine times. A tile with no mapgen - a field, a
+stretch of road - draws nothing and keeps the overmap's own ground, which is the overmap's answer rather than an error.
+
+The test now asserts three things: the player's own square is drawn, the middle chunk's west edge is drawn, and **something across the street is drawn** - counted over the four
+corners of the neighbourhood rather than naming one square, because a neighbour may legitimately have no chunk.
+
+**What this is not yet**: the reference draws a chunk when the map **needs** it (`map::load`, `map::shift`) and keeps a bounded cache; the port draws a fixed 3x3 up front and has no
+view distance, so walking far enough reaches an undrawn edge. On-demand generation is the next layer, and it needs the cache question answered first: what happens to a chunk's
+entities when it leaves the view.
