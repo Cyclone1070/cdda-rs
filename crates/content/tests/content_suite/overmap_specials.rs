@@ -305,7 +305,7 @@ fn a_city_building_is_an_overmap_special() {
 /// `2storyModern02_1` writes **six** symbols of its own and names three palettes; with the palettes merged it holds more. The count is of symbols, not of the data's characters,
 /// and palettes define their symbols both as flat tables and as **`mapping` bundles**, so both are read. What it still cannot do is the last link: `2storyModern02_1`'s chain runs
 /// through `house_general_palette`, whose whole list is **one parameter** - `[{"param": "construction_palette"}]` - and a parameter is chosen by a caller the loader does not have.
-/// The test pins both counts, so the gap is a number to close rather than a puzzle to rediscover.
+/// The test pins both counts - and resolving the parameter's default takes the missing set from 35 to 8, so the gap is a number to close rather than a puzzle to rediscover.
 #[test]
 fn a_chunk_s_symbols_come_from_its_palettes() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -353,7 +353,7 @@ fn a_chunk_s_symbols_come_from_its_palettes() {
         .count();
     assert_eq!(
         (asked.len(), missing),
-        (49, 35),
-        "**49 characters asked for, 35 still undefined**: the chain ends in a parameter (`construction_palette`) the loader has no value for"
+        (49, 8),
+        "**49 characters asked for, 8 still undefined**: the parameter's own default resolves eight of the nine missing palettes, and the rest are the next link"
     );
 }

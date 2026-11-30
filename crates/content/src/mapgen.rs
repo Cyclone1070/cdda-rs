@@ -3036,12 +3036,14 @@ pub fn load_palettes(value: &cdda_json::Value) -> Vec<(String, Object)> {
 /// named palette is the most specific, so the list is walked in order and a symbol already taken is left alone.
 fn merge_named_palettes(
     names: Option<&cdda_json::Value>,
+    declarer: Option<&Object>,
     palettes: &std::collections::BTreeMap<String, Object>,
     terrain: &mut std::collections::BTreeMap<char, Piece>,
     furniture: &mut std::collections::BTreeMap<char, Piece>,
 ) {
     fn walk(
         names: Option<&cdda_json::Value>,
+        declarer: Option<&Object>,
         palettes: &std::collections::BTreeMap<String, Object>,
         terrain: &mut std::collections::BTreeMap<char, Piece>,
         furniture: &mut std::collections::BTreeMap<char, Piece>,
@@ -3059,6 +3061,44 @@ fn merge_named_palettes(
             // parameter is chosen by a caller the loader does not have and contributes nothing, which is the honest answer rather than a guess.
             let candidates: Vec<String> = match name {
                 cdda_json::Value::Str(name) => vec![name.clone()],
+                // **A parameterised palette resolves through its own default** unless the caller supplies a value: the declaring palette writes
+                // `"parameters": {"construction_palette": {"default": ...}}` (`mapgen.cpp`'s parameter scope and default). A default that is itself a distribution takes
+                // its first candidate, the same dice-free bargain the rest of this port strikes.
+                cdda_json::Value::Object(fields) if fields.get("param").is_some() => {
+                    let supplied = fields.get("param").and_then(|param| match param {
+                        cdda_json::Value::Str(param) => declarer
+                            .and_then(|declarer| declarer.get("parameters"))
+                            .and_then(|parameters| match parameters {
+                                cdda_json::Value::Object(parameters) => parameters.get(param),
+                                _ => None,
+                            })
+                            .and_then(|parameter| match parameter {
+                                cdda_json::Value::Object(fields) => fields.get("default"),
+                                _ => None,
+                            }),
+                        _ => None,
+                    });
+                    match supplied {
+                        Some(cdda_json::Value::Str(name)) => vec![name.clone()],
+                        Some(cdda_json::Value::Object(fields)) => fields
+                            .get("distribution")
+                            .and_then(|options| match options {
+                                cdda_json::Value::Array(options) => options.first(),
+                                _ => None,
+                            })
+                            .and_then(|option| match option {
+                                cdda_json::Value::Array(pair) => pair.first(),
+                                other => Some(other),
+                            })
+                            .and_then(|name| match name {
+                                cdda_json::Value::Str(name) => Some(name.clone()),
+                                _ => None,
+                            })
+                            .into_iter()
+                            .collect(),
+                        _ => Vec::new(),
+                    }
+                }
                 cdda_json::Value::Object(fields) => match fields.get("distribution") {
                     Some(cdda_json::Value::Array(options)) => options
                         .iter()
@@ -3092,6 +3132,7 @@ fn merge_named_palettes(
                 read_mapping(palette.get("mapping"), terrain, furniture, &mut ignored);
                 walk(
                     palette.get("palettes"),
+                    Some(palette),
                     palettes,
                     terrain,
                     furniture,
@@ -3100,7 +3141,7 @@ fn merge_named_palettes(
             }
         }
     }
-    walk(names, palettes, terrain, furniture, 0);
+    walk(names, declarer, palettes, terrain, furniture, 0);
 }
 
 /// Merges a chunk's palettes into its symbol tables, answering nothing.
@@ -3110,5 +3151,11 @@ fn merge_the_palettes(
     terrain: &mut std::collections::BTreeMap<char, Piece>,
     furniture: &mut std::collections::BTreeMap<char, Piece>,
 ) {
-    merge_named_palettes(inner.get("palettes"), palettes, terrain, furniture);
+    merge_named_palettes(
+        inner.get("palettes"),
+        Some(inner),
+        palettes,
+        terrain,
+        furniture,
+    );
 }

@@ -43682,3 +43682,21 @@ and the chunk is drawn with the fraction that is reachable. The test pins `(49, 
 
 **The next step is parameter resolution**: the chunk's own `parameters` (or the overmap special's `mapgen_parameters`) choose which palette a `{"param": ...}` entry names, and only
 then can the house be drawn. That is a caller's rule, not a loader's - which is exactly why it was invisible until the picture was attempted.
+
+## Parameters have defaults, and the house gets 27 more symbols (round 479)
+
+The palette chain that ended in `[{"param": "construction_palette"}]` is resolved. The declaring palette says what the value is when nobody supplies one:
+
+```json
+"parameters": { "construction_palette": { "type": "palette_id", "scope": "overmap_special",
+  "default": { "distribution": [ [ "standard_domestic_construction_palette", 100 ], [ "domestic_general_and_variant_palette", 9900 ] ] } } }
+```
+
+A `{"param": ...}` entry now resolves through **its own default**, and a default that is a distribution takes its first candidate - the same dice-free bargain the rest of the port
+strikes. A chunk's own `parameters` are consulted too, since a chunk may declare the parameter itself.
+
+**The house went from 14 of 49 symbols to 41**, and the test pins `(49, 8)`: eight characters still come from a link beyond this one. Removing the parameter branch takes it straight
+back to `(49, 35)`, so the rule is load-bearing rather than decorative.
+
+**Why this was worth doing now**: without it a placed house is mostly a blank lot, and the next thing the game needs - a player standing in a generated world - would have looked
+broken for a reason two layers away from the bug.
