@@ -20,6 +20,20 @@ pub fn generate(world: &mut World, terrain: &str, origin: (i32, i32, i32)) -> Op
     generate_below(world, terrain, origin, 0)
 }
 
+/// **The id a mapgen is filed under**, for a terrain that may be turned: `2storyModern02_1_east` becomes `2storyModern02_1`.
+///
+/// Reference: `oter_t::get_mapgen_id` (`overmap.cpp:1073-1078`) returns the overmap **type's** id. A rotated tile's type is the un-rotated one, so its mapgen key has no direction
+/// suffix. The strip is only tried when the exact id has no mapgen, because some mapgens in the data *are* written with a direction in their name.
+#[must_use]
+pub fn mapgen_key(terrain: &str) -> &str {
+    for suffix in ["_north", "_east", "_south", "_west"] {
+        if let Some(stem) = terrain.strip_suffix(suffix) {
+            return stem;
+        }
+    }
+    terrain
+}
+
 /// How deep a chain of predecessors may go before the port stops following it.
 ///
 /// The reference has no such bound, because a predecessor is a terrain whose own mapgen names a predecessor in turn only where the data says so, and the data is finite. A cycle in
@@ -34,10 +48,20 @@ fn generate_below(
     origin: (i32, i32, i32),
     depth: usize,
 ) -> Option<usize> {
+    // **A turned tile is drawn by the mapgen filed under its un-turned id.** Reference: `oter_t::get_mapgen_id` (`overmap.cpp:1073-1078`) answers `type->id.str()` - the
+    // overmap **type's** id, which carries no orientation; the orientation lives in the `oter_id` instance and reaches the mapgen as a rotation of the drawn chunk. So a
+    // placed `2storyModern02_1_east` is built by the mapgen filed under `2storyModern02_1`, and the exact id is tried first because some mapgens *are* written with a
+    // direction in their name.
     let choices: Vec<cdda_content::mapgen::MapgenObject> =
         crate::singletons::holder::<TheMapgens>(world)
             .and_then(|holder| world.get::<Mapgens>(holder))
-            .and_then(|mapgens| mapgens.0.get(terrain).cloned())?;
+            .and_then(|mapgens| {
+                mapgens
+                    .0
+                    .get(terrain)
+                    .or_else(|| mapgens.0.get(mapgen_key(terrain)))
+                    .cloned()
+            })?;
     // **A mapgen with no weight is not a candidate**: the reference files one at a weight of at least one (`if( weight >= 1 ) weights_.add_or_replace(...)`,
     // `mapgen.cpp:1070-1074`), and a weight of zero would make the list's total zero and the pick impossible.
     let weights: Vec<i32> = choices.iter().map(|mapgen| mapgen.weight.max(0)).collect();

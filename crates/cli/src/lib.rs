@@ -2408,6 +2408,33 @@ mod tests {
         );
     }
 
+    /// **A generated world's turned building finds its mapgen and draws a chunk.**
+    ///
+    /// The overmap decides what stands on a square and the mapgen decides what it is made of; a placed building's id is **turned** (`2storyModern02_1_east`) while its mapgen is
+    /// filed under the un-turned one (`2storyModern02_1`), which is what `oter_t::get_mapgen_id` answers (`overmap.cpp:1073-1078`). This test walks the whole bridge: generate a
+    /// world, find a first floor it wrote, and ask for that square's chunk.
+    ///
+    /// **What it does not do yet**: the chunk is drawn **un-turned**, because the rotation of a mapgen's rows is a separate step the reference does when it draws and this round
+    /// did not port. The house is a house; its door may face the wrong way.
+    #[test]
+    fn a_generated_worlds_turned_building_finds_its_mapgen() {
+        let mut made = crate::generate_world(9);
+        let house = made
+            .tiles()
+            .into_iter()
+            .find(|((_, _), terrain)| terrain.contains("2storyModern") && terrain.contains("_1"))
+            .map(|(at, _)| at);
+        let Some(at) = house else {
+            panic!("**the world has a first floor in it to build a chunk for**");
+        };
+        let (terrain, written) = crate::build_chunk(&mut made, at);
+        let terrain = terrain.expect("the square answers its terrain");
+        assert!(
+            written.unwrap_or(0) > 0,
+            "**the mapgen for the turned id `{terrain}` drew a chunk**: {written:?} squares"
+        );
+    }
+
     /// **A generated world's towns have houses in them**, and the house is one the region's own bin names.
     ///
     /// This is the test last round said should come first: the bins name `city_building` ids, the loader read only `overmap_special`, and every town was streets with nothing beside
@@ -4810,6 +4837,32 @@ pub fn build_chunk(made: &mut GeneratedWorld, at: (i32, i32)) -> (Option<String>
     };
     let mapgens = load_mapgens();
     cdda_sim::mapgen_update::set_mapgens(&mut made.world, mapgens);
+    // **A drawn terrain needs a number before it can be written to a square.** The mapgen engine writes codes, and the code of a terrain is the world's own - so the bridge
+    // installs one for every terrain the mapgens name, plus the ids already on the overmap. Numbers are assigned in sorted order so the same data gives the same codes on every
+    // run, which is what makes a chunk comparison possible at all.
+    cdda_sim::mapgen_update::set_terrain_codes(&mut made.world, terrain_codes());
     let written = cdda_sim::mapgen_tile::generate(&mut made.world, &terrain, (0, 0, 0));
     (Some(terrain), written)
+}
+
+/// **A number for every terrain the data names**, so a drawn chunk can be written to squares.
+///
+/// The world calls a square's terrain by a number, and the mapgen engine writes terrain ids - so something has to bridge them. The bridge assigns numbers in **sorted id order**,
+/// which is stable across runs and machines; a `HashMap`'s order would not be, and a chunk drawn with different numbers would not compare to itself.
+#[must_use]
+pub fn terrain_codes() -> std::collections::BTreeMap<String, u32> {
+    let mut names = std::collections::BTreeSet::new();
+    for (terrain, mapgen) in load_mapgens() {
+        names.insert(terrain);
+        for piece in mapgen.terrain.values() {
+            if let cdda_content::mapgen::Piece::Id(id) = piece {
+                names.insert(id.clone());
+            }
+        }
+    }
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(number, name)| (name, u32::try_from(number).unwrap_or(0)))
+        .collect()
 }

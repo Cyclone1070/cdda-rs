@@ -43599,3 +43599,22 @@ not written. **A z-layered overmap is the gap this names**, and it is a real one
 its test records the shape: most mapgens carry no orientation, and the minority that do (48 of them here) are written that way in the data.
 
 **Neither finding was visible from the overmap alone.** Both came from asking the next layer a question, which is the argument for building the bridge before the layer is complete.
+
+## A turned building finds its mapgen (round 474)
+
+Last round's second finding is closed. `oter_t::get_mapgen_id` (`overmap.cpp:1073-1078`) answers `type->id.str()` - the overmap **type's** id, which carries **no orientation**;
+the orientation lives in the `oter_id` instance and reaches the mapgen as a rotation of the drawn chunk. So a placed `2storyModern02_1_east` is built by the mapgen filed under
+`2storyModern02_1`.
+
+`mapgen_tile::mapgen_key` strips a trailing `_north`/`_east`/`_south`/`_west`, and the lookup tries the **exact** id first - some mapgens in the data *are* written with a direction in
+their name (48 of them), so the strip is a fallback, not a rule.
+
+**A second thing had to be true for a chunk to appear at all**, and the first run said `Some(0)` squares: the mapgen engine writes a terrain's **code**, and a world that has not been
+given codes for the data's terrains resolves every drawn id to nothing. The bridge now installs one for every terrain the data names, numbered in **sorted id order** so the same data
+gives the same codes on every run - a `HashMap`'s order would make a chunk disagree with itself.
+
+The test walks the whole bridge: generate a world, find a **first floor** the town wrote, ask for its chunk, and require a non-zero square count. Removing the strip fails it with
+`drew a chunk: None`.
+
+**Still not ported, and named**: the chunk is drawn **un-turned**. Rotating a mapgen's rows is the reference's own step when it draws (`mapgendata`'s rotation), and it is the next
+round's rule. The house is a house; its door may face the wrong way.
