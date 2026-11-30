@@ -2526,6 +2526,23 @@ mod tests {
         );
     }
 
+    /// **A real trap from the data can be sprung**, which is what installing the traps buys: before it, a bear trap was an id nothing could look up and every step was safe.
+    ///
+    /// The test puts the data's `tr_beartrap` under the player's feet and springs it, then requires the rule to have **done something**: a `false` is what a world without the trap
+    /// registry answers, and a test that only checked the square had a trap on it would pass in exactly that world.
+    #[test]
+    fn a_trap_from_the_data_can_be_sprung() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
+        cdda_sim::square::set_trap(&mut world, (at.0, at.1, 0), "tr_beartrap");
+        let sprung = cdda_sim::trap_spring::spring(&mut world, me, (at.0, at.1, 0));
+        assert!(
+            sprung,
+            "**the bear trap springs**: a world without its traps answers false here"
+        );
+    }
+
     /// **A trap on a square is drawn and can be sprung**, which needs the traps installed before the chunk is written.
     ///
     /// The test sets a trap the data carries on the square next to the player and requires its **own glyph** in the window - the registry's `sym` (`trap.h:109`), not a character chosen

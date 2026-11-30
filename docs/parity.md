@@ -44099,3 +44099,22 @@ plain floor and the trap could not be sprung. **The fifth time this shape has ap
 items, creatures**.
 
 The test sets `tr_beartrap` on the square next to the player, requires the registry to hold **more than a hundred** traps, and requires the trap's own glyph in the window.
+
+## A real trap springs, and the binary shows its frames (round 505)
+
+Two ends of the same thread:
+
+- **The data's traps now do something.** A `tr_beartrap` under the player's feet **springs** (`trap_spring::spring` answers true), which is what installing the trap registry bought
+  last round: before it, a bear trap was an id nothing could look up and every step was safe. The rule itself was ported long ago (`trap_spring.rs`, dispatched from `walk` at
+  `walk.rs:109`); it had no data to run on.
+- **`play --look` draws a frame per turn**, which is the scripted playtest a person can read: the window fills with rooms, trees, counters, the television's `;`, and the player's `@`
+  moving east a square a turn.
+
+```text
+  XXXXX#..@ #
+  XXXXY#    #
+   #XX^##""##      ;
+  ."X   XXX      ;
+```
+
+A round of glue and a round of wiring, and the view now shows every layer the reference draws: **ground, furniture, trap, items, creatures** - filtered by **what the viewer can see**.

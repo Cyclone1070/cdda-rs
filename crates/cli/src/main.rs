@@ -168,6 +168,8 @@ fn play(args: &[String]) {
             "east" => (1, 0),
             _ => (-1, 0),
         });
+    // **The window, when asked for**: `--look` draws what the player sees at the end of every turn, which is the scripted playtest a person can read.
+    let show = args.iter().any(|arg| arg == "--look");
     for turn in 1..=turns {
         let moved = match (walk, me) {
             (Some((dx, dy)), Some(me)) => {
@@ -188,6 +190,18 @@ fn play(args: &[String]) {
             let drew = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
             if drew > 0 {
                 println!("  {drew} chunk(s) drawn around {at:?}");
+            }
+        }
+        if show
+            && let (Some(me), Some(at)) = (
+                me,
+                me.and_then(|me| world.get::<cdda_sim::Position>(me))
+                    .map(|position| (position.x, position.y)),
+            )
+        {
+            let _ = me;
+            for row in cdda_cli::look(&mut world, at, 8) {
+                println!("  {row}");
             }
         }
         let _ = moved;
