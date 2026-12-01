@@ -44395,3 +44395,16 @@ So there is no test for the flag yet: the honest one needs a window whose glyphs
 where midnight is `DARK` and the window goes blank - which is the boundary the text can show.
 
 `docs/13-test-inventory.md` was regenerated and came back **byte-identical** (206 files, 1,217 cases), which is the receipt that the generator and the document agree.
+
+## Nine lit squares is a room, not a defect (round 529)
+
+The pending note *"`capture::draw` finds only 9 squares in a generated world, while the window shows 174"* is **closed as a misdiagnosis**, the seventh in this arc and the same shape as the others: two
+functions that were never meant to answer the same question were compared.
+
+| what | squares it reports | why |
+|---|---|---|
+| `shot --radius 10` (`capture::draw`) | **9** | it draws a **sight cast** (`frame` -> `seen_grid`), and the viewer is inside a house whose walls stop the cast |
+| `shot --window` (`capture::draw_rows`) | **174** | it draws **every square in radius**, with no cast - a map view, not a view from the eyes |
+
+The window at seed 9's spawn shows exactly that: `.@.` between `#` walls, a `+` door, and the town's `X` and `&` beyond - nine floor squares the character can see, and a great deal it cannot. So `draw`
+is **right** and the window is the one that answers a different question, which is worth saying in the tool itself rather than in this file alone.
