@@ -2663,6 +2663,34 @@ mod tests {
         );
     }
 
+    /// **A world of open sky is dark at midnight and drawn at noon**, which is the window's light rule end to end: the same squares, the same terrain, and the only difference the hour.
+    ///
+    /// The world here has **no roofs**, which is what makes it the interesting case: the reference's whole-level shortcut answers zero at night (`lightmap.cpp:344-348`), so the window
+    /// must go blank apart from the player, and at noon it must fill again. A gate that never fired would draw both windows the same.
+    #[test]
+    fn an_open_world_is_dark_at_midnight_and_drawn_at_noon() {
+        let count = |world: &mut bevy_ecs::prelude::World| -> usize {
+            crate::look(world, (6, 6), 6)
+                .iter()
+                .flat_map(|row| row.chars())
+                .filter(|glyph| *glyph != ' ')
+                .count()
+        };
+        let mut world = bevy_ecs::prelude::World::new();
+        crate::build_world(&mut world, 12, false);
+        cdda_sim::calendar::set_turn(&mut world, 0);
+        cdda_sim::turn::run_turn(&mut world);
+        let midnight = count(&mut world);
+        cdda_sim::calendar::set_turn(&mut world, 12 * 3_600);
+        cdda_sim::turn::run_turn(&mut world);
+        let noon = count(&mut world);
+        assert_eq!(
+            midnight, 1,
+            "**at midnight the window is the player alone**: {midnight}"
+        );
+        assert!(noon > 100, "**and at noon it is a world**: {noon}");
+    }
+
     /// **A field is drawn at the intensity it burns at**, which is a layer the window never showed.
     ///
     /// The test lights a fire next to the player and asks the registry for the glyph the data gives that intensity; a viewer that drew the ground under a fire, or drew every

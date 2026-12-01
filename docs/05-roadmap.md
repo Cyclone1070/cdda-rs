@@ -596,6 +596,14 @@ branch of the spread rule now has an end-to-end receipt, and the replay of it co
 the fuel block). (`corpus_sessions`, machinery in `reference_session`), the first
 end-to-end parity receipt for an environment session and now a mechanism rather than a test: a new rule needs a new fixture, not a new test.
 
+**Status, round 523.** Light is **done and pinned**: the sun runs the transcribed cascade over three rungs, `build_sunlight_cache`'s **two paths** are both ported and one test pins both
+(`one_roof_puts_the_whole_level_on_the_indoor_fallback`: zero in a world of open sky, the indoor floor in a world with a single roof), `cast_lights_with` casts the sun before the map's own
+sources, the weather's sight penalty is wired into both, and the **view obeys it**: `an_open_world_is_dark_at_midnight_and_drawn_at_noon` measures the window as **one character at midnight**
+and more than a hundred at noon. Vision is ported (`map::sees`, the field half of `sight_transparency`) and fields are drawn at their own intensity.
+
+**Still open in P2**: light **across z-levels** (the port lights one level and fakes the two rungs above it), the per-turn state hash equality gate itself, and weather as a *system* over turns -
+the rules are ported (`weather::System`, `weather::Climate`, `tick_climate`) and the schedule drives the scent and field sweeps, but no session yet replays a weather **transition**.
+
 **Exit gate (M2).** Per-turn state hash equality on environment-only sessions covering weather
 transitions, fire and gas spread, light changes across z-levels, scent diffusion, and vision.
 

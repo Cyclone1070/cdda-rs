@@ -44324,3 +44324,11 @@ to open sky is the reference's own fallback, and `one_roof_puts_the_whole_level_
 single roof, in the same test.
 
 The lesson for the record: **six rounds of "the light is wrong" were six rounds of not reading the second path.**
+
+## The window is measured at both hours (round 523)
+
+`an_open_world_is_dark_at_midnight_and_drawn_at_noon` is the end-to-end receipt the light arc was missing: a world of **open sky** with no roofs draws a window of **one character** - the player -
+at midnight, and **more than a hundred** at noon. Same squares, same terrain, only the hour differs, so a darkness gate that never fired would draw the two windows the same and fail.
+
+`docs/05-roadmap.md`'s P2 status is refreshed to match: light is **done and pinned**, vision and the field half of sight are ported, and what remains is light **across z-levels**, the
+per-turn state hash gate, and a weather **transition** session.
