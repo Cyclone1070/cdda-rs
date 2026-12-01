@@ -451,6 +451,10 @@ fn shot(args: &[String]) {
         load_demo_world(&mut world);
         (world, (6, 6))
     };
+    // **The hour is the viewer's choice**, because a screenshot at the start of a day is a screenshot of midnight: the clock is part of what the picture shows.
+    if let Some(hour) = number(rest, "--hour") {
+        cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
+    }
     cdda_sim::turn::run_turn(&mut world);
     let capture = cdda_cli::capture::draw(&mut world, where_, radius);
     if let Err(error) = std::fs::write(path, capture.image.png()) {

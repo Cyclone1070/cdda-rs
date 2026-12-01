@@ -5505,6 +5505,9 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
     // it has no view distance yet.
     // **The kinds of thing, before anything is drawn**: a mapgen that places loot names item kinds, and a world that has not read them drops every one - the same failure shape the
     // furniture codes and the move costs had. Installed before the chunks are drawn so the items land in the squares the mapgen wrote them to.
+    // **A clock**, because a world without one is a world where every rule that reads a turn - the sun's altitude, a timed effect, the light a screenshot shows - gets zero. The
+    // reference's calendar always exists; the generated world used to start without one, which is why every capture of it was a picture of midnight.
+    cdda_sim::calendar::set_turn(&mut made.world, 0);
     // **The fields, before anything is drawn**: a mapgen's `add_fields` names a field, and a world that has never read them draws the ground under a fire.
     let _ = install_field_data(&mut made.world);
     // **The traps, before anything is drawn**: a mapgen writes a trap's **id** onto a square, and a world that has never read the traps can draw the floor but not what is on it - and

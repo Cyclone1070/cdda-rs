@@ -44260,3 +44260,14 @@ frame is the text and the comparison is exact.
   worthless.
 
 `cdda-cli qa`: seven checks, all green, `frames` with four cases.
+
+## The screenshot of a generated world shows nine squares (round 518)
+
+`shot` now takes `--hour N`, so a capture can be of a chosen time of day, and the generated world gets a **clock** (`calendar::set_turn` in the bridge) - before this it had none, and every capture of it
+was a picture of midnight whatever the sun was doing.
+
+**The finding**: noon and midnight produce **byte-identical PNGs** (same SHA-256). The reason is not the clock and not the shading - `shade_of` dims by `LitLevel`, so light would show - it is that
+`capture::draw` finds only **nine** squares to draw at `--radius 10` in a generated world, where the text window (`look`) shows the whole neighbourhood. So the capture's own view
+(`cdda_sim::frame::frame`) does not span the world the way the window does: it is drawing one chunk's corner.
+
+That is the next visual task, and it is **a picture that shows nine squares where the window shows two hundred and forty-one**, not a question about light.
