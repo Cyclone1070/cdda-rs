@@ -44296,3 +44296,15 @@ light map **charges the roofed floor to open sky**, and the two entry points dis
 
 That inconsistency is the next question, and it is a two-line question about which ladder the sky takes, not about the drawing rule. The drawing rule stays: the test that asserted a dark
 square was **withdrawn** rather than weakened, because with the floor charged everywhere there is no such square to assert on.
+
+## The light map holds the whole extent at every hour (round 521)
+
+`shot` now prints what the light map says beside what the picture shows, which is the number the darkness of a screenshot comes from. For seed 9, at both midnight and noon:
+
+```
+light map: 1382976 square(s), 2 rebuild(s)
+```
+
+**1,382,976 is the level's own size** (1176 by 1176), so the answer has an entry for **every square of the world** at **both** hours - and `look`'s new darkness gate therefore never fires, because an entry at `AMBIENT_LOW` is `LitLevel::Low`, not `Dark`.
+
+That is the same inconsistency the round before named, now with a number: the sky's ladder in `run_sunlight_layers` fills the level with the **indoor** floor instead of the **outdoor** one. The reference's `fully_outside` branch is the one that should answer here, and `Sunlight::new()` starts with it set - so the question is what clears it between the three steps, and the diagnostic to answer it now prints on every capture.

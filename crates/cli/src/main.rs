@@ -479,20 +479,23 @@ fn shot(args: &[String]) {
         eprintln!("cannot write `{path}`: {error}");
         std::process::exit(2);
     }
+    let light = cdda_sim::singletons::light(&world);
+    let clock = cdda_sim::calendar::of(&world).map_or_else(
+        || " with no clock".to_string(),
+        |calendar| {
+            #[allow(clippy::cast_precision_loss)]
+            let hours = calendar.turn as f64 / 3_600.0;
+            format!(", at turn {} ({hours:.1} h in)", calendar.turn)
+        },
+    );
     println!(
-        "wrote {path}: {} by {} pixels, {} squares across, {} of them lit{}",
+        "wrote {path}: {} by {} pixels, {} squares across, {} of them lit, light map: {} square(s), {} rebuild(s){clock}",
         capture.image.width,
         capture.image.height,
         capture.squares_across,
         capture.lit_squares,
-        cdda_sim::calendar::of(&world).map_or_else(
-            || ", no clock".to_string(),
-            |calendar| {
-                #[allow(clippy::cast_precision_loss)]
-                let hours = calendar.turn as f64 / 3_600.0;
-                format!(", at turn {} ({hours:.1} h in)", calendar.turn)
-            }
-        )
+        light.lit_squares(),
+        light.rebuilds(),
     );
 }
 
