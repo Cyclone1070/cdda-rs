@@ -2252,3 +2252,64 @@ fn what_you_are_wearing_is_yours_to_craft_with() {
         "**worn implies carried, which is how the count stays at one**"
     );
 }
+
+// ---------------------------------------------------------------------------
+// A craft stops when its work item is no longer where the crafter can work it.
+// ---------------------------------------------------------------------------
+
+fn a_craft_on_a_work_item(
+    world: &mut World,
+) -> (bevy_ecs::entity::Entity, bevy_ecs::entity::Entity) {
+    let crafter = spawn_creature(world, "the survivor", (0, 0, 0));
+    let work = cdda_sim::drop_item(world, (0, 0), cdda_sim::ItemTypeId(1), 1);
+    world.entity_mut(work).insert(cdda_sim::CraftInProgress {
+        result_kind: cdda_sim::ItemTypeId(2),
+        batch: 1,
+        work: cdda_sim::CraftingWork {
+            base_total_moves: 300.0,
+            current_total_moves: 300.0,
+            progress: 0.0,
+        },
+    });
+    world.entity_mut(crafter).insert(Doing {
+        activity: "craft".to_owned(),
+        moves_left: 300,
+        basis: Basis::Time,
+        moves_total: 300,
+        subject: Some(work),
+    });
+    (crafter, work)
+}
+
+#[test]
+fn a_craft_whose_work_item_is_out_of_reach_stops() {
+    let mut world = World::new();
+    let (crafter, work) = a_craft_on_a_work_item(&mut world);
+    assert!(!cdda_sim::creature::spend_a_turn_on(&mut world, crafter));
+    assert_eq!(
+        world.get::<Doing>(crafter).map(|doing| doing.moves_left),
+        Some(200),
+        "a turn of work"
+    );
+    // Two squares away: the reference's `square_dist > 1` stops the craft rather than spending its turn.
+    world
+        .entity_mut(work)
+        .insert(cdda_sim::Position { x: 2, y: 0, z: 0 });
+    assert!(!cdda_sim::creature::spend_a_turn_on(&mut world, crafter));
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "the craft stops when the work is out of reach"
+    );
+}
+
+#[test]
+fn a_craft_whose_work_item_is_gone_stops() {
+    let mut world = World::new();
+    let (crafter, work) = a_craft_on_a_work_item(&mut world);
+    world.despawn(work);
+    assert!(!cdda_sim::creature::spend_a_turn_on(&mut world, crafter));
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "a lost work item stops the craft"
+    );
+}

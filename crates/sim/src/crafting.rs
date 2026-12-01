@@ -489,6 +489,31 @@ pub fn would_start_from_carried_named(
         && (supplies.known)(&recipe.id)
 }
 
+/// Whether the in-progress craft is still where the crafter can work it.
+///
+/// Reference: `craft_activity_actor::check_if_craft_okay` (`activity_actor.cpp:4124-4146`): the work item must exist, be a craft, and be within one square of the
+/// crafter - `square_dist( craft_item.pos_abs(), crafter.pos_abs() ) > 1` stops the activity. The reference's third clause, the continuation requirements, is not
+/// ported: the port's components are inside the work item and the tools are spent as the work goes, so there is no separate "can still continue" store to ask.
+#[must_use]
+pub fn work_item_in_reach(world: &World, crafter: Entity, item: Entity) -> bool {
+    if world.get::<crate::CraftInProgress>(item).is_none() {
+        return false;
+    }
+    if world
+        .get::<crate::creature::Carried>(item)
+        .is_some_and(|carried| carried.0 == crafter)
+    {
+        return true;
+    }
+    let (Some(at), Some(me)) = (
+        world.get::<crate::Position>(item),
+        world.get::<crate::Position>(crafter),
+    ) else {
+        return false;
+    };
+    (at.x - me.x).abs().max((at.y - me.y).abs()) <= 1
+}
+
 /// Starts a craft using what is actually in the crafter's hands.
 ///
 /// The join the port was missing: [`crate::inventory::carried_by_id`] counts the carried items by their data ids, and

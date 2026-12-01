@@ -1625,6 +1625,18 @@ pub fn spend_a_turn_on(world: &mut World, creature: Entity) -> bool {
     let Some(doing) = world.get::<Doing>(creature).cloned() else {
         return false;
     };
+    // Reference: `craft_activity_actor::do_turn` opens with `check_if_craft_okay` (`activity_actor.cpp:4124-4146`): a work item that is lost, more than a square
+    // away, or no longer a craft ends the activity **without finishing it** - `set_to_null`, not `cancel_activity`, so the item stays and nothing is handed back.
+    if doing.activity == "craft" {
+        // A craft started from carried supplies has **no work item entity** in the port (`begin_craft` leaves the subject empty), so there is
+        // nothing that can be out of reach; the reference always carries one, and the difference is declared on the Crafting activity row.
+        if let Some(work) = doing.subject
+            && !crate::crafting::work_item_in_reach(&*world, creature, work)
+        {
+            world.entity_mut(creature).remove::<Doing>();
+            return false;
+        }
+    }
     // **A neither-based activity is not finished by spending.** Its moves are the work its actor does, so this rule must not take a hundred - nor take the creature's whole
     // turn and call the job done at zero moves, which is what a multiple activity looks like the moment it starts (`moves_left = 0`) and would have ended every one of them on
     // its first turn. Reference: `based_on_type::NEITHER` (`activity_type.h:44`), whose activities are ended by their actor (`set_to_null`), not by a counter.
