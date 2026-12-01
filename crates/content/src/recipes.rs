@@ -224,6 +224,8 @@ fn taught_by(object: &Object) -> Vec<CraftProficiency> {
         };
         found.push(CraftProficiency {
             id: id.clone(),
+            // Reference: `recipe_proficiency::required` (`recipe.h:50-61`): a required proficiency gates the craft, an optional one only speeds it.
+            required: matches!(member(entry, "required"), Some(Value::Bool(true))),
             time_multiplier: number_of(entry, "time_multiplier").unwrap_or(1.0),
             learning_time_mult: number_of(entry, "learning_time_multiplier").unwrap_or(1.0),
         });
@@ -236,6 +238,8 @@ fn taught_by(object: &Object) -> Vec<CraftProficiency> {
 pub struct CraftProficiency {
     /// Which proficiency, as the data names it - `prof_tailor`.
     pub id: String,
+    /// Whether the craft **requires** it: a recipe gates on its required proficiencies and merely benefits from the rest.
+    pub required: bool,
     /// How much faster the craft goes for someone who knows it.
     pub time_multiplier: f64,
     /// How long learning it **by this craft** takes, as a multiple of the proficiency's own time.

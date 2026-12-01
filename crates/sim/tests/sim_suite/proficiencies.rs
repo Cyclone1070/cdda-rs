@@ -202,6 +202,7 @@ fn a_craft_practises_what_it_teaches_while_it_runs() {
         made_per_batch: 1,
         byproduct_group: Vec::new(),
         proficiencies: vec![cdda_content::recipes::CraftProficiency {
+            required: false,
             id: "prof_tailor".to_owned(),
             time_multiplier: 1.0,
             learning_time_mult: 1.0,
@@ -333,6 +334,7 @@ fn a_craft_does_not_teach_a_trade_whose_prerequisite_is_unknown() {
         made_per_batch: 1,
         byproduct_group: Vec::new(),
         proficiencies: vec![cdda_content::recipes::CraftProficiency {
+            required: false,
             id: "prof_expert".to_owned(),
             time_multiplier: 1.0,
             learning_time_mult: 1.0,

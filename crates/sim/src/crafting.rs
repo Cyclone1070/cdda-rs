@@ -22,6 +22,8 @@ pub enum Craft {
     MissingTools,
     /// An item with a quality the recipe needs is not on hand.
     MissingQualities,
+    /// A proficiency the recipe **requires** is not known.
+    MissingProficiencies,
     /// The crafter does not know the recipe.
     UnknownRecipe,
     /// The creature is already busy with something else.
@@ -595,6 +597,20 @@ pub struct Supplies<'a> {
     pub known: &'a dyn Fn(&str) -> bool,
 }
 
+/// Whether a crafter knows every proficiency the recipe **requires**.
+///
+/// Reference: `recipe::character_has_required_proficiencies` (`recipe.cpp:1022-1030`): every proficiency the recipe marks `required` must be known - a helper who knows
+/// it counts, which the port declares because it has no party. A proficiency the recipe merely uses (`required: false`) is not a gate: it speeds the craft, it does not
+/// allow it.
+#[must_use]
+pub fn has_required_proficiencies(world: &World, crafter: Entity, recipe: &Recipe) -> bool {
+    recipe
+        .proficiencies
+        .iter()
+        .filter(|proficiency| proficiency.required)
+        .all(|proficiency| crate::proficiencies::knows(world, crafter, &proficiency.id))
+}
+
 /// Starts making a recipe, if the things it needs are on hand.
 ///
 /// Reference: `Character::making_would_work` for the refusal and `Character::start_craft` for the activity, whose
@@ -613,6 +629,11 @@ pub fn begin_craft(
     // (`character_crafting.cpp:23-27`) - a recipe the crafter never learned is not makeable, whatever is on hand.
     if !(supplies.known)(&recipe.id) {
         return Craft::UnknownRecipe;
+    }
+    // Reference: `Character::can_make` refuses when `!r->character_has_required_proficiencies( *this )` (`crafting.cpp:606-611`): a required proficiency stops the craft
+    // before it spends anything, rather than surfacing half way through as a slower craft.
+    if !has_required_proficiencies(world, crafter, recipe) {
+        return Craft::MissingProficiencies;
     }
     if world.get::<Doing>(crafter).is_some() {
         return Craft::Busy;

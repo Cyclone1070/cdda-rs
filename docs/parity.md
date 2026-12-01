@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A recipe says which proficiencies it needs (round 555)
+
+`recipe_proficiency` (`recipe.h:50-61`) carries more than the id: `required`, the two multipliers and a skill penalty. The recipe dump never wrote the list, so every loaded recipe had none and `Character::can_make`'s `character_has_required_proficiencies` (`crafting.cpp:606-611`) had nothing to check. The dump now writes `proficiencies:[{proficiency, required, time_multiplier, learning_time_multiplier}]`; `CraftProficiency` carries `required`; `crafting::has_required_proficiencies` (`recipe.cpp:1022-1030`) gates `begin_craft` as `Craft::MissingProficiencies`; and the corpus test pins the khopesh's four entries, two of them required. Mutation: flipping the filter makes a required proficiency free.
+
+**Declared:** the helpers half (`helpers_have_proficiencies`), the skill penalty and `max_experience` fields, and `used_proficiencies` / `missing_proficiencies_string`.
+
 ## The docs stop calling reading missing (round 554)
 
 Two docs in `skills.rs` had outlived their truth: `focus_equilibrium_while_learning` said *"nothing calls this yet, because the port has no reading activity"*, and `focus_equilibrium`

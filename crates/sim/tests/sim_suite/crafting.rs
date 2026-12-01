@@ -2466,3 +2466,31 @@ fn the_available_set_is_own_knowledge_books_and_helpers() {
         "its own recipe, the book's, and the helper's - not the one nobody understands"
     );
 }
+
+/// **A required proficiency stops the craft before it starts.** Reference: `Character::can_make` (`crafting.cpp:606-611`), which refuses on
+/// `character_has_required_proficiencies` before anything is spent; a proficiency the recipe only *uses* is not a gate.
+#[test]
+fn a_required_proficiency_must_be_known_before_the_craft_starts() {
+    let mut world = World::new();
+    let crafter = cdda_sim::creature::spawn_creature(&mut world, "the crafter", (0, 0, 0));
+    let mut bandage = recipe(10_000, "rag", 1);
+    bandage.id = "bandage".to_owned();
+    bandage.proficiencies = vec![cdda_content::recipes::CraftProficiency {
+        id: "prof_butcher".to_owned(),
+        required: true,
+        time_multiplier: 0.5,
+        learning_time_mult: 1.0,
+    }];
+    let supplies = supplies_with(|_: &str| 1);
+    assert_eq!(
+        cdda_sim::crafting::begin_craft(&mut world, crafter, &bandage, 1, &supplies),
+        cdda_sim::crafting::Craft::MissingProficiencies,
+        "the recipe requires the proficiency and the crafter has none"
+    );
+    cdda_sim::proficiencies::learn(&mut world, crafter, "prof_butcher");
+    assert_eq!(
+        cdda_sim::crafting::begin_craft(&mut world, crafter, &bandage, 1, &supplies),
+        cdda_sim::crafting::Craft::Started,
+        "known, the craft begins"
+    );
+}

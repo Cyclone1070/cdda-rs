@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-02 00:19:20
-@@ -0,0 +1,10025 @@
++++ oracle/src/src/harness.cpp	2026-12-02 03:43:06
+@@ -0,0 +1,10039 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3719,6 +3719,20 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                std::fprintf( out, "%s[\"%s\",%d]", first_book ? "" : ",",
 +                              harness_escape( book.first.str() ).c_str(), book.second.skill_req );
 +                first_book = false;
++            }
++            std::fprintf( out, "]" );
++        }
++        // **The proficiencies the recipe uses, and which of them are required** (`recipe.h:190`, values at `recipe.h:50-61`): `required_proficiencies` filters this
++        // vector by `required`, and `time_to_craft_moves` and `craft_proficiency_gain` read the two multipliers. A recipe with none prints nothing, so the record stays small.
++        if( !r.proficiencies.empty() ) {
++            std::fprintf( out, ",\"proficiencies\":[" );
++            bool first_prof = true;
++            for( const recipe_proficiency &prof : r.proficiencies ) {
++                std::fprintf( out, "%s{\"proficiency\":\"%s\",\"required\":%s,\"time_multiplier\":%g,\"learning_time_multiplier\":%g}",
++                              first_prof ? "" : ",", harness_escape( prof.id.str() ).c_str(),
++                              prof.required ? "true" : "false", prof.time_multiplier,
++                              prof.learning_time_mult );
++                first_prof = false;
 +            }
 +            std::fprintf( out, "]" );
 +        }

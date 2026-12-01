@@ -238,3 +238,33 @@ fn the_dump_says_which_books_teach_a_recipe() {
         "the books that teach it, and the level each one teaches at"
     );
 }
+
+#[test]
+fn a_recipe_carries_the_proficiencies_it_needs() {
+    let (loaded, _) = dump();
+    let khopesh = loaded
+        .iter()
+        .find(|recipe| recipe.id == "khopesh")
+        .expect("the khopesh recipe is in the dump");
+    assert_eq!(
+        khopesh.proficiencies.len(),
+        4,
+        "the data names four proficiencies for the khopesh"
+    );
+    let required: Vec<&str> = khopesh
+        .proficiencies
+        .iter()
+        .filter(|proficiency| proficiency.required)
+        .map(|proficiency| proficiency.id.as_str())
+        .collect();
+    assert_eq!(
+        required,
+        vec!["prof_redsmithing", "prof_bladesmith"],
+        "the two the data marks required, in its own order"
+    );
+    assert_eq!(
+        khopesh.proficiencies[0].id, "prof_metalworking",
+        "a proficiency the recipe only uses is not required"
+    );
+    assert!(!khopesh.proficiencies[0].required, "and the flag says so");
+}
