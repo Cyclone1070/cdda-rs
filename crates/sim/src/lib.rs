@@ -6747,6 +6747,8 @@ pub enum EatError {
     NotThere,
     /// It is not food: the reference's comestibles are the only things with a nutrition value.
     NotFood,
+    /// The eater has no body to put the bite in.
+    NoBody,
     /// There is some, but not a full serving.
     NotEnoughCharges {
         /// What was there.

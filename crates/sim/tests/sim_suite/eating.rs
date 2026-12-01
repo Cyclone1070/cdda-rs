@@ -3,9 +3,12 @@
 //! Reference: `Character::consume_effects` (`consumption.cpp:1689-1714`) hands the summary to `stomach.ingest`; `Character::update_stomach`
 //! (`character_body.cpp:935-1019`) then absorbs it, and here that is `digest_stage` (`turn.rs`) every five minutes.
 
+#![allow(clippy::expect_used, clippy::panic)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::prelude::*;
+use cdda_sim::{EatError, ItemTypeId, MealTally, count_on_square, drop_item, eat};
 
 /// One creature with a body, a clock and the rate table the stage reads.
 fn a_creature_who_eats(world: &mut World) -> Entity {
@@ -106,4 +109,200 @@ fn a_bite_lands_in_the_stomach_and_the_turn_absorbs_it() {
         level > 0,
         "and the turn absorbed it into the body: {level} (stomach {stomach:?}, guts {guts:?})"
     );
+}
+// ---------------------------------------------------------------------------
+// The seven tests the record claimed and the tree had lost.
+//
+// They were written with eat (commit e916ad2d), then deleted when commit be098013 rewrote this file for the stomach wire;
+// docs/parity.md still described them. Restored here so the charge-spending rule has the tests it says it has.
+// ---------------------------------------------------------------------------
+
+/// meat: 46 nutr, no quench, one charge a serving.
+/// soup: 30 nutr, 20 quench, five charges a serving.
+fn nutrition(kind: ItemTypeId) -> (i32, i32, i32) {
+    match kind.0 {
+        1 => (46, 0, 1),
+        2 => (30, 20, 5),
+        _ => (0, 0, 0),
+    }
+}
+
+#[test]
+fn a_bite_of_food_costs_one_charge_and_feeds() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(1), 4);
+    let meal = eat(&mut world, (5, 5), ItemTypeId(1), nutrition).expect("there is meat");
+    assert_eq!(meal.nutr, 46);
+    assert_eq!(meal.charges, 1);
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        3,
+        "three left"
+    );
+}
+
+#[test]
+fn a_serving_of_soup_costs_five_charges() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(2), 12);
+    let meal = eat(&mut world, (5, 5), ItemTypeId(2), nutrition).expect("there is soup");
+    assert_eq!(meal.charges, 5, "one serving is five charges");
+    assert_eq!(count_on_square(&mut world, (5, 5), ItemTypeId(2)), 7);
+    assert_eq!(meal.quench, 20);
+}
+
+#[test]
+fn the_last_serving_empties_the_square() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    assert!(eat(&mut world, (5, 5), ItemTypeId(1), nutrition).is_ok());
+    assert!(
+        world
+            .query::<&cdda_sim::GroundItem>()
+            .iter(&world)
+            .next()
+            .is_none(),
+        "nothing left"
+    );
+}
+
+#[test]
+fn a_partial_serving_is_not_a_serving() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(2), 3);
+    let error = eat(&mut world, (5, 5), ItemTypeId(2), nutrition).expect_err("three is not five");
+    assert_eq!(
+        error,
+        EatError::NotEnoughCharges {
+            available: 3,
+            needed: 5
+        }
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(2)),
+        3,
+        "nothing was spent"
+    );
+}
+
+#[test]
+fn a_rock_is_not_food() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(9), 1);
+    assert_eq!(
+        eat(&mut world, (5, 5), ItemTypeId(9), nutrition),
+        Err(EatError::NotFood)
+    );
+}
+
+#[test]
+fn an_empty_square_has_nothing_to_eat() {
+    let mut world = World::new();
+    assert_eq!(
+        eat(&mut world, (5, 5), ItemTypeId(1), nutrition),
+        Err(EatError::NotThere)
+    );
+}
+
+#[test]
+fn the_tally_adds_up_over_a_meal() {
+    let mut world = World::new();
+    drop_item(&mut world, (5, 5), ItemTypeId(1), 2);
+    drop_item(&mut world, (5, 5), ItemTypeId(2), 5);
+    let mut tally = MealTally::default();
+    tally.eat(eat(&mut world, (5, 5), ItemTypeId(1), nutrition).expect("meat"));
+    tally.eat(eat(&mut world, (5, 5), ItemTypeId(2), nutrition).expect("soup"));
+    assert_eq!(
+        tally,
+        MealTally {
+            nutr: 76,
+            quench: 20
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The wire: a serving on the square becomes a bite in the stomach, and the charge is spent only if the bite lands.
+// ---------------------------------------------------------------------------
+
+/// Meat's numbers: 100 g, 250 ml, one to a bite, 46 kcal.
+fn meat_facts(vitamins: &BTreeMap<String, i32>) -> cdda_sim::food_summary::ItemFacts<'_> {
+    cdda_sim::food_summary::ItemFacts {
+        weight_g: 100,
+        volume_ml: 250,
+        count: 1,
+        quench: 0,
+        stated_kcal: 46,
+        stated_vitamins: vitamins,
+    }
+}
+
+#[test]
+fn a_serving_on_the_square_lands_in_the_stomach_and_spends_its_charges() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    drop_item(&mut world, (5, 5), ItemTypeId(1), 4);
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(1),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    let summary = cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect("a serving of meat");
+    assert!(summary.calories > 0, "the bite carries calories");
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        3,
+        "one charge spent"
+    );
+    let stomach = world
+        .get::<cdda_sim::body::Needs>(creature)
+        .map_or(0, |body| body.stomach.contains_ml());
+    assert!(stomach > 0, "and the bite is in the stomach: {stomach} ml");
+}
+
+#[test]
+fn a_serving_that_cannot_be_swallowed_spends_nothing() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    drop_item(&mut world, (5, 5), ItemTypeId(2), 3);
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(2),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 5,
+    };
+    let error = cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect_err("three charges are not a five-charge serving");
+    assert_eq!(
+        error,
+        EatError::NotEnoughCharges {
+            available: 3,
+            needed: 5
+        }
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(2)),
+        3,
+        "nothing was spent"
+    );
+    let stomach = world
+        .get::<cdda_sim::body::Needs>(creature)
+        .map_or(0, |body| body.stomach.contains_ml());
+    assert_eq!(stomach, 0, "and nothing was swallowed");
 }

@@ -7,10 +7,14 @@
 //! The reference also runs the item's own effects (a drug's `poison`, a mutagen's mutation) at this point. The port refuses a bite whose summary it cannot build and
 //! leaves the item where it is; the effects a bite can carry are named in `docs/parity.md` as waiting for the effect table's item side.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use bevy_ecs::prelude::*;
+use cdda_content::vitamins::Vitamin;
 
 use crate::body::Needs;
 use crate::food_summary::{Diet, FoodSummary, ItemFacts, food_summary};
+use crate::{EatError, ItemTypeId, consume_items, count_on_square};
 
 /// Why a bite did not happen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,5 +55,76 @@ pub fn eat_a_bite(
     };
     body.stomach.ingest(&summary);
     world.entity_mut(creature).insert(body);
+    Ok(summary)
+}
+/// One serving of something on a square, about to be eaten.
+///
+/// Reference: the arguments `Character::consume( item_location )` has in hand when it reaches `eat` (`consumption.cpp:1075-1140`):
+/// the item's numbers, its flags, how rotten it is, the eater's diet, and how many charges one serving spends.
+pub struct Serving<'a> {
+    /// Where it lies.
+    pub square: (i32, i32),
+    /// What it is.
+    pub kind: ItemTypeId,
+    /// The numbers the summary needs.
+    pub facts: ItemFacts<'a>,
+    /// The type's flags, which the summary reads.
+    pub flags: &'a BTreeSet<String>,
+    /// How rotten it is, relative to its shelf life.
+    pub relative_rot: f32,
+    /// The eater's diet.
+    pub diet: Diet,
+    /// How many charges one serving spends.
+    pub charges_to_use: i32,
+}
+
+/// Eats one serving off a square and puts it in the eater's stomach.
+///
+/// Reference: `Character::consume( item_location )` (`consumption.cpp:1951-1974`) reaches `eat` (`:1075-1140`), which runs
+/// `consume_effects` -> `stomach.ingest` (`:1689-1714`) and only then spends a charge (`:1134-1136`); the location removes the
+/// item when the last charge goes. The port's `eat` spends the charges and [`eat_a_bite`] ingests a summary - this is the wire
+/// between them, and the order is the reference's: **nothing is spent unless the bite can be built and swallowed**.
+///
+/// # Errors
+///
+/// [`EatError::NotFood`] when the summary is empty, [`EatError::NotThere`] when the square has none of it,
+/// [`EatError::NotEnoughCharges`] when it has less than a serving, and [`EatError::NoBody`] when the eater has no body.
+pub fn eat_a_serving(
+    world: &mut World,
+    creature: Entity,
+    serving: &Serving<'_>,
+    registry: &BTreeMap<String, Vitamin>,
+) -> Result<FoodSummary, EatError> {
+    let summary = food_summary(
+        &serving.facts,
+        serving.flags,
+        serving.relative_rot,
+        serving.diet,
+        registry,
+    );
+    if summary.water_ml == 0
+        && summary.solids_ml == 0
+        && summary.calories == 0
+        && summary.vitamins.is_empty()
+    {
+        return Err(EatError::NotFood);
+    }
+    let charges = serving.charges_to_use.max(1);
+    let available = count_on_square(world, serving.square, serving.kind);
+    if available == 0 {
+        return Err(EatError::NotThere);
+    }
+    if available < charges {
+        return Err(EatError::NotEnoughCharges {
+            available,
+            needed: charges,
+        });
+    }
+    let Some(mut body) = world.get::<Needs>(creature).cloned() else {
+        return Err(EatError::NoBody);
+    };
+    body.stomach.ingest(&summary);
+    world.entity_mut(creature).insert(body);
+    consume_items(world, serving.square, serving.kind, charges);
     Ok(summary)
 }
