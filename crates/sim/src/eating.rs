@@ -120,6 +120,23 @@ pub fn eat_a_serving(
             needed: charges,
         });
     }
+    // Reference: `Character::eat` spills a food that is a container **before** consuming it (`consumption.cpp:1106-1108`), so what it
+    // held is on the floor rather than going with it.
+    if let Some(container) = crate::items_at(world, serving.square)
+        .into_iter()
+        .find(|entity| {
+            world
+                .get::<crate::GroundItem>(*entity)
+                .is_some_and(|item| item.kind == serving.kind)
+        })
+    {
+        let z = world.get::<crate::Position>(container).map_or(0, |at| at.z);
+        let _ = crate::containment::spill_contents(
+            world,
+            container,
+            (serving.square.0, serving.square.1, z),
+        );
+    }
     let Some(mut body) = world.get::<Needs>(creature).cloned() else {
         return Err(EatError::NoBody);
     };

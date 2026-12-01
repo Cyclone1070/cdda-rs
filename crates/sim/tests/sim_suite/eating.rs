@@ -499,3 +499,55 @@ fn an_interrupted_meal_spends_nothing() {
     );
     assert_eq!(stomach_of(&world, creature), 0, "and nothing was swallowed");
 }
+
+// ---------------------------------------------------------------------------
+// A food that is also a container spills what it holds before it is eaten.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_food_that_is_a_container_spills_its_contents_before_it_is_eaten() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let bottle = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let water = drop_item(&mut world, (5, 5), ItemTypeId(2), 1);
+    assert!(
+        cdda_sim::containment::put_inside(&mut world, water, bottle),
+        "the water goes in the bottle"
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(2)),
+        0,
+        "what is inside is not lying on the square"
+    );
+
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(1),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect("the bottle is food");
+
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(2)),
+        1,
+        "the water spilled onto the square rather than going with the bottle"
+    );
+    assert!(
+        cdda_sim::containment::contents_of(&world, bottle).is_empty(),
+        "and the bottle was emptied first"
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        0,
+        "the bottle itself was eaten"
+    );
+}
