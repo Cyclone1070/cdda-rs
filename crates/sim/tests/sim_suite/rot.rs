@@ -168,3 +168,27 @@ fn a_food_rots_away_on_the_floor_and_stays_in_a_pack() {
         "the one in the pack stays: the reference only removes `carrier == nullptr`"
     );
 }
+
+#[test]
+fn a_food_carries_the_monster_it_leaves_behind() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_rot_spawns(
+        &mut world,
+        &[(
+            ItemTypeId(1),
+            cdda_sim::item_registry::RotSpawn {
+                monster: "mon_chicken_chick".to_owned(),
+                group: "GROUP_NULL".to_owned(),
+                chance: 70.0,
+            },
+        )],
+    );
+    let spawn =
+        cdda_sim::item_registry::rot_spawn_of(&world, ItemTypeId(1)).expect("the egg's record");
+    assert_eq!(spawn.monster, "mon_chicken_chick");
+    assert!((spawn.chance - 70.0).abs() < 1e-9, "seventy percent");
+    assert!(
+        cdda_sim::item_registry::rot_spawn_of(&world, ItemTypeId(2)).is_none(),
+        "an item with no slot answers none"
+    );
+}

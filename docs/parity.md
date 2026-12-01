@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## What a rotten food leaves is in the store (round 558)
+
+The comestible slot read the rot spawn in round 557; a slot is not a store fact. `item_registry::RotSpawn` is the value, `ItemRotSpawns` the table keyed by item type, `rot_spawn_of` the lookup, and `install` fills it from every kind's comestible slot. One test: the table answers the egg's `mon_chicken_chick` at seventy and `None` for a kind without the slot; mutation: returning `None` from the lookup fails it.
+
+**Declared:** `map::rotten_item_spawn`'s draw (`map.cpp:8305-8340`) still needs the monster spawner, and `rot_spawn_amount`'s range.
+
 ## What a rotten food leaves behind is in the data (round 557)
 
 `rot_spawn_data` (`src/itype.h:135-145`) names what a rotten food spawns - a monster or a group, the percent chance, and the amount - and `rot_spawn_data::deserialize` (`src/item.cpp:16200-16206`) reads the keys with `mon_null`, `GROUP_NULL` and zero as the absent answers. The comestible slot read none of it, so the rot-away (round 552) had its products declared and no data behind the declaration. The slot now carries `rot_spawn_monster`, `rot_spawn_group` and `rot_spawn_chance`; two tests: the chicken egg's `{"monster": "mon_chicken_chick", "chance": 70}` and a plain apple's nulls. Mutation: dropping the chance read makes the egg's seventy zero.

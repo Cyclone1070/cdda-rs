@@ -284,6 +284,43 @@ pub fn set_item_spoils(world: &mut World, spoils: &[(ItemTypeId, i64)]) {
 
 /// How long a kind keeps, in turns, or zero for one that does not go bad.
 #[must_use]
+/// What a rotten food leaves behind: `rot_spawn_data` (`src/itype.h:135-145`) - the monster or group a corpse-like food draws when it rots away, the percent
+/// chance of the draw, and (declared) the amount range.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RotSpawn {
+    /// The monster the food leaves, `mon_null` when the data names none.
+    pub monster: String,
+    /// The monster group it draws from instead, `GROUP_NULL` when the data names none.
+    pub group: String,
+    /// The percent chance the draw happens.
+    pub chance: f64,
+}
+
+/// Every food's rot spawn, by item type.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemRotSpawns(pub std::collections::BTreeMap<ItemTypeId, RotSpawn>);
+
+/// Marks the entity carrying the [`ItemRotSpawns`] table.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheItemRotSpawns;
+
+/// Stores every food's rot spawn, which is what `map::rotten_item_spawn` (`map.cpp:8305-8340`) reads when a food rots away.
+pub fn set_item_rot_spawns(world: &mut World, spawns: &[(ItemTypeId, RotSpawn)]) {
+    let holder = singletons::singleton::<ItemRotSpawns, TheItemRotSpawns>(world);
+    world
+        .entity_mut(holder)
+        .insert(ItemRotSpawns(spawns.iter().cloned().collect()));
+}
+
+/// What a food leaves behind when it rots away, or [`None`] when it has no spawn.
+#[must_use]
+pub fn rot_spawn_of(world: &World, kind: ItemTypeId) -> Option<RotSpawn> {
+    singletons::holder::<TheItemRotSpawns>(world)
+        .and_then(|holder| world.get::<ItemRotSpawns>(holder))
+        .and_then(|spawns| spawns.0.get(&kind).cloned())
+}
+
+/// How long a kind keeps before it spoils, in turns; zero for a thing that does not go bad.
 pub fn spoils_of(world: &World, kind: ItemTypeId) -> i64 {
     singletons::holder::<TheItemSpoils>(world)
         .and_then(|holder| world.get::<ItemSpoils>(holder))

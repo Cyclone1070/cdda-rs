@@ -42,6 +42,27 @@ pub fn pockets_of(specs: &[PocketSpec]) -> Vec<Pocket> {
         .collect()
 }
 
+/// Every food's rot spawn, read off the kinds' comestible slots - what `map::rotten_item_spawn` (`map.cpp:8305-8340`) reads when a food rots away.
+fn rot_spawns_of(
+    world: &mut World,
+    kinds: &[ItemType],
+) -> Vec<(crate::ItemTypeId, item_registry::RotSpawn)> {
+    kinds
+        .iter()
+        .filter_map(|kind| {
+            let comestible = kind.comestible.as_ref()?;
+            Some((
+                item_registry::id_of(world, &kind.id)?,
+                item_registry::RotSpawn {
+                    monster: comestible.rot_spawn_monster.clone(),
+                    group: comestible.rot_spawn_group.clone(),
+                    chance: comestible.rot_spawn_chance,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Installs the registry from the game's item types.
 ///
 /// The ids are numbers in the order the data lists them, which is the reference's own scheme (`itype_id`), and the
@@ -180,6 +201,8 @@ pub fn install(
         })
         .collect();
     item_registry::set_item_spoils(world, &spoils);
+    let rot_spawns = rot_spawns_of(world, kinds);
+    item_registry::set_item_rot_spawns(world, &rot_spawns);
     // **And the use actions**, which are a name lookup rather than a fact about the kind's numbers: `can_use( "JACKHAMMER" )` is how the reference tells a powered digging tool from
     // a plain one, and a flag table cannot answer it.
     let mut actions: Vec<(crate::ItemTypeId, Vec<&str>)> = Vec::new();
