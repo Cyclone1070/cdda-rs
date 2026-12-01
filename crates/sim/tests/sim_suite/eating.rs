@@ -306,3 +306,35 @@ fn a_serving_that_cannot_be_swallowed_spends_nothing() {
         .map_or(0, |body| body.stomach.contains_ml());
     assert_eq!(stomach, 0, "and nothing was swallowed");
 }
+
+// ---------------------------------------------------------------------------
+// How long a bite takes: `Character::get_consume_time`'s food and drink rates.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_bite_of_food_takes_five_millilitres_a_second() {
+    use cdda_sim::eating::{ComestibleType, consume_seconds};
+    assert_eq!(consume_seconds(250, 0, 1, ComestibleType::Food, false), 50);
+    assert_eq!(consume_seconds(250, 0, 5, ComestibleType::Food, false), 10);
+}
+
+#[test]
+fn a_drink_takes_fifteen_millilitres_a_second() {
+    use cdda_sim::eating::{ComestibleType, consume_seconds};
+    assert_eq!(consume_seconds(250, 0, 5, ComestibleType::Drink, false), 3);
+    assert_eq!(consume_seconds(250, 0, 1, ComestibleType::Drink, false), 16);
+}
+
+#[test]
+fn a_zero_volume_falls_back_to_the_type_and_never_below_a_second() {
+    use cdda_sim::eating::{ComestibleType, consume_seconds};
+    assert_eq!(consume_seconds(0, 100, 1, ComestibleType::Food, false), 20);
+    assert_eq!(consume_seconds(1, 0, 1, ComestibleType::Other, false), 1);
+    assert_eq!(consume_seconds(0, 0, 1, ComestibleType::Drink, false), 1);
+}
+
+#[test]
+fn the_eat_verb_forces_the_food_rate() {
+    use cdda_sim::eating::{ComestibleType, consume_seconds};
+    assert_eq!(consume_seconds(250, 0, 5, ComestibleType::Drink, true), 10);
+}

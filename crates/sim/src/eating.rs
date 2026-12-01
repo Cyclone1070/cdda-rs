@@ -128,3 +128,42 @@ pub fn eat_a_serving(
     consume_items(world, serving.square, serving.kind, charges);
     Ok(summary)
 }
+
+/// Whether a comestible is eaten or drunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComestibleType {
+    /// `comesttype_FOOD`: five millilitres a second.
+    Food,
+    /// `comesttype_DRINK`: fifteen millilitres a second.
+    Drink,
+    /// Anything else: the default five millilitres a second, with a one-second floor.
+    Other,
+}
+
+/// How long one serving takes, in seconds.
+///
+/// Reference: `Character::get_consume_time` (`consumption.cpp:1773-1832`): the item's volume is divided by its charges, a
+/// zero volume falls back to the type's volume, food is eaten at 5 mL/s and drunk at 15 mL/s, and the result never goes
+/// below one second. The enchantment and character modifiers, and the drug and chem branches, are not ported.
+#[must_use]
+pub fn consume_seconds(
+    volume_ml: i64,
+    type_volume_ml: i64,
+    charges: i32,
+    kind: ComestibleType,
+    eat_verb: bool,
+) -> i32 {
+    let charges = i64::from(charges.max(1));
+    let mut volume = volume_ml / charges;
+    if volume == 0 {
+        volume = type_volume_ml;
+    }
+    let seconds = if eat_verb || kind == ComestibleType::Food {
+        volume / 5
+    } else if kind == ComestibleType::Drink {
+        volume / 15
+    } else {
+        (volume / 5).max(1)
+    };
+    i32::try_from(seconds.max(1)).unwrap_or(i32::MAX)
+}
