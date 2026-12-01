@@ -136,6 +136,54 @@ pub fn from_a_book(
         .collect()
 }
 
+/// Whether a member of a nested category is available, looking through folders at any depth.
+///
+/// Reference: `check_nested_has_recipes` (`character_crafting.cpp:95-109`): a member that is a folder is checked through its own members, which is why a folder of
+/// folders is offered when the recipe at the bottom of it is.
+fn nested_holds(
+    id: &str,
+    known: &std::collections::BTreeSet<&str>,
+    by_id: &std::collections::BTreeMap<&str, &cdda_content::recipes::Recipe>,
+) -> bool {
+    let Some(recipe) = by_id.get(id) else {
+        return false;
+    };
+    if known.contains(id) {
+        return true;
+    }
+    recipe
+        .nested
+        .iter()
+        .any(|member| nested_holds(member, known, by_id))
+}
+
+/// The nested categories that hold at least one recipe from `available`, at any depth.
+///
+/// Reference: `Character::get_available_nested` (`character_crafting.cpp:111-122`) and its recursive `check_nested_has_recipes`: a folder is shown when one of the
+/// recipes it names is available, and a folder that names folders is shown when any of theirs is. The folder keeps the data's order.
+#[must_use]
+pub fn available_nested(
+    available: &[String],
+    recipes: &[cdda_content::recipes::Recipe],
+) -> Vec<String> {
+    let by_id: std::collections::BTreeMap<&str, &cdda_content::recipes::Recipe> = recipes
+        .iter()
+        .map(|recipe| (recipe.id.as_str(), recipe))
+        .collect();
+    let known: std::collections::BTreeSet<&str> = available.iter().map(String::as_str).collect();
+    recipes
+        .iter()
+        .filter(|recipe| !recipe.nested.is_empty())
+        .filter(|folder| {
+            folder
+                .nested
+                .iter()
+                .any(|member| nested_holds(member, &known, &by_id))
+        })
+        .map(|folder| folder.id.clone())
+        .collect()
+}
+
 /// Every recipe a crafter can choose from: its own knowledge, what its held books teach it, and what its helpers understand.
 ///
 /// Reference: `Character::get_available_recipes( crafting_inv, helpers )` (`character_crafting.cpp:160-180`): the character's own recipes, then the books in its inventory
@@ -163,5 +211,10 @@ pub fn available_recipes(
             available.insert(recipe.id.clone());
         }
     }
+    let listed: Vec<String> = available.iter().cloned().collect();
+    for folder in available_nested(&listed, recipes) {
+        available.insert(folder);
+    }
+
     available.into_iter().collect()
 }

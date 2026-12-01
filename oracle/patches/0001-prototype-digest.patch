@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-02 07:09:39
-@@ -0,0 +1,10063 @@
++++ oracle/src/src/harness.cpp	2026-12-02 08:15:52
+@@ -0,0 +1,10074 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3757,6 +3757,17 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            for( const auto &entry : r.required_skills ) {
 +                std::fprintf( out, "%s[\"%s\",%d]", first_required ? "" : ",", entry.first.str().c_str(), entry.second );
 +                first_required = false;
++            }
++            std::fprintf( out, "]" );
++        }
++        // **What a nested category holds** (`recipe.h:198-199`): `get_available_nested` (`character_crafting.cpp:111-122`) lists a folder only when one of its recipes is
++        // available, recursing through folders that hold folders, so the dump carries the membership and the rule can be ported without the dictionary. A plain recipe prints nothing.
++        if( !r.nested_category_data.empty() ) {
++            std::fprintf( out, ",\"nested\":[" );
++            bool first_nested = true;
++            for( const recipe_id &nestedr : r.nested_category_data ) {
++                std::fprintf( out, "%s\"%s\"", first_nested ? "" : ",", nestedr.str().c_str() );
++                first_nested = false;
 +            }
 +            std::fprintf( out, "]" );
 +        }

@@ -310,6 +310,7 @@ fn cancelling_a_craft_keeps_the_ingredients_and_loses_the_work() {
             .insert(cdda_sim::creature::Carried(crafter));
     }
     let recipe = cdda_content::recipes::Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "tie_a_rope".to_owned(),
@@ -435,6 +436,7 @@ fn a_paused_craft_is_resumed_where_it_stopped() {
             .insert(cdda_sim::creature::Carried(crafter));
     }
     let recipe = cdda_content::recipes::Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "tie_a_rope".to_owned(),
@@ -551,6 +553,7 @@ fn pain_interrupts_a_craft_and_the_work_is_kept() {
             .insert(cdda_sim::creature::Carried(crafter));
     }
     let recipe = cdda_content::recipes::Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "tie_a_rope".to_owned(),
@@ -670,6 +673,7 @@ fn a_blow_stops_a_craft_without_anyone_asking_it_to() {
             .insert(cdda_sim::creature::Carried(crafter));
     }
     let recipe = cdda_content::recipes::Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "tie_a_rope".to_owned(),

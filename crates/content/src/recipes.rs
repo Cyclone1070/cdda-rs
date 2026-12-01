@@ -99,6 +99,10 @@ pub struct Recipe {
     /// Reference: `recipe::required_skills` (`recipe.h:189`): `morale_crafting_speed_multiplier` multiplies a ratio for each of them (`crafting.cpp:209-233`) and
     /// `exceeds_recipe_requirements` weighs them (`skill.cpp:606-613`). A recipe with none answers an empty list.
     pub required_skills: Vec<(String, i32)>,
+    /// The nested category's members, or empty for a plain recipe.
+    ///
+    /// Reference: `recipe::nested_category_data` (`recipe.h:198-199`); a folder is a row in the recipe list rather than something to make.
+    pub nested: Vec<String>,
     /// How skilled the crafter must be, on the reference's own scale.
     pub difficulty: i32,
     /// How much a batch saves, as the reference's `batch_rscale`: zero for a recipe that gains nothing from batching.
@@ -214,6 +218,23 @@ fn tools_of(object: &Object) -> Option<Vec<Vec<Tool>>> {
         out.push(inner);
     }
     Some(out)
+}
+
+/// The nested category's members, as data names them, or empty for a plain recipe.
+///
+/// Reference: `recipe::nested_category_data` (`recipe.h:198-199`), which `get_available_nested` (`character_crafting.cpp:111-122`) walks: a folder is shown only when
+/// one of its recipes is available, and a folder that holds folders is checked through them.
+fn nested_of(object: &Object) -> Vec<String> {
+    let Some(Value::Array(members)) = member(object, "nested") else {
+        return Vec::new();
+    };
+    members
+        .iter()
+        .filter_map(|member| match member {
+            Value::Str(id) => Some(id.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The skills a recipe requires besides its main one, as the data states them.
@@ -489,6 +510,7 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
             proficiencies: taught_by(object),
             flags: flags_of(object),
             required_skills: required_skills_of(object),
+            nested: nested_of(object),
             container: {
                 let dump = match member(object, "made_item") {
                     Some(Value::Str(id))

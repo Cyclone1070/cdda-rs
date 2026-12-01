@@ -342,3 +342,43 @@ fn a_recipe_carries_the_skills_it_requires_besides_its_main_one() {
         "paper needs survival four"
     );
 }
+
+/// **The nested folders and what they hold** (`recipe.h:198-199`): `get_available_nested` walks them, so a dump without them would leave every folder out of the
+/// recipe list. **540 folders hold 2,314 recipes**; `nested_bows` holds the three bows.
+#[test]
+fn a_nested_folder_carries_its_members() {
+    let (loaded, _) = dump();
+    let folders: Vec<&Recipe> = loaded
+        .iter()
+        .filter(|recipe| !recipe.nested.is_empty())
+        .collect();
+    assert_eq!(
+        folders.len(),
+        540,
+        "the data's own count of nested categories"
+    );
+    assert_eq!(
+        folders
+            .iter()
+            .map(|folder| folder.nested.len())
+            .sum::<usize>(),
+        2_314,
+        "the members they name"
+    );
+    let bows = loaded
+        .iter()
+        .find(|recipe| recipe.id == "nested_bows")
+        .expect("nested_bows is in the dump");
+    assert_eq!(
+        bows.nested,
+        vec![
+            "longbow".to_owned(),
+            "shortbow".to_owned(),
+            "reflexbow".to_owned(),
+            "compositebow".to_owned(),
+            "selfbow".to_owned(),
+            "compgreatbow".to_owned(),
+            "woodgreatbow".to_owned()
+        ]
+    );
+}

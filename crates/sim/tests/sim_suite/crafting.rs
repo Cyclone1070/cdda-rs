@@ -72,6 +72,7 @@ fn names_for(entries: &[(u32, &str)]) -> cdda_sim::item_registry::ItemNames {
 
 fn recipe(time_moves: i64, needs: &str, count: i32) -> Recipe {
     Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         batch_rscale: 0.0,
@@ -598,6 +599,7 @@ fn what_fits_no_pocket_lands_at_your_feet() {
 fn a_craft_without_its_tool_does_not_start() {
     use cdda_content::recipes::{Component, Recipe, Tool};
     let recipe = Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "test_recipe".to_owned(),
@@ -674,6 +676,7 @@ fn a_craft_that_needs_a_quality_asks_the_items_that_carry_it() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "hammer")]);
     let recipe = Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "pound_a_rag".to_owned(),
@@ -819,6 +822,7 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "battery")]);
     let recipe = Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         batch_rscale: 0.0,
@@ -2339,6 +2343,7 @@ fn a_helper_hands_over_a_recipe_the_crafter_can_understand() {
         &mut world, teacher, "bandage", false, false
     ));
     let recipe = Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         id: "bandage".to_owned(),
         skill: "survival".to_owned(),
@@ -2382,6 +2387,7 @@ fn a_practice_recipe_is_measured_by_the_level_it_would_practise() {
         &mut world, teacher, "practice", false, false
     ));
     let practice = Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         id: "practice".to_owned(),
         skill: "survival".to_owned(),
@@ -2474,6 +2480,58 @@ fn the_available_set_is_own_knowledge_books_and_helpers() {
         ),
         vec!["bandage".to_owned(), "rag".to_owned(), "splint".to_owned()],
         "its own recipe, the book's, and the helper's - not the one nobody understands"
+    );
+}
+
+/// **A nested folder is offered only when it holds something the crafter can make**, and a folder of folders is checked through.
+///
+/// Reference: `Character::get_available_nested` (`character_crafting.cpp:111-122`) with `check_nested_has_recipes` (`:95-109`): the recipe menu shows a folder when
+/// one of the recipes it names is available, recursing through folders, so `nested_arms` is offered only once the bow at the bottom of `nested_longbows` is known.
+#[test]
+fn a_nested_folder_is_offered_when_it_holds_something_available() {
+    let mut world = World::new();
+    let crafter = cdda_sim::creature::spawn_creature(&mut world, "the crafter", (0, 0, 0));
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world,
+        crafter,
+        "bow_short",
+        false,
+        false
+    ));
+    let mut short_bow = recipe(10_000, "rag", 1);
+    short_bow.id = "bow_short".to_owned();
+    let mut long_bow = recipe(10_000, "rag", 1);
+    long_bow.id = "bow_long".to_owned();
+    let mut bows = recipe(10_000, "rag", 1);
+    bows.id = "nested_bows".to_owned();
+    bows.nested = vec!["bow_short".to_owned(), "bow_long".to_owned()];
+    let mut longbows = recipe(10_000, "rag", 1);
+    longbows.id = "nested_longbows".to_owned();
+    longbows.nested = vec!["bow_long".to_owned()];
+    let mut arms = recipe(10_000, "rag", 1);
+    arms.id = "nested_arms".to_owned();
+    arms.nested = vec!["nested_longbows".to_owned()];
+    let recipes = vec![short_bow, long_bow, bows, longbows, arms];
+    let available = cdda_sim::recipes_known::available_recipes(&world, crafter, &recipes, &[], &[]);
+    assert_eq!(
+        available,
+        vec!["bow_short".to_owned(), "nested_bows".to_owned()],
+        "the folder whose member is known, and not the one that only holds an unknown recipe"
+    );
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, crafter, "bow_long", false, false
+    ));
+    let available = cdda_sim::recipes_known::available_recipes(&world, crafter, &recipes, &[], &[]);
+    assert_eq!(
+        available,
+        vec![
+            "bow_long".to_owned(),
+            "bow_short".to_owned(),
+            "nested_arms".to_owned(),
+            "nested_bows".to_owned(),
+            "nested_longbows".to_owned()
+        ],
+        "the folder of folders is offered once the recipe at the bottom of it is known"
     );
 }
 

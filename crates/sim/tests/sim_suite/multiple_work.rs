@@ -3042,6 +3042,7 @@ fn crafting_wants_what_its_craft_in_progress_needs() {
         ],
     );
     let recipe = cdda_content::recipes::Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "sew_rag".to_owned(),

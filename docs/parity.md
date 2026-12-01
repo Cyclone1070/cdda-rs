@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A nested folder is offered when it holds something available (round 568)
+
+`get_available_nested` (`character_crafting.cpp:111-122`) shows a folder only when one of its recipes is available, recursing through folders of folders (`check_nested_has_recipes`, `:95-109`). The recipe dump now carries each folder's members from the public `recipe::nested_category_data` (`recipe.h:198-199`); the loader keeps them in `Recipe.nested`, and `recipes_known::available_nested` is the rule, wired into `available_recipes` after the helper clause. One test: a folder whose known member is `bow_short` is offered and one that only holds an unknown `bow_long` is not; learning `bow_long` also offers the folder of folders that reaches it. Mutation: dropping the clause leaves only the plain recipes.
+
+**Declared:** the ebook half of `get_recipes_from_ebooks` (`:140-160`) - electronic storage items and the ebooks they hold - has no content model and no dump yet, so an ereader in the inventory teaches nothing here.
+
 ## Losing a proficiency stops the craft (round 567)
 
 `check_if_craft_okay` (`activity_actor.cpp:4124-4147`) is what `craft_activity_actor::do_turn` runs before the work, and its last call is `can_continue_craft`, whose **first** test is the recipe's own proficiencies (`crafting.cpp:1610-1613`). The port's per-turn craft tick now answers the same: a crafter who lost a required proficiency stops the activity, and the craft keeps its progress instead of finishing (`set_to_null`, not `cancel_activity`). One test: the same craft carries on while the proficiency is known and stops, unfinished, when the component is replaced with an empty set; mutation: skipping the check lets it run.

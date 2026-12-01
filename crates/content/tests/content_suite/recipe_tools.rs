@@ -13,6 +13,7 @@ fn recipe(
     qualities: Vec<Vec<Quality>>,
 ) -> Recipe {
     Recipe {
+        nested: Vec::new(),
         required_skills: Vec::new(),
         flags: Vec::new(),
         id: "test".to_owned(),
