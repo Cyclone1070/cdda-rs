@@ -436,6 +436,29 @@ pub fn a_generated_world_holds_together(seed: u32) -> Check {
     }
 }
 
+/// **The frame gate**: a scripted walk, drawn cell by cell, compared with what was recorded.
+///
+/// One case per frame, and a frame that is missing from either side is a failure rather than a pass - a gate that compared nothing would be green and worthless.
+#[must_use]
+pub fn frames(root: &Path) -> Check {
+    let path = root.join("corpus/frames/session.txt");
+    let Some(recorded) = std::fs::read_to_string(&path).ok() else {
+        let mut check = Check::passed("frames: a scripted walk replays cell for cell", 0);
+        check
+            .failures
+            .push(format!("no baseline at `{}`", path.display()));
+        return check;
+    };
+    let recorded = crate::frames::frames_of(&recorded);
+    let produced = crate::frames::of_the_session();
+    let failures = crate::frames::differences(&recorded, &produced);
+    Check {
+        name: "frames: a scripted walk replays cell for cell".to_string(),
+        cases: recorded.len(),
+        failures,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::panic, clippy::expect_used)]

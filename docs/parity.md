@@ -44246,3 +44246,17 @@ an open sky at night really is empty. The "night floor" gap I recorded in rounds
 The round that "found" the gap had misread the cascade's two paths as one.
 
 This closes the light arc for the driven world: sun first, sources on top, indoor floor where the sky is blocked.
+
+## The frame gate exists, and a scripted walk replays cell for cell (round 517)
+
+`docs/05-roadmap.md`'s P10 exit gate is a **semantic frame gate**: for a scripted input session, every cell the game draws must be identical, with no tolerance. The port's window is text, so the
+frame is the text and the comparison is exact.
+
+- `cdda_cli::frames` draws a **named session** - seed 9, four steps east, a window six squares out - and records **where the viewer stood** as well as what they saw, because a window with
+  the player in the middle can be identical at two positions while the world under it differs.
+- The baseline is a **committed file** (`corpus/frames/session.txt`, four frames), recorded by `cdda-cli frames --record` and compared by `cdda-cli qa`, which now prints a seventh check.
+- The gate reports **what differs**, not that something does: the viewer's position, then the first row that moved, by turn.
+- `a_scripted_walk_replays_cell_for_cell` asserts the baseline has frames in it **and** that replaying produces none of those differences - a gate that compared nothing would be green and
+  worthless.
+
+`cdda-cli qa`: seven checks, all green, `frames` with four cases.

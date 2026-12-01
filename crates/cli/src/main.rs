@@ -34,6 +34,7 @@ fn main() {
         "craft" => craft(&rest[..]),
         "playtest" => playtest(&rest[..]),
         "shot" => shot(&rest[..]),
+        "frames" => frames(&rest[..]),
         "qa" => qa(),
         "index" => index(),
         "worldgen" => worldgen(&rest[..]),
@@ -380,6 +381,8 @@ fn qa() {
         cdda_cli::qa::index_matches_the_store(&mut world),
         // **The drawn world**, which is the surface every round since 483 has been about: a seed's chunk drawn, walkable, furnished and seen through a sight rule.
         cdda_cli::qa::a_generated_world_holds_together(9),
+        // **The frame gate**: the same walk, cell for cell, against what was recorded.
+        cdda_cli::qa::frames(&root),
     ];
     print!("{}", cdda_cli::qa::report(&checks));
     let green = checks.iter().all(cdda_cli::qa::Check::green);
@@ -458,6 +461,31 @@ fn shot(args: &[String]) {
         "wrote {path}: {} by {} pixels, {} squares across, {} of them lit",
         capture.image.width, capture.image.height, capture.squares_across, capture.lit_squares
     );
+}
+
+/// **Records or checks the scripted walk's frames**, the P10 semantic frame gate by hand.
+fn frames(args: &[String]) {
+    let text = cdda_cli::frames::text_of(&cdda_cli::frames::of_the_session());
+    if args.iter().any(|arg| arg == "--record") {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/frames/session.txt");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(&path, &text) {
+            Ok(()) => println!(
+                "recorded {} frame(s) at {}",
+                text.lines().filter(|l| l.starts_with("at ")).count(),
+                path.display()
+            ),
+            Err(error) => {
+                eprintln!("cannot write `{}`: {error}", path.display());
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
+    print!("{text}");
 }
 
 fn square(args: &[String]) {

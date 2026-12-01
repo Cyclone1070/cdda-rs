@@ -17,6 +17,7 @@
 //! lines is worse than one that refuses to run.
 
 pub mod capture;
+pub mod frames;
 pub mod png;
 pub mod qa;
 
@@ -2638,6 +2639,27 @@ mod tests {
         assert!(
             low > 0.0,
             "**the reference's floor is a number, not a mood**"
+        );
+    }
+
+    /// **A scripted walk replays cell for cell**, which is the P10 gate: the same seed, the same steps and the same window must draw the same characters, with no tolerance.
+    ///
+    /// The baseline is a committed file (`corpus/frames/session.txt`), recorded by `cdda-cli frames --record` and compared by `cdda-cli qa`. The test asserts the two things a baseline
+    /// needs to be worth having: it has **frames in it**, and replaying it produces **none of the differences** the gate reports.
+    #[test]
+    fn a_scripted_walk_replays_cell_for_cell() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/frames/session.txt");
+        let recorded = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("**the baseline is missing, so the gate has nothing to compare**: {error}")
+        });
+        let recorded = crate::frames::frames_of(&recorded);
+        let produced = crate::frames::of_the_session();
+        assert_eq!(recorded.len(), 4, "**four frames were recorded**");
+        let differences = crate::frames::differences(&recorded, &produced);
+        assert!(
+            differences.is_empty(),
+            "**the walk replays exactly**: {differences:#?}"
         );
     }
 
