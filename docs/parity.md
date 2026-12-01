@@ -44404,7 +44404,7 @@ functions that were never meant to answer the same question were compared.
 | what | squares it reports | why |
 |---|---|---|
 | `shot --radius 10` (`capture::draw`) | **9** | it draws a **sight cast** (`frame` -> `seen_grid`), and the viewer is inside a house whose walls stop the cast |
-| `shot --window` (`capture::draw_rows`) | **174** | it draws **every square in radius**, with no cast - a map view, not a view from the eyes |
+| `shot --window` (`capture::draw_rows`) | **174** | it draws the squares the viewer **sees** - `look` *does* gate on `sight::sees` (`crates/cli/src/lib.rs:5750`), so 174 is a sight cast, and the difference is the **other** rule: `frame` counts squares **lit** above the threshold, not squares seen |
 
 The window at seed 9's spawn shows exactly that: `.@.` between `#` walls, a `+` door, and the town's `X` and `&` beyond - nine floor squares the character can see, and a great deal it cannot. So `draw`
 is **right** and the window is the one that answers a different question, which is worth saying in the tool itself rather than in this file alone.
