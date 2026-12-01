@@ -2794,3 +2794,68 @@ fn a_missing_required_skill_multiplies_the_misery() {
         moves_of(&world, lacking)
     );
 }
+
+/// **A lost hand halves the work; a lost arm does not.** Reference: `Character::manipulator_score` (`character_modifier.cpp:162-221`) takes the best limb group's total,
+/// and the data makes the hands (0.5 with a max of 1.0) the group that carries manipulation, so the arm group (0.1 with a max of 0.2) never decides the answer.
+#[test]
+fn a_lost_hand_halves_the_work_and_a_lost_arm_does_not() {
+    let arm = |name: &str| cdda_sim::hit_location::BodyPart {
+        name: name.to_owned(),
+        limb_scores: vec![("manip".to_owned(), 0.1, 0.2)],
+        limb_types: vec![("arm".to_owned(), 1.0)],
+        primary_limb_type: Some("arm".to_owned()),
+        base_hp: 60,
+        ..Default::default()
+    };
+    let hand = |name: &str| cdda_sim::hit_location::BodyPart {
+        name: name.to_owned(),
+        limb_scores: vec![("manip".to_owned(), 0.5, 1.0)],
+        limb_types: vec![("hand".to_owned(), 1.0)],
+        primary_limb_type: Some("hand".to_owned()),
+        base_hp: 60,
+        ..Default::default()
+    };
+    let body = || cdda_sim::creature::Body {
+        parts: vec![arm("arm_l"), arm("arm_r"), hand("hand_l"), hand("hand_r")],
+    };
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let recipe = recipe(10_000, "rag", 2);
+    let mut world = room(true);
+    let whole = spawn_creature(&mut world, "whole", (5, 5, 0));
+    world.entity_mut(whole).insert(body());
+    let handless = spawn_creature(&mut world, "handless", (5, 6, 0));
+    world.entity_mut(handless).insert(body());
+    world
+        .entity_mut(handless)
+        .insert(cdda_sim::creature::Wounds(
+            [("hand_l".to_owned(), 60)].into_iter().collect(),
+        ));
+    let armless = spawn_creature(&mut world, "armless", (4, 5, 0));
+    world.entity_mut(armless).insert(body());
+    world.entity_mut(armless).insert(cdda_sim::creature::Wounds(
+        [("arm_l".to_owned(), 60)].into_iter().collect(),
+    ));
+    for crafter in [whole, handless, armless] {
+        assert!(matches!(
+            begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+            Craft::Started
+        ));
+    }
+    let moves_of =
+        |world: &World, crafter: Entity| world.get::<Doing>(crafter).expect("under way").moves_left;
+    assert_eq!(
+        moves_of(&world, whole),
+        10_000,
+        "a whole body works at full speed"
+    );
+    assert_eq!(
+        moves_of(&world, handless),
+        20_000,
+        "a lost hand halves the manipulator score"
+    );
+    assert_eq!(
+        moves_of(&world, armless),
+        10_000,
+        "a lost arm leaves the hands at full score"
+    );
+}

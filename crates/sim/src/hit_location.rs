@@ -21,6 +21,11 @@ pub struct BodyPart {
     /// What the part contributes to each limb score, as `( score, value, max )` - the data's `limb_scores`. The hit-location rule does not read it; the limb-score rules do, and carrying it
     /// here is what lets a **body** answer for its reaction without a second list keyed by part name.
     pub limb_scores: Vec<(String, f32, f32)>,
+    /// The limb types it belongs to, with how much of the body's weight of each it carries (`limb_types`, `bodypart.cpp:331-358`).
+    ///
+    /// The grouping in [`crate::creature::manipulator_score`] reads it: the reference takes the **best limb group's** total for manipulation, so the weights are what
+    /// make an arm and a hand different kinds of contributor rather than one flat list.
+    pub limb_types: Vec<(String, f32)>,
     /// How much health the part has (`base_hp`), which a wound is measured against.
     pub base_hp: i32,
     /// The limb kind it mostly is (`primary_limb_type`), which is what a move's `limb_req` names.

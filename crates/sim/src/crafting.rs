@@ -693,7 +693,8 @@ pub fn begin_craft(
     // **The product of the factors the port reads** - the reference multiplies four (`crafting.cpp:303-320`); moral and limb are declared.
     let multiplier = pain_factor
         * f64::from(lighting_speed_of(world, crafter, recipe))
-        * f64::from(morale_speed_of(world, crafter, recipe));
+        * f64::from(morale_speed_of(world, crafter, recipe))
+        * f64::from(limb_speed_of(world, crafter));
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,
@@ -814,6 +815,17 @@ impl DarkRecipe {
             skill_used: !recipe.skill.is_empty(),
         }
     }
+}
+
+/// What the crafter's hands can do, from the body's manipulator score.
+///
+/// Reference: `Character::crafting_speed_multiplier`'s `limb_score` term (`crafting.cpp:303-320`), which is `get_limb_score( limb_score_manip )` and is capped at one
+/// because a body cannot be better than whole; [`crate::creature::manipulator_score`] is the rule behind it.
+#[must_use]
+pub fn limb_speed_of(world: &World, crafter: Entity) -> f32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let score = crate::creature::manipulator_score(world, crafter) as f32;
+    score.clamp(0.0, 1.0)
 }
 
 /// The recipe's secondary skills as `(required level, the crafter's level)` pairs, in the data's order.

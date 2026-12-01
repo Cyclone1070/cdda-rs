@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A lost hand halves the work, a lost arm does not (round 566)
+
+The last of `crafting_speed_multiplier`'s four factors, and the piece that needed the body's data first. The content loader already read each part's `limb_types`; the sim's `BodyPart` and the content-to-store conversion now keep them, and `creature::manipulator_score` is the reference's rule (`character_modifier.cpp:162-221`): parts grouped by primary limb type, each group sorted by `max x weight`, each part adding its wound-adjusted value under a running cap of `max x weight`, and the answer is the **largest group's** total. `limb_score(..., "manip")` returns it instead of the plain sum, as the reference special-cases it. One test: a whole body crafts in 10,000 moves, a lost **hand** in 20,000 (the hand group carries manip at 0.5 with a max of 1.0), and a lost **arm** in 10,000 (the arm group's 0.2 can never decide the answer); mutation: forcing the factor to one fails the hand case.
+
+**Declared:** `get_limb_score`'s encumbrance adjustment (`encumb_adjusted_limb_value`) and the local `EFFECT_LIMB_SCORE_MOD` effects are not read; the enchantment term at the end of `crafting_speed_multiplier` remains the craft speed's last gap.
+
 ## The secondary skills a recipe requires are in the data (round 565)
 
 The mood and darkness terms of the craft speed both read the recipe's `required_skills` (`crafting.cpp:209-233` multiplies a ratio per entry; `skill.cpp:606-613` weighs them), and the dump did not carry them - a crafter who lacked the second skill worked at full speed. The harness now emits them from the public `recipe::required_skills` (`recipe.h:189`); the loader keeps them as `Recipe.required_skills`, and `required_skill_levels` feeds both `morale_speed_multiplier` and `exceeds_recipe_requirements`. **1,356 of the 6,291 recipes carry at least one**; `paper` needs survival four. Two tests: the loader pins the count and `paper` (mutation: an empty list fails it), and the crafter pays five times the mood's price when the second skill is met and twenty-one when it is absent.

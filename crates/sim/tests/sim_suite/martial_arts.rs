@@ -1132,6 +1132,7 @@ fn the_store_answers_which_aims_a_striker_can_take() {
         limb_scores: Vec::new(),
         base_hp: 100,
         primary_limb_type: Some(kind.to_owned()),
+        limb_types: vec![(kind.to_owned(), 1.0)],
         health_limit: 0,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
@@ -1197,6 +1198,7 @@ fn a_limb_stops_counting_at_its_own_limit() {
         limb_scores: Vec::new(),
         base_hp: 100,
         primary_limb_type: Some("arm".to_owned()),
+        limb_types: vec![("arm".to_owned(), 1.0)],
         health_limit: limit,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
@@ -1296,6 +1298,7 @@ fn the_store_answers_which_aim_a_move_takes() {
         limb_scores: Vec::new(),
         base_hp: 60,
         primary_limb_type: Some(kind.to_owned()),
+        limb_types: vec![(kind.to_owned(), 1.0)],
         health_limit: 1,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
@@ -1413,6 +1416,7 @@ fn the_swing_leaves_the_aim_it_took() {
                 limb_scores: Vec::new(),
                 base_hp: 60,
                 primary_limb_type: Some("arm".to_owned()),
+                limb_types: vec![("arm".to_owned(), 1.0)],
                 health_limit: 1,
             }],
         },

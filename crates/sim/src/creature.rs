@@ -452,6 +452,7 @@ pub fn body_named(
             // **The figures a limb-score rule reads come across too**: a body built from content that dropped them would answer zero for its own reaction, and a survivor would have no dodge
             // for a reason that has nothing to do with the rule.
             limb_scores: found.limb_scores.clone(),
+            limb_types: found.limb_types.clone(),
             base_hp: found.base_hp,
             primary_limb_type: found.primary_limb_type.clone(),
             health_limit: found.health_limit,
@@ -4137,6 +4138,11 @@ fn sharpen(amount: i32, bonus: crate::melee::CritBonus) -> i32 {
 /// stubbed limb a real loss rather than a rounding; a creature with no `Body` at all answers one, because the port's monsters have no anatomy and are whole until they have one.
 #[must_use]
 pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
+    // **Manipulation is the best limb group's total, not a sum**: `get_limb_score` special-cases `limb_score_manip` to `manipulator_score`
+    // (`character_modifier.cpp:231-234`), which is why a survivor who loses an arm still works and one who loses a hand does not.
+    if name == "manip" {
+        return manipulator_score(world, entity);
+    }
     let Some(body) = world.get::<Body>(entity) else {
         return 1.0;
     };
@@ -4158,6 +4164,61 @@ pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
         })
         .sum();
     f64::from(total)
+}
+
+/// A part's figure in one limb score, as `(value, max)`; zero for both when it carries none.
+fn score_figure(part: &crate::hit_location::BodyPart, name: &str) -> (f32, f32) {
+    part.limb_scores
+        .iter()
+        .find(|(score, _, _)| score == name)
+        .map_or((0.0, 0.0), |(_, value, max)| (*value, *max))
+}
+
+/// The **best limb group's** manipulation, which is what the reference calls a character's manipulator score.
+///
+/// Reference: `Character::manipulator_score` (`character_modifier.cpp:162-221`): parts are grouped by their primary limb type, each group is sorted by
+/// `max * weight`, and each part adds its wound-adjusted value times the weight under a running cap of `max * weight`; the answer is the largest group's total,
+/// floored at zero. **The hand group and the arm group are alternatives, not a sum** - the data gives an arm `manip` 0.1 with a max of 0.2 and a hand 0.5 with a max
+/// of 1.0, so a lost arm leaves the hands at full score and a lost hand halves it.
+#[must_use]
+pub fn manipulator_score(world: &World, entity: Entity) -> f64 {
+    /// `limb_score_manip`'s id, which the data spells this way.
+    const MANIP: &str = "manip";
+    let Some(body) = world.get::<Body>(entity) else {
+        return 1.0;
+    };
+    let mut groups: std::collections::BTreeMap<&str, Vec<(&crate::hit_location::BodyPart, f32)>> =
+        std::collections::BTreeMap::new();
+    for part in &body.parts {
+        let Some(kind) = part.primary_limb_type.as_deref() else {
+            continue;
+        };
+        let weight = part
+            .limb_types
+            .iter()
+            .find(|(name, _)| name == kind)
+            .map_or(1.0, |(_, weight)| *weight);
+        groups.entry(kind).or_default().push((part, weight));
+    }
+    let mut best = 0.0f32;
+    for parts in groups.values_mut() {
+        parts.sort_by(|a, b| {
+            (score_figure(a.0, MANIP).1 * a.1).total_cmp(&(score_figure(b.0, MANIP).1 * b.1))
+        });
+        let mut total = 0.0f32;
+        for (part, weight) in parts.iter() {
+            let (value, max) = score_figure(part, MANIP);
+            let wound = wound_on(world, entity, &part.name);
+            let adjusted = crate::limbs::wound_adjusted_limb_value(
+                value,
+                (part.base_hp - wound).max(0),
+                part.base_hp,
+            );
+            total = (total + adjusted * weight).min(max * weight);
+        }
+        best = best.max(total);
+    }
+    f64::from(best.max(0.0))
 }
 
 /// How hard a body is to hit: the dodge it has left after what is holding it, and the armour it wears.
