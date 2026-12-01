@@ -9,7 +9,8 @@ use cdda_sim::field_table::FieldTable;
 use cdda_sim::set_field_table;
 use cdda_sim::terrain_table::TerrainTable;
 use cdda_sim::{
-    Field, LightSource, Position, Prototypes, SOLID_TERRAIN, cast_lights_with, clear_light, light,
+    Field, LightSource, Position, Prototypes, SOLID_TERRAIN, cast_lights_with, cast_sunlight,
+    clear_light, light,
 };
 
 /// The prototypes a world with only floors and walls would have loaded: floor code 1 is air, code 0 is solid.
@@ -42,6 +43,34 @@ fn world_with_floor() -> World {
     cdda_sim::set_prototypes(&mut world, prototypes());
     set_field_table(&mut world, field_table());
     world
+}
+
+/// **One roof changes the whole level's night**, which is the reference's own quirk and not the port's: `build_sunlight_cache` takes a **whole-level** shortcut while nothing on
+/// the level above is roofed (`lightmap.cpp:344-348`, filling with the outdoor level) and, the moment one square is roofed, switches to the per-square walk whose **fallback is the
+/// indoor floor** (`lightmap.cpp:407-410`). So an open-sky square reads zero at midnight in a world of open sky, and `LIGHT_AMBIENT_LOW` in the same world with one roof in it.
+#[test]
+fn one_roof_puts_the_whole_level_on_the_indoor_fallback() {
+    let mut world = world_with_floor();
+    cast_sunlight(&mut world, 0.0, 0.0, |_, _| true);
+    assert_eq!(
+        light(&world).max_at(5, 5),
+        0.0,
+        "no roof: the sky's own answer"
+    );
+
+    clear_light(&mut world);
+    cast_sunlight(
+        &mut world,
+        0.0,
+        cdda_core_types::light::AMBIENT_LOW,
+        |x, y| !(x == 9 && y == 9),
+    );
+    assert_eq!(
+        light(&world).max_at(5, 5),
+        cdda_core_types::light::AMBIENT_LOW,
+        "**one roof and an open square is the indoor floor**: {}",
+        light(&world).max_at(5, 5)
+    );
 }
 
 #[test]

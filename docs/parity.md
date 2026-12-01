@@ -44308,3 +44308,19 @@ light map: 1382976 square(s), 2 rebuild(s)
 **1,382,976 is the level's own size** (1176 by 1176), so the answer has an entry for **every square of the world** at **both** hours - and `look`'s new darkness gate therefore never fires, because an entry at `AMBIENT_LOW` is `LitLevel::Low`, not `Dark`.
 
 That is the same inconsistency the round before named, now with a number: the sky's ladder in `run_sunlight_layers` fills the level with the **indoor** floor instead of the **outdoor** one. The reference's `fully_outside` branch is the one that should answer here, and `Sunlight::new()` starts with it set - so the question is what clears it between the three steps, and the diagnostic to answer it now prints on every capture.
+
+## One roof changes the whole level's night - and that is the reference's rule (round 522)
+
+The question rounds 514-521 kept circling is **answered, and the port was right**: `build_sunlight_cache` has **two paths** and picks between them by whether the level above is roofed
+**anywhere**.
+
+| world | open-sky square at midnight |
+|---|---|
+| no roof anywhere on the level above | **0** - the whole-level shortcut fills with the outdoor level (`lightmap.cpp:344-348`) |
+| **one** roofed square | **`LIGHT_AMBIENT_LOW`** - the shortcut is off and the per-square walk's **fallback is the indoor floor** (`lightmap.cpp:407-410`) |
+
+So a generated world - which always has houses - is **dim at night everywhere**, outdoors included, and that is what the reference does too. What looked like the port charging the floor
+to open sky is the reference's own fallback, and `one_roof_puts_the_whole_level_on_the_indoor_fallback` now pins both halves: zero in a world of open sky, 3.5 in the same world with a
+single roof, in the same test.
+
+The lesson for the record: **six rounds of "the light is wrong" were six rounds of not reading the second path.**
