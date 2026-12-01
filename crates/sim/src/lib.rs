@@ -5341,6 +5341,19 @@ fn compatibility_refusal(pocket: &PocketData, facts: &ItemFacts) -> Option<Inser
     None
 }
 
+/// The room a thing asks for when it is put away: its own volume **plus what it holds**, recursively.
+///
+/// Reference: `item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`) adds the contents' volume through `item_contents::item_size_modifier`
+/// (`item_contents.cpp:2673-2680`); [`crate::containment::volume_of`] is the same rule against the item registry, and this is the caller's-facts version so the check
+/// does not need the names table. A container that holds things occupies their room as well as its own.
+fn held_volume(world: &World, thing: Entity, facts_of: &impl Fn(Entity) -> ItemFacts) -> i64 {
+    let mut total = facts_of(thing).volume_ml;
+    for inside in crate::containment::contents_of(world, thing) {
+        total += held_volume(world, inside, facts_of);
+    }
+    total
+}
+
 /// Puts an item into a container, if there is room.
 ///
 /// The volume of what is already inside is asked of `volume_of`, because an item's volume belongs to
@@ -5365,7 +5378,8 @@ pub fn insert_into(
             wanted_ml: facts_of(item).volume_ml,
         });
     };
-    let wanted_facts = facts_of(item);
+    let mut wanted_facts = facts_of(item);
+    wanted_facts.volume_ml = held_volume(world, item, &facts_of);
     // **What each pocket has left**, and whether it will take this phase at all. The reference's `insert_item` walks the pockets in order and stops at the first that
     // accepts, which is why a big payload cannot be paid for out of two small pockets.
     let mut room: Vec<i64> = capacity
@@ -5384,7 +5398,7 @@ pub fn insert_into(
     let mut weight_held: BTreeMap<usize, i64> = BTreeMap::new();
     for (entity, index) in occupants {
         if let Some(slot) = room.get_mut(index) {
-            *slot -= facts_of(entity).volume_ml;
+            *slot -= held_volume(world, entity, &facts_of);
         }
         *weight_held.entry(index).or_default() += facts_of(entity).weight_grams;
         *occupants_by_pocket.entry(index).or_default() += 1;

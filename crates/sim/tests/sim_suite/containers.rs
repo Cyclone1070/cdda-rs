@@ -740,3 +740,32 @@ fn a_container_takes_the_room_of_what_it_holds() {
         "**and the rock inside takes its room with it**"
     );
 }
+
+/// **A box that holds a rock takes the rock's room too.** Reference: `item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`): the room a thing asks for
+/// when it is put away is its own volume **plus what it holds**, so a hundred-millilitre box carrying a hundred-millilitre rock needs two hundred.
+#[test]
+fn a_box_holding_a_rock_takes_the_rock_s_room_too() {
+    let mut world = World::new();
+    let box_entity = box_of(&mut world, 250);
+    let rock = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    insert_into(&mut world, box_entity, rock, volume_of).expect("the rock fits");
+    // **Not "too big": the room left refuses it**, so the box is put in one with a hundred already inside - the reference keeps two messages, and a payload that
+    // fits an empty pocket but not the room left is the second one.
+    let tight = box_of(&mut world, 250);
+    let first = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    insert_into(&mut world, tight, first, volume_of).expect("the first leaves a hundred and fifty");
+    assert_eq!(
+        insert_into(&mut world, tight, box_entity, volume_of),
+        Err(InsertError::NotEnoughSpace {
+            remaining_ml: 150,
+            wanted_ml: 200
+        }),
+        "the box is a hundred, and the rock inside takes another hundred"
+    );
+    let roomy = box_of(&mut world, 250);
+    assert_eq!(
+        insert_into(&mut world, roomy, box_entity, volume_of),
+        Ok(()),
+        "two hundred fit in two hundred and fifty"
+    );
+}

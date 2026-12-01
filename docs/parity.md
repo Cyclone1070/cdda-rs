@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A box that holds a rock takes the rock's room (round 559)
+
+Round 550 taught `containment::volume_of` to add the contents; the **pocket check** still asked a payload's own shell (`insert_into` summed `facts_of(entity).volume_ml`), so a bag could swallow a full box it could not have held. `insert_into` now computes the payload's room with `held_volume` - its own volume plus what it holds, recursively - and charges each occupant the same way, which is `item::volume( integral, ignore_contents=false )` (`item.cpp:7511-7590`). One test: a hundred-millilitre box carrying a hundred-millilitre rock asks for two hundred - refused by a pocket with a hundred and fifty left (`NotEnoughSpace { remaining_ml: 150, wanted_ml: 200 }`), accepted by an empty two-hundred-fifty. Mutation: passing the shell's volume through lets the tight box in.
+
+**Declared:** the weight half of the occupant accounting still counts the shell (`facts_of`), where the reference's `item::weight` sums the contents too; the caller's facts closure is the reason, and the registry-driven [`crate::containment::weight_of`] is what a names-holding caller can use instead.
+
 ## What a rotten food leaves is in the store (round 558)
 
 The comestible slot read the rot spawn in round 557; a slot is not a store fact. `item_registry::RotSpawn` is the value, `ItemRotSpawns` the table keyed by item type, `rot_spawn_of` the lookup, and `install` fills it from every kind's comestible slot. One test: the table answers the egg's `mon_chicken_chick` at seventy and `None` for a kind without the slot; mutation: returning `None` from the lookup fails it.
