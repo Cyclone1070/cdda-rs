@@ -3,7 +3,7 @@
 //! Reference: `Character::consume_effects` (`consumption.cpp:1689-1714`) hands the summary to `stomach.ingest`; `Character::update_stomach`
 //! (`character_body.cpp:935-1019`) then absorbs it, and here that is `digest_stage` (`turn.rs`) every five minutes.
 
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -549,5 +549,90 @@ fn a_food_that_is_a_container_spills_its_contents_before_it_is_eaten() {
         count_on_square(&mut world, (5, 5), ItemTypeId(1)),
         0,
         "the bottle itself was eaten"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// A serving that is inside a container on the square is drunk from it.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_serving_inside_a_container_is_eaten_from_it() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let bottle = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let content = drop_item(&mut world, (5, 5), ItemTypeId(2), 2);
+    assert!(
+        cdda_sim::containment::put_inside(&mut world, content, bottle),
+        "the serving goes in the bottle"
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(2)),
+        0,
+        "what is inside is not lying on the square"
+    );
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(2),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect("the serving inside the bottle is there");
+    let contents = cdda_sim::containment::contents_of(&world, bottle);
+    assert_eq!(contents.len(), 1, "the serving is still inside");
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(contents[0])
+            .map(|item| item.charges),
+        Some(1),
+        "one charge was spent"
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        1,
+        "the bottle stayed on the square"
+    );
+}
+
+#[test]
+fn the_last_charge_empties_the_container() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let bottle = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let content = drop_item(&mut world, (5, 5), ItemTypeId(2), 1);
+    assert!(cdda_sim::containment::put_inside(
+        &mut world, content, bottle
+    ));
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(2),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect("the last serving is there");
+    assert!(
+        cdda_sim::containment::contents_of(&world, bottle).is_empty(),
+        "the item is gone once its last charge is spent"
+    );
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        1,
+        "and the bottle stays"
     );
 }

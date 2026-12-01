@@ -110,7 +110,18 @@ pub fn eat_a_serving(
         return Err(EatError::NotFood);
     }
     let charges = serving.charges_to_use.max(1);
-    let available = count_on_square(world, serving.square, serving.kind);
+    // **The serving may be inside a container on the square.** The reference's consume takes an `item_location`, and the list the player picks
+    // from includes a container's contents (`consumption.cpp:1951`); the port's serving names a square and a kind, so the item is resolved here:
+    // the square's own items first, then what the items on it hold.
+    let held = if count_on_square(world, serving.square, serving.kind) > 0 {
+        None
+    } else {
+        held_serving(world, serving.square, serving.kind)
+    };
+    let available = held.map_or_else(
+        || count_on_square(world, serving.square, serving.kind),
+        |(_, charges)| charges,
+    );
     if available == 0 {
         return Err(EatError::NotThere);
     }
@@ -120,16 +131,21 @@ pub fn eat_a_serving(
             needed: charges,
         });
     }
-    // Reference: `Character::eat` spills a food that is a container **before** consuming it (`consumption.cpp:1106-1108`), so what it
-    // held is on the floor rather than going with it.
-    if let Some(container) = crate::items_at(world, serving.square)
-        .into_iter()
-        .find(|entity| {
-            world
-                .get::<crate::GroundItem>(*entity)
-                .is_some_and(|item| item.kind == serving.kind)
-        })
-    {
+    let Some(mut body) = world.get::<Needs>(creature).cloned() else {
+        return Err(EatError::NoBody);
+    };
+    // Reference: `Character::eat` spills a food that is a container **before** consuming it (`consumption.cpp:1106-1108`), so what it held is on
+    // the floor rather than going with it. The food is the **resolved** item: the square's own, or the one found inside a container.
+    let eaten = held.map(|(content, _)| content).or_else(|| {
+        crate::items_at(world, serving.square)
+            .into_iter()
+            .find(|entity| {
+                world
+                    .get::<crate::GroundItem>(*entity)
+                    .is_some_and(|item| item.kind == serving.kind)
+            })
+    });
+    if let Some(container) = eaten {
         let z = world.get::<crate::Position>(container).map_or(0, |at| at.z);
         let _ = crate::containment::spill_contents(
             world,
@@ -137,12 +153,24 @@ pub fn eat_a_serving(
             (serving.square.0, serving.square.1, z),
         );
     }
-    let Some(mut body) = world.get::<Needs>(creature).cloned() else {
-        return Err(EatError::NoBody);
-    };
     body.stomach.ingest(&summary);
     world.entity_mut(creature).insert(body);
-    consume_items(world, serving.square, serving.kind, charges);
+    if let Some((content, _)) = held {
+        // Reference: `item_location::remove_item` takes the serving out of its container; a stack that still has charges stays where it is.
+        let left = world
+            .get::<crate::GroundItem>(content)
+            .map_or(0, |item| item.charges)
+            - charges;
+        if left > 0 {
+            if let Some(mut item) = world.get_mut::<crate::GroundItem>(content) {
+                item.charges = left;
+            }
+        } else {
+            world.despawn(content);
+        }
+    } else {
+        consume_items(world, serving.square, serving.kind, charges);
+    }
     Ok(summary)
 }
 
@@ -334,4 +362,26 @@ pub(crate) fn finish_consuming(world: &mut World, eater: Entity, _subject: Optio
 /// Gives up on a bite: nothing was swallowed and nothing was spent. Reference: `consume_activity_actor`'s cancellation, which is the item staying where it is.
 pub(crate) fn cancel_consuming(world: &mut World, eater: Entity, _subject: Option<Entity>) {
     world.entity_mut(eater).remove::<Consuming>();
+}
+
+/// The first serving of `kind` inside something on the square, with its charges.
+///
+/// The reference's consume takes an `item_location`, which may point inside a container, and the list the player picks from includes those contents.
+/// The port's serving names a kind and a square, so this is the resolution the caller would have made, one level deep: the contents of the items on the square.
+fn held_serving(
+    world: &mut World,
+    square: (i32, i32),
+    kind: crate::ItemTypeId,
+) -> Option<(Entity, i32)> {
+    for container in crate::items_at(world, square) {
+        for content in crate::containment::contents_of(world, container) {
+            let Some(item) = world.get::<crate::GroundItem>(content) else {
+                continue;
+            };
+            if item.kind == kind && item.charges > 0 {
+                return Some((content, item.charges));
+            }
+        }
+    }
+    None
 }
