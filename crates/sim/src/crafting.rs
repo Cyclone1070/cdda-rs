@@ -690,12 +690,14 @@ pub fn begin_craft(
     } else {
         1.0
     };
+    // **The product of the factors the port reads** - the reference multiplies four (`crafting.cpp:303-320`); moral and limb are declared.
+    let multiplier = pain_factor * f64::from(lighting_speed_of(world, crafter, recipe));
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,
         recipe.batch_rscale,
         f64::from(recipe.batch_rsize),
-        pain_factor,
+        multiplier,
         0,
     );
     let Ok(moves_left) = i32::try_from(moves) else {
@@ -788,6 +790,51 @@ pub struct DarkRecipe {
     pub blindness: Blindness,
     /// The recipe trains and gates on a skill at all.
     pub skill_used: bool,
+}
+
+impl DarkRecipe {
+    /// The flags a recipe carries, as the lighting ladder reads them.
+    ///
+    /// Reference: `Character::lighting_craft_speed_multiplier` (`crafting.cpp:170-207`) asks `CRAFT_IN_DARKNESS`, `BLIND_EASY` and `BLIND_HARD`; where a
+    /// record carries both blindness flags the reference takes the `BLIND_EASY` branch first, so the port models them as one choice in that order.
+    #[must_use]
+    pub fn of(recipe: &Recipe) -> Self {
+        let carries = |name: &str| recipe.flags.iter().any(|flag| flag == name);
+        Self {
+            craft_in_darkness: carries("CRAFT_IN_DARKNESS"),
+            blindness: if carries("BLIND_EASY") {
+                Blindness::Easy
+            } else if carries("BLIND_HARD") {
+                Blindness::Hard
+            } else {
+                Blindness::No
+            },
+            skill_used: !recipe.skill.is_empty(),
+        }
+    }
+}
+
+/// What the light on the crafter's square does to the craft, from the map's own light answer.
+///
+/// Reference: `Character::crafting_speed_multiplier`'s lighting term (`crafting.cpp:303-320`), which is `lighting_craft_speed_multiplier( rec )` built from
+/// `fine_detail_vision_mod()` and the recipe's flags. **Two inputs are declared:** the port reads the map's ambient light and not the light a character carries
+/// (`active_light()`), and it has no blindness state for `is_blind()`, so both are passed as zero/false; the darkness and the flag ladder are the reference's own.
+#[must_use]
+pub fn lighting_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
+    let Some(position) = world.get::<crate::Position>(crafter) else {
+        // A creature with no square is a world that was never loaded - a test world, not a rule - and it has no darkness to read.
+        return 1.0;
+    };
+    let ambient = crate::singletons::light(world).max_at(position.x, position.y);
+    let vision = crate::sight::fine_detail_vision_mod(false, 0.0, ambient);
+    let skill_level = if recipe.skill.is_empty() {
+        None
+    } else {
+        Some(crate::skills_of::level_of(world, crafter, &recipe.skill))
+    };
+    // The recipe's **required skills** are not in the dump yet, so the exceeds answer is the main skill's own - declared.
+    let exceeds = exceeds_recipe_requirements(skill_level, recipe.difficulty, &[]);
+    lighting_speed_multiplier(vision, &DarkRecipe::of(recipe), exceeds)
 }
 
 /// How much the light slows a craft down - and whether it forbids it.

@@ -2542,9 +2542,10 @@ fn a_proficiency_the_crafter_lacks_makes_the_craft_slower() {
 /// `batch_time` divides the recipe's time by the product.
 #[test]
 fn a_recipe_that_minds_the_pain_takes_longer_for_a_pained_crafter() {
-    let mut world = World::new();
-    let pained = spawn_creature(&mut world, "the pained", (0, 0, 0));
-    let unmoved = spawn_creature(&mut world, "the unmoved", (1, 0, 0));
+    // **The room is lit**, so the pain is the only factor in play: the light factor is the assembly's other half and has its own test.
+    let mut world = room(true);
+    let pained = spawn_creature(&mut world, "the pained", (5, 5, 0));
+    let unmoved = spawn_creature(&mut world, "the unmoved", (5, 6, 0));
     world
         .entity_mut(pained)
         .insert(cdda_sim::creature::Pain(50));
@@ -2579,5 +2580,90 @@ fn a_recipe_that_minds_the_pain_takes_longer_for_a_pained_crafter() {
             .moves_left,
         10_000,
         "a recipe without the flag ignores the pain"
+    );
+}
+
+/// **A room with open floor and the terrain table the lamp needs**, and a lamp on its middle square when asked.
+fn room(lamp: bool) -> World {
+    const FLOOR: u32 = 1;
+    const LAMP: u32 = 2;
+    let mut world = World::new();
+    let mut level = cdda_core_types::level::Level::new();
+    level.ensure(0, 0, FLOOR);
+    for y in 0..12 {
+        for x in 0..12 {
+            level.set_terrain(x, y, FLOOR, FLOOR);
+        }
+    }
+    if lamp {
+        level.set_terrain(5, 5, LAMP, FLOOR);
+    }
+    cdda_sim::load_level(&mut world, &level);
+    let mut terrain = cdda_sim::terrain_table::TerrainTable::new();
+    terrain.insert(FLOOR, true);
+    terrain.insert(LAMP, true);
+    // The lamp terrain emits 120, which is what the data gives the lit carpet and the portal terrains (`terrain.json`).
+    terrain.insert_light(LAMP, 120.0);
+    cdda_sim::set_prototypes(
+        &mut world,
+        cdda_sim::Prototypes {
+            terrain,
+            furniture: cdda_sim::terrain_table::TerrainTable::new(),
+        },
+    );
+    cdda_sim::cast_lights_with(&mut world);
+    world
+}
+
+/// **A recipe that can be worked in the dark takes seven quarters of the time there, and one that cannot still shows its full-speed time.**
+///
+/// Reference: `lighting_craft_speed_multiplier` (`crafting.cpp:170-207`), whose darkness ladder divides by `7 / 0.75`, and `batch_time`'s own guard
+/// (`recipe.cpp:113-116`), which shows a dark-forbidden recipe's time as if it were craftable instead of dividing by zero.
+#[test]
+fn a_blind_easy_recipe_takes_longer_in_the_dark_and_a_plain_one_still_shows_its_time() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut blind_easy = recipe(10_000, "rag", 2);
+    blind_easy.flags.push("BLIND_EASY".to_owned());
+    blind_easy.skill = "fabrication".to_owned();
+    let mut dark = room(false);
+    let dim = spawn_creature(&mut dark, "in the dark", (0, 0, 0));
+    assert!(matches!(
+        begin_craft(&mut dark, dim, &blind_easy, 1, &supplies),
+        Craft::Started
+    ));
+    let dark_moves = dark
+        .get::<Doing>(dim)
+        .expect("the craft is under way")
+        .moves_left;
+    assert!(
+        (f64::from(dark_moves) / 10_000.0 - 7.0 / 4.0).abs() < 0.01,
+        "blind-easy in the dark is the ladder's 3/7 penalty: seven quarters of the time, got {dark_moves}"
+    );
+    let mut plain = recipe(10_000, "rag", 2);
+    plain.id = "plain_recipe".to_owned();
+    let dark_plain = spawn_creature(&mut dark, "in the dark", (1, 1, 0));
+    assert!(matches!(
+        begin_craft(&mut dark, dark_plain, &plain, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        dark.get::<Doing>(dark_plain)
+            .expect("the craft is under way")
+            .moves_left,
+        10_000,
+        "a recipe with no blindness flag cannot be worked in the dark, and the guard shows its full-speed time"
+    );
+    let mut lit = room(true);
+    let bright = spawn_creature(&mut lit, "by the lamp", (5, 5, 0));
+    assert!(matches!(
+        begin_craft(&mut lit, bright, &plain, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        lit.get::<Doing>(bright)
+            .expect("the craft is under way")
+            .moves_left,
+        10_000,
+        "the lamp's light is no penalty at all"
     );
 }

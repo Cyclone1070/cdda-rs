@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The light on the square decides what a craft can be worked in (round 563)
+
+Round 562 wired the pain factor and declared the rest. `lighting_speed_of` now reads the map's own light answer (`Light::max_at` at the crafter's square), runs `fine_detail_vision_mod` over it, and feeds the recipe's flags through `DarkRecipe::of` - `CRAFT_IN_DARKNESS`, `BLIND_EASY` before `BLIND_HARD` - with `exceeds_recipe_requirements` over the crafter's skill. `begin_craft` multiplies it with the pain term into `batch_time_moves`, whose zero guard is the reference's own (`recipe.cpp:113-116`: a dark-forbidden recipe shows its full-speed time rather than dividing by zero). One test: a `BLIND_EASY` recipe in an unlit room takes **seven quarters** of its time (10,000 to about 17,500), the same recipe by a lamp takes its time, and a flagless recipe in the dark still starts at full speed through the guard; mutation: multiplying the pain term alone fails it.
+
+**Declared:** the light a character carries (`active_light()`), the blindness state (`is_blind()`), the recipe's `required_skills` (not in the dump), the moral and limb factors, and the enchantment modifier at the end of the reference's product. A creature with no square answers no light penalty, which is a test-world artifact rather than a rule.
+
 ## A pained crafter works slower, unless the recipe does not care (round 562)
 
 `begin_craft` passed a flat `1.0` into `batch_time_moves`; the reference's `crafting_speed_multiplier` multiplies four factors, and the pain one is `rec.has_flag( flag_AFFECTED_BY_PAIN ) ? max( 0, 1 - perceived_pain / 100 ) : 1` (`crafting.cpp:303-320`). The port now reads the flags it loaded in round 561 and the creature's `Pain`, halves the speed at fifty pain, and leaves a recipe without the flag at full speed. One test: ten thousand moves become twenty thousand for a pained crafter on a flag-carrying recipe, and stay ten thousand for the same pain on a plain one; mutation: passing `1.0` fails it.
