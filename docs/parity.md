@@ -44423,3 +44423,17 @@ The port's `frame` returns `seen <= 0.1` as `obstructed` and multiplies by the s
 
 **So the open question is one line of `cdda_core_types::level::seen_grid_of`: what value does it put on a square in clear view?** If it is a falloff fraction rather than the reference's 1.0, that is
 the defect, and fixing it moves every drawn window in the port at once - which is why it must be pinned by a test that says the fraction for an unobstructed square is 1.0.
+
+## The nine-squares thread ends at the round-522 test, which may be pinning a defect (round 532)
+
+The arithmetic, with the constant in hand: `TRANSPARENCY_OPEN_AIR = 2.3/60` (`lightmap.h:39`), and the seen cast decays `vis` with distance, so at **noon** an open square 10 away still has
+`vis ~ 0.68` and `125 * 0.68 = 85 >> 3.5` - it should be **lit**. It is not, because the light map says **3.5 on the whole level at noon**, which is exactly what
+`one_roof_puts_the_whole_level_on_the_indoor_fallback` pinned in round 522 and called faithful.
+
+**So that test may be pinning the defect, not the reference.** The reference's per-square path must give an **outdoor** square the outdoor level at noon: `fully_outside` is a *shortcut* for a level
+with nothing over it, and the moment one roof exists the walk is per-square - and per square, an open sky above a street square is not a roof. If the port marks the whole level `indoors` because
+`outside_cache` stamps "inside" for a radius around buildings (`map.cpp`'s `outside_cache`), then the port is one rule too coarse and **every** window is dim, day and night, which is what nine
+squares looks like.
+
+**Next round's single question:** in a generated world at noon, is `light_at` of a **street** square 125 or 3.5? If 3.5, the bug is in how `sunlayers` derives `above.transparency` from the
+`INDOORS` flag rather than from the terrain above that square, and round 522's test needs rewriting to state the reference's per-square answer instead of the shortcut's.
