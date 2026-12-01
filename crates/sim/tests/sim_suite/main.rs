@@ -200,6 +200,7 @@ mod register;
 mod repair;
 mod replay_digest;
 mod revert;
+mod rot;
 mod routing;
 mod scent_session;
 mod scent_terrain;

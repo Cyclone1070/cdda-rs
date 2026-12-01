@@ -171,6 +171,15 @@ pub fn install(
         })
         .collect();
     item_registry::set_books(world, &books);
+    // **How long each food keeps**, which is the question rot asks (`item::get_shelf_life`, `item.cpp:8080-8090`): the comestible slot's `spoils`, in turns.
+    let spoils: Vec<(crate::ItemTypeId, i64)> = kinds
+        .iter()
+        .filter_map(|kind| {
+            let comestible = kind.comestible.as_ref()?;
+            Some((item_registry::id_of(world, &kind.id)?, comestible.spoils_in))
+        })
+        .collect();
+    item_registry::set_item_spoils(world, &spoils);
     // **And the use actions**, which are a name lookup rather than a fact about the kind's numbers: `can_use( "JACKHAMMER" )` is how the reference tells a powered digging tool from
     // a plain one, and a flag table cannot answer it.
     let mut actions: Vec<(crate::ItemTypeId, Vec<&str>)> = Vec::new();

@@ -263,6 +263,34 @@ pub fn book_of(world: &World, kind: ItemTypeId) -> Option<BookFacts> {
         .and_then(|books| books.0.get(&kind).cloned())
 }
 
+/// How long each kind keeps before it spoils, in **turns**.
+///
+/// Reference: `item::get_shelf_life` (`item.cpp:8080-8090`): the comestible slot's `spoils`, and nothing for a thing that does not go bad. The number is a slot's
+/// fact, not an identity, so it lives beside [`ItemTypes`] rather than in it.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemSpoils(pub std::collections::BTreeMap<ItemTypeId, i64>);
+
+/// Marks the entity holding the shelf lives.
+#[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
+pub struct TheItemSpoils;
+
+/// Installs how long each kind keeps, replacing whatever was there.
+pub fn set_item_spoils(world: &mut World, spoils: &[(ItemTypeId, i64)]) {
+    let holder = singletons::singleton::<ItemSpoils, TheItemSpoils>(world);
+    world
+        .entity_mut(holder)
+        .insert(ItemSpoils(spoils.iter().copied().collect()));
+}
+
+/// How long a kind keeps, in turns, or zero for one that does not go bad.
+#[must_use]
+pub fn spoils_of(world: &World, kind: ItemTypeId) -> i64 {
+    singletons::holder::<TheItemSpoils>(world)
+        .and_then(|holder| world.get::<ItemSpoils>(holder))
+        .and_then(|spoils| spoils.0.get(&kind).copied())
+        .unwrap_or(0)
+}
+
 /// The kinds that are **seeds**, with the terrain flag each must be planted in. A ripe plant is harvested by finding one of these on the square (`it.is_seed()`,
 /// `activity_item_handling.cpp:1335-1338`), and planting asks the flag (`islot_seed::required_terrain_flag`).
 #[derive(bevy_ecs::component::Component, Debug, Clone, Default)]

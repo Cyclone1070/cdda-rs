@@ -56,6 +56,7 @@ pub mod proficiencies;
 pub mod radiation;
 pub mod regeneration;
 pub mod revive;
+pub mod rot;
 pub mod rotation;
 pub mod run_cost;
 pub mod seeing;
