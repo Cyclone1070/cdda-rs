@@ -79,6 +79,7 @@ pub mod vitamins;
 pub mod weakpoints;
 pub mod weapon_categories;
 pub mod weather;
+pub mod workbenches;
 pub mod zone_types;
 pub mod zones;
 
