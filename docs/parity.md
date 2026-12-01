@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A full bag takes a full bag's room (round 550)
+
+`item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`) adds the contents' own volume through `item_contents::item_size_modifier` (`item_contents.cpp:2673-2680`), and the port had only the weight twin: `containment::weight_of` walked the contents, `volume_of` did not exist, so a pocket's capacity check weighed a nested container by its own shell. `containment::volume_of( world, thing, names, include_contents )` is the twin, recursive like `weight_of`. One test: a bag of 15,000 mL with a 500 mL rock inside answers 15,000 without the contents and 15,500 with them; mutation: flip the switch and both answers are wrong.
+
+**Not ported, declared:** the pocket check still asks a nested container's own volume rather than this one, and the reference's `has_additional_pockets` and collapsed-volume terms are declared.
+
 ## Everything gets a turn older (round 549)
 
 The rot ratio and the temperature rate were in, but nothing advanced the clock they read: `GroundItem.age` was set when a thing was dropped and never moved, so food on the floor (and in a survivor's pack) never ripened. `map::process_items` is the reference's own stage for this (`do_turn.cpp:655-656`: after `process_fields`, before the creatures), so the port gained a `TurnStage::Items` between `Fields` and `Creatures`, and its system adds one turn to **every** `GroundItem`'s age - the 65 F rate, one turn a turn. The test runs two turns on a world holding one item and watches it age to two; mutation: add zero instead of one and it fails.

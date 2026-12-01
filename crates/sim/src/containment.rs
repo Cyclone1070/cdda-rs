@@ -114,6 +114,30 @@ pub fn weight_of(
     total
 }
 
+/// How much room a thing takes, with or without what it holds.
+///
+/// Reference: `item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`): the type's own volume, and - unless `ignore_contents` - the contents' own volume through
+/// `item_contents::item_size_modifier` (`item_contents.cpp:2673-2680`). The port's [`weight_of`] is the same shape for mass; this is the twin it was missing, and it is
+/// what a pocket's capacity check should weigh a nested container by.
+#[must_use]
+pub fn volume_of(
+    world: &World,
+    thing: Entity,
+    names: &crate::item_registry::ItemNames,
+    include_contents: bool,
+) -> i64 {
+    let Some(held) = world.get::<GroundItem>(thing) else {
+        return 0;
+    };
+    let mut total = i64::from(names.volume_of(held.kind)) * i64::from(held.charges.max(1));
+    if include_contents {
+        for inside in contents_of(world, thing) {
+            total += volume_of(world, inside, names, true);
+        }
+    }
+    total
+}
+
 /// Empties a container onto a square and answers how many things came out.
 ///
 /// Reference: `item_contents::spill_contents( pos )` (`item_contents.cpp:1228-1237`), which walks the pockets and spills each one that is not marked `_no_unload`. The port walks the container's

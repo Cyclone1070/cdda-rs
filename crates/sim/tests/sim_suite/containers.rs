@@ -701,3 +701,42 @@ fn a_pocket_holds_a_liquid_only_if_it_is_watertight() {
         "**a solid goes into a leaky pocket**"
     );
 }
+
+/// **What a container holds takes room with it**, which is the twin of the weight rule.
+///
+/// Reference: `item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`) adds `item_contents::item_size_modifier` (`item_contents.cpp:2673-2680`) unless it is told not
+/// to, so a full bag is bigger than an empty one.
+#[test]
+fn a_container_takes_the_room_of_what_it_holds() {
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &["backpack", "rock"].map(|id| cdda_sim::item_registry::Kind {
+            id,
+            volume_ml: if id == "rock" { 500 } else { 15_000 },
+            weight_g: if id == "rock" { 1_000 } else { 800 },
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 1.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }),
+    );
+    let names = cdda_sim::item_registry::snapshot(&mut world);
+    let bag_kind = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the bag");
+    let rock_kind = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
+    let bag = cdda_sim::drop_item(&mut world, (0, 0), bag_kind, 1);
+    let rock = cdda_sim::drop_item(&mut world, (0, 0), rock_kind, 1);
+    assert!(cdda_sim::containment::put_inside(&mut world, rock, bag));
+    assert_eq!(
+        cdda_sim::containment::volume_of(&world, bag, &names, false),
+        15_000,
+        "**the bag alone**"
+    );
+    assert_eq!(
+        cdda_sim::containment::volume_of(&world, bag, &names, true),
+        15_500,
+        "**and the rock inside takes its room with it**"
+    );
+}
