@@ -32,3 +32,25 @@ pub fn rot_of(world: &World, item: Entity) -> f32 {
     };
     relative_rot(ground.age, spoils_of(world, ground.kind))
 }
+
+/// How much rot an hour at a given temperature gives a food: `item::calc_hourly_rotpoints_at_temp` (`item.cpp:8184-8203`).
+///
+/// 3,600 rot points an hour at 65 F (18.3 C); the rate doubles every 16 F warmer and halves every 16 F colder; from 38 F down to 32 F it is a
+/// straight line to zero; at or below freezing it is zero; and above 105 F it stops climbing (about 20,364.67 an hour). The reference speaks
+/// Fahrenheit and the port's weather speaks Celsius, so the branch points are its Fahrenheit numbers and only the argument is converted.
+#[must_use]
+pub fn hourly_rotpoints_at_temp(celsius: f32) -> f32 {
+    let fahrenheit = celsius * 9.0 / 5.0 + 32.0;
+    let freezing = 32.0;
+    let dropoff = 38.0;
+    let max_rot_temp = 105.0;
+    if fahrenheit <= freezing {
+        0.0
+    } else if fahrenheit < dropoff {
+        600.0 * (-27.0f32 / 16.0).exp2() * (fahrenheit - freezing)
+    } else if fahrenheit < max_rot_temp {
+        3_600.0 * ((fahrenheit - 65.0) / 16.0).exp2()
+    } else {
+        3_600.0 * ((max_rot_temp - 65.0) / 16.0).exp2()
+    }
+}

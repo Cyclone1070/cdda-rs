@@ -8,7 +8,7 @@
 
 use bevy_ecs::prelude::*;
 use cdda_sim::item_registry::set_item_spoils;
-use cdda_sim::rot::{relative_rot, rot_of};
+use cdda_sim::rot::{hourly_rotpoints_at_temp, relative_rot, rot_of};
 use cdda_sim::{GroundItem, ItemTypeId, drop_item};
 
 #[test]
@@ -71,5 +71,57 @@ fn the_install_fills_the_shelf_lives_from_the_game_s_data() {
         cdda_sim::item_registry::spoils_of(&world, rock),
         0,
         "a rock does not spoil"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The temperature the rot runs at: `item::calc_hourly_rotpoints_at_temp` (`item.cpp:8184-8203`).
+// ---------------------------------------------------------------------------
+
+/// 65 F, the reference's own anchor, in the Celsius the port's weather speaks.
+const AT_65_F: f32 = 18.333_336;
+
+#[test]
+fn sixty_five_fahrenheit_gives_one_rot_point_a_second() {
+    assert!(
+        (hourly_rotpoints_at_temp(AT_65_F) - 3_600.0).abs() < 1.0,
+        "3,600 rot points an hour, which is one a second"
+    );
+}
+
+#[test]
+fn every_sixteen_fahrenheit_warmer_doubles_the_rate() {
+    let at_65 = hourly_rotpoints_at_temp(AT_65_F);
+    let at_81 = hourly_rotpoints_at_temp(27.222_225);
+    assert!(
+        (at_81 / at_65 - 2.0).abs() < 0.01,
+        "16 F warmer doubles it: {at_81} vs {at_65}"
+    );
+}
+
+#[test]
+fn freezing_stops_the_rot() {
+    assert_eq!(hourly_rotpoints_at_temp(0.0), 0.0, "at 32 F");
+    assert_eq!(hourly_rotpoints_at_temp(-10.0), 0.0, "and below it");
+}
+
+#[test]
+fn above_a_hundred_and_five_fahrenheit_the_rate_is_flat() {
+    let at_105 = hourly_rotpoints_at_temp(40.555_557);
+    let hotter = hourly_rotpoints_at_temp(60.0);
+    assert!((hotter - at_105).abs() < 0.01, "the rate stops climbing");
+    assert!(
+        (at_105 - 3_600.0 * 2.0f32.powf(2.5)).abs() < 1.0,
+        "the ceiling is 3,600 * 2^2.5, about 20,364.67"
+    );
+}
+
+#[test]
+fn between_freezing_and_the_dropoff_the_whole_rate_is_linear() {
+    // 35 F sits between freezing (32) and the dropoff (38): 600 * 2^(-27/16) * (35 - 32).
+    let at_35 = hourly_rotpoints_at_temp(1.666_666_7);
+    assert!(
+        (at_35 - 600.0 * (-27.0f32 / 16.0).exp2() * 3.0).abs() < 0.5,
+        "the short linear run to zero at freezing"
     );
 }

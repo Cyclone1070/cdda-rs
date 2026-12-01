@@ -12,13 +12,19 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The rate the rot runs at (round 547)
+
+`item::calc_rot` multiplies its accumulation by `calc_hourly_rotpoints_at_temp(temp)` (`item.cpp:8184-8203`): 3,600 rot points an hour at 65 F (18.3 C), doubling every 16 F warmer and halving every 16 F colder, a straight line from 38 F down to 32 F, zero at or below freezing, and flat above 105 F (about 20,364.67 an hour). The port's weather already speaks Celsius, so `rot::hourly_rotpoints_at_temp` converts once and keeps the reference's Fahrenheit branch points; five tests: the 65 F anchor, the doubling, freezing, the 105 F ceiling, and the short linear run.
+
+**Not ported, declared:** the per-square temperature that would feed the rate each turn, and the rot-away and spoilage products.
+
 ## How rotten the food is (round 546)
 
 The declared eating gap was rot. `item::get_relative_rot` (`item.cpp:8092-8098`) is `rot / get_shelf_life`; `item::get_shelf_life` (`item.cpp:8080-8090`) is the comestible slot's `spoils`, and nothing for a thing that does not go bad. The port's `GroundItem.age` is the turns the thing has lain there, and the loader already carried `Comestible.spoils_in` in turns - the number was in the data and unused.
 
 `rot::relative_rot(age, spoils)` is the ratio, unclamped past 1.0 the way the reference leaves it; `rot_of(world, item)` reads the item's age and its kind's shelf life from a new `ItemSpoils` table (`item_registry`), which `item_data::install` fills from the comestible slot of every kind. Four tests: half a shelf life is half rotten, a zero shelf life never rots, the age on the square sets the ratio, and the install's corpus gate (meat keeps 86,400 turns, a rock never spoils). Mutation: drop the zero-shelf-life guard and the never-rots test fails.
 
-**Not ported, declared:** the temperature that `item::calc_rot` (`item.cpp:8205-8244`) scales the accumulation by, and the rot-away and spoilage products that follow it.
+**Not ported, declared:** the per-square temperature that feeds the rate (the rate itself is in, round 547) and the rot-away and spoilage products that follow it.
 
 ## A serving inside a container is drunk from it (round 545)
 
