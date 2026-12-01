@@ -680,12 +680,22 @@ pub fn begin_craft(
     let batch = batch.max(1);
     // Reference: `recipe::batch_time` at full speed with no assistants - a recipe that benefits from batching takes less than `time * batch`, and the port
     // multiplied and never asked, which over-charged every one of the data's 1,148 batching recipes.
+    // **The pain term**, gated by the recipe's own flag: `pain_multi` is `rec.has_flag( flag_AFFECTED_BY_PAIN ) ? max( 0, 1 - perceived_pain / 100 ) : 1`
+    // (`crafting.cpp:303-320`). The port reads the creature's `Pain`; the painkiller subtraction is declared.
+    let pain_factor = if recipe.flags.iter().any(|flag| flag == "AFFECTED_BY_PAIN") {
+        let pain = world
+            .get::<crate::creature::Pain>(crafter)
+            .map_or(0, |pain| pain.0);
+        f64::from(crate::crafting::pain_speed_multiplier(pain))
+    } else {
+        1.0
+    };
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,
         recipe.batch_rscale,
         f64::from(recipe.batch_rsize),
-        1.0,
+        pain_factor,
         0,
     );
     let Ok(moves_left) = i32::try_from(moves) else {

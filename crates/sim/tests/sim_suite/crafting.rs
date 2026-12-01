@@ -2536,3 +2536,48 @@ fn a_proficiency_the_crafter_lacks_makes_the_craft_slower() {
         "the recipe's own time with it"
     );
 }
+
+/// **A recipe that minds the pain slows a pained crafter down.** Reference: `crafting_speed_multiplier` multiplies in
+/// `pain_multi = rec.has_flag( flag_AFFECTED_BY_PAIN ) ? std::max( 0.0f, 1.0f - ( get_perceived_pain() / 100.0f ) ) : 1.0f` (`crafting.cpp:303-320`), and
+/// `batch_time` divides the recipe's time by the product.
+#[test]
+fn a_recipe_that_minds_the_pain_takes_longer_for_a_pained_crafter() {
+    let mut world = World::new();
+    let pained = spawn_creature(&mut world, "the pained", (0, 0, 0));
+    let unmoved = spawn_creature(&mut world, "the unmoved", (1, 0, 0));
+    world
+        .entity_mut(pained)
+        .insert(cdda_sim::creature::Pain(50));
+    world
+        .entity_mut(unmoved)
+        .insert(cdda_sim::creature::Pain(50));
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut mindful = recipe(10_000, "rag", 2);
+    mindful.flags.push("AFFECTED_BY_PAIN".to_owned());
+    assert!(matches!(
+        begin_craft(&mut world, pained, &mindful, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        world
+            .get::<Doing>(pained)
+            .expect("the craft is under way")
+            .moves_left,
+        20_000,
+        "fifty pain halves the speed, so ten thousand moves become twenty thousand"
+    );
+    let mut plain = recipe(10_000, "rag", 2);
+    plain.id = "plain_recipe".to_owned();
+    assert!(matches!(
+        begin_craft(&mut world, unmoved, &plain, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        world
+            .get::<Doing>(unmoved)
+            .expect("the craft is under way")
+            .moves_left,
+        10_000,
+        "a recipe without the flag ignores the pain"
+    );
+}

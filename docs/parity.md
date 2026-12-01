@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A pained crafter works slower, unless the recipe does not care (round 562)
+
+`begin_craft` passed a flat `1.0` into `batch_time_moves`; the reference's `crafting_speed_multiplier` multiplies four factors, and the pain one is `rec.has_flag( flag_AFFECTED_BY_PAIN ) ? max( 0, 1 - perceived_pain / 100 ) : 1` (`crafting.cpp:303-320`). The port now reads the flags it loaded in round 561 and the creature's `Pain`, halves the speed at fifty pain, and leaves a recipe without the flag at full speed. One test: ten thousand moves become twenty thousand for a pained crafter on a flag-carrying recipe, and stay ten thousand for the same pain on a plain one; mutation: passing `1.0` fails it.
+
+**Declared:** the reference's `get_perceived_pain()` subtracts painkillers, which the port does not model; the other three factors (moral, lighting, limb) are not yet read and stay at one - the assembly's remaining work.
+
 ## The flags that change a craft's speed are in the data (round 561)
 
 The craft-speed assembly needs four recipe flags the dump did not carry - `CRAFT_IN_DARKNESS`, `BLIND_EASY`, `BLIND_HARD` (the lighting ladder, `crafting.cpp:170-207`) and `AFFECTED_BY_PAIN` (the pain term, `:303-320`) - and `recipe::flags` is **private**, so the harness asks the public `has_flag` (`recipe.h:266`) for exactly those four names. The loader keeps them as `Recipe.flags`. The pinned dump: **189 flagged recipes, 89 `BLIND_EASY`, 100 `BLIND_HARD`, none carrying the other two**; `pebble` is a blind-easy recipe. One test pins the counts and the names; mutation: an empty `flags` list fails it.
