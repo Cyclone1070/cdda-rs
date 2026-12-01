@@ -44332,3 +44332,15 @@ at midnight, and **more than a hundred** at noon. Same squares, same terrain, on
 
 `docs/05-roadmap.md`'s P2 status is refreshed to match: light is **done and pinned**, vision and the field half of sight are ported, and what remains is light **across z-levels**, the
 per-turn state hash gate, and a weather **transition** session.
+
+## A floor above does not cover a square yet (round 524)
+
+Attempted: make the sun read the store's own **z-levels**, so a square with a solid floor at `z + 1` is a square under a roof. The rule is the reference's (`lightmap.cpp:390-400` reads the
+level above's transparency and floor), and the store has the squares - `square::set_terrain(world, (3, 3, 1), SOLID_TERRAIN)` spawns one.
+
+**The measurement said no**: with a ceiling over (3, 3) and open sky over (8, 8), `cast_sunlight_with` at noon gives **112.889 on both** - the whole-level shortcut is still taken, so neither
+square is treated as roofed. Both edits were made in the right places (the two `indoors` loops) and neither changed the answer, which means the roof that decides the regime is **not** decided
+by that vector at all in this path.
+
+Reverted rather than left half-wired. The next round's question is exact: **which input decides `fully_outside` in `run_sunlight_layers`' second step** - the answer decides where a real
+ceiling has to be written.
