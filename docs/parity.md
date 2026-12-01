@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Everything gets a turn older (round 549)
+
+The rot ratio and the temperature rate were in, but nothing advanced the clock they read: `GroundItem.age` was set when a thing was dropped and never moved, so food on the floor (and in a survivor's pack) never ripened. `map::process_items` is the reference's own stage for this (`do_turn.cpp:655-656`: after `process_fields`, before the creatures), so the port gained a `TurnStage::Items` between `Fields` and `Creatures`, and its system adds one turn to **every** `GroundItem`'s age - the 65 F rate, one turn a turn. The test runs two turns on a world holding one item and watches it age to two; mutation: add zero instead of one and it fails.
+
+The same edit removed a second declaration of the stage order that had grown beside `TurnStage::ORDER`: `order()` repeated the list, and the new stage proved it, because the schedule ran nine stages while the gate read eight. `order()` now returns `ORDER`.
+
+**Not ported, declared:** the temperature scaling of the accumulation (a colder square ages a thing more slowly), the rot-away and its products, and ageing for things that are not `GroundItem`s yet.
+
 ## A serving deeper in the chain is still reachable (round 548)
 
 The declared remainder of round 545 was the **nested** chain: the serving search stopped one container down, so a jar in a crate on the floor was invisible to the eat path while the reference's `item_location` can point anywhere in the chain. The search is now recursive through the contents of the square's items (depth-capped at eight, because a chain built by a bug must not take the process down), and the charge is still spent on the content. One test: a jar inside a crate, both on the square, with a two-charge serving inside the jar - the serving is found two levels down, one charge is spent, and both containers stay. Mutation: drop the recursive call and the test fails.

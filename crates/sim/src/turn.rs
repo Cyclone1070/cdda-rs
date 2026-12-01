@@ -36,6 +36,11 @@ pub enum TurnStage {
     Vehicles,
     /// Every field takes its turn: fires, incendiaries, gases, then ageing.
     Fields,
+    /// Every thing in the world gets a turn older.
+    ///
+    /// Reference: `map::process_items` runs after the fields and before the creatures (`do_turn.cpp:655-656`), and an item's rot clock advances inside it
+    /// (`item::process_internal`); the port keeps that clock as [`crate::GroundItem::age`].
+    Items,
     /// Every creature banks its speed and takes its step.
     ///
     /// Reference: `game::monmove` runs inside the turn, after the fields have had theirs and before the
@@ -50,13 +55,14 @@ impl TurnStage {
     ///
     /// Reference: `do_turn.cpp:642-655`, whose own comments depend on the sequence. A port that let the order live in the shape of a tuple literal would have nothing to check
     /// it against.
-    pub const ORDER: [Self; 8] = [
+    pub const ORDER: [Self; 9] = [
         Self::Scheduled,
         Self::Scent,
         Self::Sounds,
         Self::Falling,
         Self::Vehicles,
         Self::Fields,
+        Self::Items,
         Self::Creatures,
         Self::Light,
     ];
@@ -146,6 +152,7 @@ pub const STAGES: &[Stage] = &[
     ("falling", falling_stage, TurnStage::Falling),
     ("vehicles", vehicles_stage, TurnStage::Vehicles),
     ("fields", fields_stage, TurnStage::Fields),
+    ("items", items_stage, TurnStage::Items),
     ("needs", needs_stage, TurnStage::Creatures),
     ("digest", digest_stage, TurnStage::Creatures),
     // **Steps happen before the monsters act**, and inside the creatures stage, because `do_turn.cpp`'s creature phase is where every creature spends its turn - a survivor's
@@ -526,6 +533,19 @@ fn fields_stage(world: &mut World) {
     singletons::put_rolls(world, rolls);
 }
 
+/// **Every thing in the world gets a turn older.**
+///
+/// Reference: `map::process_items` runs after the fields and before the creatures (`do_turn.cpp:655-656`), and an item's rot clock advances inside it
+/// (`item::process_internal`); the port keeps that clock as [`crate::GroundItem::age`]. This is the 65 F rate, one turn a turn; the temperature that
+/// `crate::rot::hourly_rotpoints_at_temp` gives is not applied yet.
+fn items_stage(world: &mut World) {
+    note(world, TurnStage::Items);
+    let mut query = world.query::<&mut crate::GroundItem>();
+    for mut item in query.iter_mut(world) {
+        item.age = item.age.saturating_add(1);
+    }
+}
+
 /// Burns the creatures standing in fire, once a turn.
 ///
 /// Reference: the fire field's own creature work runs in `map::process_fields_in_submap` (`map_field.cpp:1626-1702`), which is the same pass that ages the fields - so the port runs it
@@ -580,18 +600,12 @@ fn light_stage(world: &mut World) {
 
 impl TurnStage {
     /// The stages in the order they run, for a reader that wants to check the schedule.
+    ///
+    /// **The declaration is [`Self::ORDER`]**, not a copy of it: this used to repeat the list, so a stage added to one and not the other made the schedule and the gate that
+    /// guards it disagree.
     #[must_use]
-    pub fn order() -> [Self; 8] {
-        [
-            Self::Scheduled,
-            Self::Scent,
-            Self::Sounds,
-            Self::Falling,
-            Self::Vehicles,
-            Self::Fields,
-            Self::Creatures,
-            Self::Light,
-        ]
+    pub fn order() -> [Self; 9] {
+        Self::ORDER
     }
 }
 

@@ -37,6 +37,9 @@ fn the_declared_order_is_the_one_the_reference_names() {
             // Vehicles move after the ground has settled under them and before the fields act: `do_turn.cpp:653-655` runs `process_falling`, `vehmove`, `process_fields`.
             TurnStage::Vehicles,
             TurnStage::Fields,
+            // The world's things age after the fields have acted and before the creatures take their step: `do_turn.cpp:655-656` runs
+            // `process_fields` then `process_items`.
+            TurnStage::Items,
             TurnStage::Creatures,
             TurnStage::Light,
         ],
@@ -128,5 +131,37 @@ fn a_step_asked_for_before_a_turn_is_taken_during_it() {
     assert!(
         world.get::<cdda_sim::walk::WantsToStep>(walker).is_none(),
         "and the wish is spent, so a turn does not repeat it"
+    );
+}
+
+#[test]
+fn an_item_lying_in_the_world_gets_a_turn_older() {
+    let mut world = World::new();
+    let item = cdda_sim::drop_item(&mut world, (2, 2), cdda_sim::ItemTypeId(1), 1);
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(item)
+            .expect("the item is on the square")
+            .age,
+        0,
+        "a fresh thing has lain there no time at all"
+    );
+    run_turn(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(item)
+            .expect("the item is on the square")
+            .age,
+        1,
+        "one turn older"
+    );
+    run_turn(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(item)
+            .expect("the item is on the square")
+            .age,
+        2,
+        "two turns older"
     );
 }
