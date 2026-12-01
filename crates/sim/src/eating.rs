@@ -180,3 +180,141 @@ impl ComestibleType {
         }
     }
 }
+
+/// One bite in progress: the serving the eater is part-way through, kept as a component rather than in the activity.
+///
+/// Reference: the state `consume_activity_actor` carries while it runs (`activity_actor.cpp:3600-3670`), which is the item's location and the serving it will consume at the finish.
+/// The port stores the *facts* rather than the item pointer, because the item is an entity and the facts are what the summary is built from.
+#[derive(Component, Debug, Clone)]
+pub struct Consuming {
+    /// Where the food lies.
+    pub square: (i32, i32),
+    /// What it is.
+    pub kind: ItemTypeId,
+    /// Its weight, in grams.
+    pub weight_g: i64,
+    /// Its volume, in millilitres.
+    pub volume_ml: i64,
+    /// How many of it make one bite.
+    pub count: i64,
+    /// Its quench, in five-millilitre units.
+    pub quench: i32,
+    /// Its stated nutrition, in kilocalories.
+    pub stated_kcal: i64,
+    /// Its stated vitamins, as RDA percentages.
+    pub vitamins: BTreeMap<String, i32>,
+    /// Its flags, which the summary reads.
+    pub flags: BTreeSet<String>,
+    /// How rotten it is, relative to its shelf life.
+    pub relative_rot: f32,
+    /// The eater's diet.
+    pub diet: Diet,
+    /// How many charges one serving spends.
+    pub charges_to_use: i32,
+}
+
+/// Starts eating one serving, spending the consume time before anything is swallowed.
+///
+/// Reference: `consume_activity_actor::start` (`activity_actor.cpp:3671-3700`): `will_eat` decides whether it can start at all, and the moves are
+/// `to_moves<int>( get_consume_time( item ) )` - a hundred moves a second.
+///
+/// # Errors
+///
+/// [`EatError::NotThere`] when the item is not on the square or has no charges, [`EatError::NotFood`] when its summary is empty, and
+/// [`EatError::NoBody`] when the eater has no body.
+pub fn begin_eating(
+    world: &mut World,
+    eater: Entity,
+    item: Entity,
+    serving: &Serving<'_>,
+    comest: ComestibleType,
+    type_volume_ml: i64,
+    registry: &BTreeMap<String, Vitamin>,
+) -> Result<(), EatError> {
+    let Some(stack) = world.get::<crate::GroundItem>(item).cloned() else {
+        return Err(EatError::NotThere);
+    };
+    if stack.kind != serving.kind || stack.charges <= 0 {
+        return Err(EatError::NotThere);
+    }
+    if world.get::<Needs>(eater).is_none() {
+        return Err(EatError::NoBody);
+    }
+    let summary = food_summary(
+        &serving.facts,
+        serving.flags,
+        serving.relative_rot,
+        serving.diet,
+        registry,
+    );
+    if summary.water_ml == 0
+        && summary.solids_ml == 0
+        && summary.calories == 0
+        && summary.vitamins.is_empty()
+    {
+        return Err(EatError::NotFood);
+    }
+    let eat_verb = serving.flags.contains("USE_EAT_VERB");
+    let seconds = consume_seconds(
+        serving.facts.volume_ml,
+        type_volume_ml,
+        stack.charges,
+        comest,
+        eat_verb,
+    );
+    let moves = seconds.saturating_mul(100);
+    world.entity_mut(eater).insert(crate::creature::Doing {
+        activity: "consume".to_owned(),
+        moves_left: moves,
+        basis: crate::creature::Basis::Time,
+        moves_total: moves,
+        subject: Some(item),
+    });
+    world.entity_mut(eater).insert(Consuming {
+        square: serving.square,
+        kind: serving.kind,
+        weight_g: serving.facts.weight_g,
+        volume_ml: serving.facts.volume_ml,
+        count: serving.facts.count,
+        quench: serving.facts.quench,
+        stated_kcal: serving.facts.stated_kcal,
+        vitamins: serving.facts.stated_vitamins.clone(),
+        flags: serving.flags.clone(),
+        relative_rot: serving.relative_rot,
+        diet: serving.diet,
+        charges_to_use: serving.charges_to_use,
+    });
+    Ok(())
+}
+
+/// Finishes a bite: the serving is swallowed and its charge spent. Reference: `consume_activity_actor::finish` (`activity_actor.cpp:3704-3730`).
+pub(crate) fn finish_consuming(world: &mut World, eater: Entity, _subject: Option<Entity>) {
+    let Some(consuming) = world.get::<Consuming>(eater).cloned() else {
+        return;
+    };
+    world.entity_mut(eater).remove::<Consuming>();
+    let facts = ItemFacts {
+        weight_g: consuming.weight_g,
+        volume_ml: consuming.volume_ml,
+        count: consuming.count,
+        quench: consuming.quench,
+        stated_kcal: consuming.stated_kcal,
+        stated_vitamins: &consuming.vitamins,
+    };
+    let serving = Serving {
+        square: consuming.square,
+        kind: consuming.kind,
+        facts,
+        flags: &consuming.flags,
+        relative_rot: consuming.relative_rot,
+        diet: consuming.diet,
+        charges_to_use: consuming.charges_to_use,
+    };
+    let registry = crate::vitamin_registry::vitamins_of(world);
+    let _ = eat_a_serving(world, eater, &serving, &registry);
+}
+
+/// Gives up on a bite: nothing was swallowed and nothing was spent. Reference: `consume_activity_actor`'s cancellation, which is the item staying where it is.
+pub(crate) fn cancel_consuming(world: &mut World, eater: Entity, _subject: Option<Entity>) {
+    world.entity_mut(eater).remove::<Consuming>();
+}

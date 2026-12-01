@@ -384,3 +384,118 @@ fn the_comestible_slot_says_food_or_drink_and_the_rule_reads_it() {
     assert_eq!(meat, Some(ComestibleType::Food), "meat is food");
     assert_eq!(water, Some(ComestibleType::Drink), "water is a drink");
 }
+
+// ---------------------------------------------------------------------------
+// The bite takes time on the turn, and an interruption before the swallow spends nothing.
+// ---------------------------------------------------------------------------
+
+fn begin_meat(
+    world: &mut World,
+    creature: bevy_ecs::entity::Entity,
+    item: bevy_ecs::entity::Entity,
+    registry: &BTreeMap<String, cdda_content::vitamins::Vitamin>,
+) {
+    let stated = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&stated);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(1),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    cdda_sim::eating::begin_eating(
+        world,
+        creature,
+        item,
+        &serving,
+        cdda_sim::eating::ComestibleType::Food,
+        0,
+        registry,
+    )
+    .expect("a bite starts");
+}
+
+fn stomach_of(world: &bevy_ecs::world::World, creature: bevy_ecs::entity::Entity) -> i64 {
+    world
+        .get::<cdda_sim::body::Needs>(creature)
+        .map_or(0, |body| body.stomach.contains_ml())
+}
+
+#[test]
+fn eating_takes_the_consume_time_before_the_swallow() {
+    use cdda_sim::creature::{Basis, Doing};
+
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let item = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let registry = BTreeMap::new();
+    begin_meat(&mut world, creature, item, &registry);
+
+    let doing = world.get::<Doing>(creature).expect("busy");
+    assert_eq!(doing.activity, "consume");
+    assert_eq!(
+        doing.moves_total, 5_000,
+        "250 mL at 5 mL/s is 50 s, a hundred moves a second"
+    );
+    assert_eq!(doing.moves_left, 5_000);
+    assert_eq!(doing.basis, Basis::Time);
+    assert_eq!(doing.subject, Some(item));
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        1,
+        "nothing spent yet"
+    );
+    assert_eq!(stomach_of(&world, creature), 0, "nothing swallowed yet");
+
+    for _ in 0..50 {
+        cdda_sim::turn::run_turn(&mut world);
+    }
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        0,
+        "the charge is spent at the end"
+    );
+    assert!(
+        stomach_of(&world, creature) > 0,
+        "and the bite is in the stomach"
+    );
+}
+
+#[test]
+fn an_interrupted_meal_spends_nothing() {
+    use cdda_sim::creature::Doing;
+
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let item = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let registry = BTreeMap::new();
+    begin_meat(&mut world, creature, item, &registry);
+    for _ in 0..25 {
+        cdda_sim::turn::run_turn(&mut world);
+    }
+    assert!(
+        cdda_sim::creature::stop_doing(&mut world, creature),
+        "it was busy"
+    );
+    assert!(
+        world.get::<Doing>(creature).is_none(),
+        "the activity is gone"
+    );
+    assert!(
+        world.get::<cdda_sim::eating::Consuming>(creature).is_none(),
+        "and its state with it"
+    );
+    for _ in 0..50 {
+        cdda_sim::turn::run_turn(&mut world);
+    }
+    assert_eq!(
+        count_on_square(&mut world, (5, 5), ItemTypeId(1)),
+        1,
+        "nothing was spent"
+    );
+    assert_eq!(stomach_of(&world, creature), 0, "and nothing was swallowed");
+}

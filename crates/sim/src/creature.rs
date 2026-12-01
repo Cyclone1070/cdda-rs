@@ -677,6 +677,7 @@ pub const FINISHERS: &[(&str, Finish)] = &[
     ("wear", finish_wearing),
     ("butcher", finish_butchering),
     ("read", finish_reading),
+    ("consume", crate::eating::finish_consuming),
 ];
 
 /// Reference: `read_activity_actor::finish` (`activity_actor.cpp:1748-1760`), which practises the book's skill through `read_book`.
@@ -942,6 +943,7 @@ pub const CANCELLERS: &[(&str, Finish)] = &[
     ("wear", cancel_nothing),
     ("butcher", cancel_butchering),
     ("read", cancel_reading),
+    ("consume", crate::eating::cancel_consuming),
 ];
 
 /// Reference: `butchery`'s cancellation - the work comes off the body and nothing is consumed, because nothing had been until the finish.
