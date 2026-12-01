@@ -2648,20 +2648,31 @@ mod tests {
     /// baseline needs to be worth having: it has **frames in it**, and replaying it produces **none of the differences** the gate reports.
     #[test]
     fn a_scripted_walk_replays_cell_for_cell() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../corpus/frames")
-            .join(format!("{}.txt", crate::frames::SESSIONS[0].name));
-        let recorded = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-            panic!("**the baseline is missing, so the gate has nothing to compare**: {error}")
-        });
-        let recorded = crate::frames::frames_of(&recorded);
-        let produced = crate::frames::of_the_session();
-        assert_eq!(recorded.len(), 4, "**four frames were recorded**");
-        let differences = crate::frames::differences(&recorded, &produced);
-        assert!(
-            differences.is_empty(),
-            "**the walk replays exactly**: {differences:#?}"
-        );
+        let mut total = 0;
+        for session in crate::frames::SESSIONS {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../corpus/frames")
+                .join(format!("{}.txt", session.name));
+            let recorded = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+                panic!("**the baseline is missing, so the gate has nothing to compare**: {error}")
+            });
+            let recorded = crate::frames::frames_of(&recorded);
+            assert_eq!(
+                recorded.len(),
+                session.turns,
+                "**every turn of `{}` was recorded**",
+                session.name
+            );
+            let differences =
+                crate::frames::differences(&recorded, &crate::frames::of_session(session));
+            assert!(
+                differences.is_empty(),
+                "**`{}` replays exactly**: {differences:#?}",
+                session.name
+            );
+            total += recorded.len();
+        }
+        assert_eq!(total, 8, "**two sessions, four frames each**");
     }
 
     /// **A world of open sky is dark at midnight and drawn at noon**, which is the window's light rule end to end: the same squares, the same terrain, and the only difference the hour.

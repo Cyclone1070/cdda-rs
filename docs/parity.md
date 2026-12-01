@@ -44369,3 +44369,16 @@ non-vacuity clause: a digest that never moved would make the first half true and
 The frame gate's session is a named `Session` rather than a tuple literal, the baseline lives at `corpus/frames/<name>.txt`, and `cdda-cli frames <name> --record` writes that one. The **south** walk is
 defined but **not** in `SESSIONS`: its baseline and the replay disagreed on the first turn (a viewer at `(1164, 853)` where the walk put them at `(1165, 852)`) and the difference was not understood in
 the time available, so it stays out rather than landing as a red gate. The east walk is recorded and replays exactly.
+
+## The south walk was never broken (round 527)
+
+Round 526 left the south session out because its baseline and its replay disagreed on the first turn. The disagreement was **the test's own mistake**, not the walk's: the test still read `corpus/frames/session.txt`
+- a **stale** baseline recorded before the sessions were named - while the world replayed the **east** walk. Once the baseline has a name, both agree:
+
+| session | first frame | result |
+|---|---|---|
+| east | `at 1165 852` | replays exactly |
+| south | `at 1164 853` | replays exactly |
+
+So the frame gate now covers **two independent trajectories**: east leaves the player's own chunk and south walks into the rooms the mapgen drew, four frames each, and the test requires **eight** frames
+to be recorded and replayed with no differences. `of_the_session` (a one-session shortcut) was deleted rather than left behind: the dead-rules ledger caught it on the next full gate, which is what that ledger is for.

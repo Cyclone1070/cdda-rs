@@ -38,13 +38,22 @@ pub struct Session {
 ///
 /// They live here rather than in the binary because the gate and the recorder must agree on a session to a character - a baseline recorded from a different walk would compare the frames of
 /// two different games and call the difference a regression.
-pub const SESSIONS: [Session; 1] = [Session {
-    name: "east",
-    seed: 9,
-    direction: (1, 0),
-    turns: 4,
-    radius: 6,
-}];
+pub const SESSIONS: [Session; 2] = [
+    Session {
+        name: "east",
+        seed: 9,
+        direction: (1, 0),
+        turns: 4,
+        radius: 6,
+    },
+    Session {
+        name: "south",
+        seed: 9,
+        direction: (0, 1),
+        turns: 4,
+        radius: 6,
+    },
+];
 
 /// Draws one session, from a freshly generated world.
 #[must_use]
@@ -60,12 +69,6 @@ pub fn of_session(session: Session) -> Vec<Frame> {
         session.turns,
         session.radius,
     )
-}
-
-/// Draws the first session, which is the one the binary records by default.
-#[must_use]
-pub fn of_the_session() -> Vec<Frame> {
-    of_session(SESSIONS[0])
 }
 
 /// Draws a scripted walk as frames: one per turn, each from the viewer's own centre.
