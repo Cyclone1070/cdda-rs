@@ -769,3 +769,29 @@ fn a_box_holding_a_rock_takes_the_rock_s_room_too() {
         "two hundred fit in two hundred and fifty"
     );
 }
+
+/// **A box that holds a rock weighs the rock too.** Reference: `item::weight` (`item.cpp:7229`) sums the contents, and the pocket's weight check asks that number, so a
+/// box carrying a rock is a hundred grams and not fifty.
+#[test]
+fn a_box_that_holds_a_rock_weighs_the_rock_too() {
+    let mut world = World::new();
+    let weighed = |_: Entity| ItemFacts::solid_weighing(100, 50);
+    let box_entity = box_of(&mut world, 250);
+    let rock = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    insert_into(&mut world, box_entity, rock, weighed).expect("the rock fits");
+    let mut tight = Container::new(250);
+    tight.pockets = vec![cdda_sim::PocketData {
+        weight_capacity_grams: 75,
+        ..cdda_sim::PocketData::of(250)
+    }];
+    let tight_entity = drop_item(&mut world, (5, 5), ItemTypeId(9), 1);
+    world.entity_mut(tight_entity).insert(tight);
+    assert_eq!(
+        insert_into(&mut world, tight_entity, box_entity, weighed),
+        Err(InsertError::TooHeavy {
+            capacity_grams: 75,
+            wanted_grams: 100
+        }),
+        "the box is fifty grams, and the rock inside another fifty"
+    );
+}

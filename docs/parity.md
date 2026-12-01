@@ -12,11 +12,17 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A box that holds a rock weighs the rock too (round 560)
+
+Round 559 wired the volume of a payload's contents into the pocket check and declared the weight half. `with_contents` now returns a thing's facts with **both** the volume and the weight of what it holds added recursively (`item::volume`, `item.cpp:7511-7590`, and `item::weight`, `item.cpp:7229`), and `insert_into` uses it for the payload and for each occupant's room and running weight. One test: a 100 mL / 50 g box carrying a 100 mL / 50 g rock asks for a hundred grams, refused by a pocket whose weight capacity is seventy-five (`TooHeavy { capacity_grams: 75, wanted_grams: 100 }`); mutation: dropping the weight sum lets it in.
+
+**Declared:** the reference's per-charge volume (`item::volume`'s `charges` term) and the collapsed-volume terms beyond the plain sum.
+
 ## A box that holds a rock takes the rock's room (round 559)
 
 Round 550 taught `containment::volume_of` to add the contents; the **pocket check** still asked a payload's own shell (`insert_into` summed `facts_of(entity).volume_ml`), so a bag could swallow a full box it could not have held. `insert_into` now computes the payload's room with `held_volume` - its own volume plus what it holds, recursively - and charges each occupant the same way, which is `item::volume( integral, ignore_contents=false )` (`item.cpp:7511-7590`). One test: a hundred-millilitre box carrying a hundred-millilitre rock asks for two hundred - refused by a pocket with a hundred and fifty left (`NotEnoughSpace { remaining_ml: 150, wanted_ml: 200 }`), accepted by an empty two-hundred-fifty. Mutation: passing the shell's volume through lets the tight box in.
 
-**Declared:** the weight half of the occupant accounting still counts the shell (`facts_of`), where the reference's `item::weight` sums the contents too; the caller's facts closure is the reason, and the registry-driven [`crate::containment::weight_of`] is what a names-holding caller can use instead.
+**Declared at the time:** the weight half of the occupant accounting still counted the shell; round 560 closed it with `with_contents`.
 
 ## What a rotten food leaves is in the store (round 558)
 
