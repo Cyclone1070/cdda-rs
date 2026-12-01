@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The flags that change a craft's speed are in the data (round 561)
+
+The craft-speed assembly needs four recipe flags the dump did not carry - `CRAFT_IN_DARKNESS`, `BLIND_EASY`, `BLIND_HARD` (the lighting ladder, `crafting.cpp:170-207`) and `AFFECTED_BY_PAIN` (the pain term, `:303-320`) - and `recipe::flags` is **private**, so the harness asks the public `has_flag` (`recipe.h:266`) for exactly those four names. The loader keeps them as `Recipe.flags`. The pinned dump: **189 flagged recipes, 89 `BLIND_EASY`, 100 `BLIND_HARD`, none carrying the other two**; `pebble` is a blind-easy recipe. One test pins the counts and the names; mutation: an empty `flags` list fails it.
+
+**Declared:** no recipe carries `CRAFT_IN_DARKNESS` or `AFFECTED_BY_PAIN` at this commit, so those two gates can only be exercised synthetically (the sim's `DarkRecipe` tests already pass them in).
+
 ## A box that holds a rock weighs the rock too (round 560)
 
 Round 559 wired the volume of a payload's contents into the pocket check and declared the weight half. `with_contents` now returns a thing's facts with **both** the volume and the weight of what it holds added recursively (`item::volume`, `item.cpp:7511-7590`, and `item::weight`, `item.cpp:7229`), and `insert_into` uses it for the payload and for each occupant's room and running weight. One test: a 100 mL / 50 g box carrying a 100 mL / 50 g rock asks for a hundred grams, refused by a pocket whose weight capacity is seventy-five (`TooHeavy { capacity_grams: 75, wanted_grams: 100 }`); mutation: dropping the weight sum lets it in.

@@ -113,6 +113,12 @@ pub struct Recipe {
     /// Reference: `recipe_proficiency` (`recipe.h:50-61`): `id`, `time_multiplier` (how much faster the craft is with it) and `learning_time_mult` (how long it takes
     /// to learn **by this craft**, defaulting to one). `craft_proficiency_gain` (`crafting.cpp:1036-1090`) divides by the first and multiplies by the second.
     pub proficiencies: Vec<CraftProficiency>,
+    /// The recipe's own flags, which the craft-speed rules ask by name.
+    ///
+    /// Reference: `recipe::has_flag` (`recipe.h:266`) over the flag set the data fills (`recipe.h:349`); `lighting_craft_speed_multiplier` asks `CRAFT_IN_DARKNESS`,
+    /// `BLIND_EASY` and `BLIND_HARD` (`crafting.cpp:170-207`), and the pain term asks `AFFECTED_BY_PAIN` (`crafting.cpp:303-320`). A recipe with none answers an
+    /// empty list.
+    pub flags: Vec<String>,
     /// The container the result is made **in**, when the recipe names one.
     ///
     /// Reference: `contained` and `container` (`recipe.cpp:236-239`): `assign( jo, "contained", ... )`, `assign( jo, "container", ... )`, and `contained |=` the
@@ -203,6 +209,23 @@ fn tools_of(object: &Object) -> Option<Vec<Vec<Tool>>> {
         out.push(inner);
     }
     Some(out)
+}
+
+/// The recipe's own flags, as the data states them.
+///
+/// A flag the speed rules ask by name has to survive loading, because a recipe that ignores pain and one that does not are otherwise the same record.
+fn flags_of(object: &Object) -> Vec<String> {
+    let entries = match member(object, "flags") {
+        Some(Value::Array(entries)) => entries.as_slice(),
+        _ => &[],
+    };
+    entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Value::Str(flag) => Some(flag.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The proficiencies a recipe uses and teaches, as the data states them.
@@ -437,6 +460,7 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
             // The dump answers the question the members cannot: **which item the rule produces**, which is the result for an ordinary recipe and the container for a
             // `contained` one (`create_result`, `recipe.cpp:768-771`). The game's own JSON names the container directly, so both shapes are read here.
             proficiencies: taught_by(object),
+            flags: flags_of(object),
             container: {
                 let dump = match member(object, "made_item") {
                     Some(Value::Str(id))

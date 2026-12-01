@@ -128,6 +128,7 @@ fn a_craft_can_be_finished_without_a_caller_supplying_the_item_table() {
 
     let crafter = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let mut recipe = cdda_content::recipes::Recipe {
+        flags: Vec::new(),
         id: "tie_a_rope".to_owned(),
         result: "rope".to_owned(),
         blacklisted: false,
@@ -385,6 +386,7 @@ fn the_turn_loop_finishes_what_it_started() {
     }
     let names = item_registry::snapshot(&mut world);
     let recipe = cdda_content::recipes::Recipe {
+        flags: Vec::new(),
         id: "tie_a_rope".to_owned(),
         result: "rope".to_owned(),
         blacklisted: false,

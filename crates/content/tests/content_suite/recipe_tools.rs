@@ -13,6 +13,7 @@ fn recipe(
     qualities: Vec<Vec<Quality>>,
 ) -> Recipe {
     Recipe {
+        flags: Vec::new(),
         id: "test".to_owned(),
         result: "thing".to_owned(),
         blacklisted: false,

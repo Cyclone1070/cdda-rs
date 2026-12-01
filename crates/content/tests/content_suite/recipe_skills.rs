@@ -9,6 +9,7 @@ use cdda_content::recipes::{self, Recipe};
 
 fn recipe(skill: &str, difficulty: i32) -> Recipe {
     Recipe {
+        flags: Vec::new(),
         id: "test".to_owned(),
         result: "thing".to_owned(),
         blacklisted: false,

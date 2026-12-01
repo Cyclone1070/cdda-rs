@@ -268,3 +268,52 @@ fn a_recipe_carries_the_proficiencies_it_needs() {
     );
     assert!(!khopesh.proficiencies[0].required, "and the flag says so");
 }
+
+/// **The four flags the craft-speed rules compare** (`crafting.cpp:170-207`, `:303-320`): the lighting ladder asks `CRAFT_IN_DARKNESS`, `BLIND_EASY` and
+/// `BLIND_HARD`, and the pain term asks `AFFECTED_BY_PAIN`. They have to survive the dump, because a recipe that ignores pain and one that does not are otherwise the
+/// same record.
+///
+/// The counts are the data's own: **189 recipes are flagged**, 89 `BLIND_EASY` and 100 `BLIND_HARD`, and no recipe carries the other two names at the pinned commit - the
+/// gate is still worth having, because a loader that dropped the field would take the two blindness ladders with it.
+#[test]
+fn a_recipe_carries_the_flags_that_change_its_speed() {
+    const SPEED_FLAGS: [&str; 4] = [
+        "CRAFT_IN_DARKNESS",
+        "BLIND_EASY",
+        "BLIND_HARD",
+        "AFFECTED_BY_PAIN",
+    ];
+    let (loaded, _) = dump();
+    let count_of = |flag: &str| {
+        loaded
+            .iter()
+            .filter(|recipe| recipe.flags.iter().any(|carried| carried == flag))
+            .count()
+    };
+    assert_eq!(count_of("BLIND_EASY"), 89, "the data's easy-blind recipes");
+    assert_eq!(count_of("BLIND_HARD"), 100, "and its hard-blind ones");
+    assert_eq!(
+        count_of("CRAFT_IN_DARKNESS"),
+        0,
+        "no recipe is craftable in the dark"
+    );
+    assert_eq!(count_of("AFFECTED_BY_PAIN"), 0, "no recipe minds the pain");
+    let pebble = loaded
+        .iter()
+        .find(|recipe| recipe.id == "pebble")
+        .expect("the pebble recipe is in the dump");
+    assert_eq!(
+        pebble.flags,
+        vec!["BLIND_EASY".to_owned()],
+        "the pebble is a blind-easy recipe and nothing else"
+    );
+    for recipe in &loaded {
+        for flag in &recipe.flags {
+            assert!(
+                SPEED_FLAGS.contains(&flag.as_str()),
+                "{} carries {flag}, which the dump does not emit",
+                recipe.id
+            );
+        }
+    }
+}

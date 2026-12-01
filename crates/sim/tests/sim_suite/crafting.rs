@@ -72,6 +72,7 @@ fn names_for(entries: &[(u32, &str)]) -> cdda_sim::item_registry::ItemNames {
 
 fn recipe(time_moves: i64, needs: &str, count: i32) -> Recipe {
     Recipe {
+        flags: Vec::new(),
         batch_rscale: 0.0,
         batch_rsize: 0,
         made_per_batch: 1,
@@ -596,6 +597,7 @@ fn what_fits_no_pocket_lands_at_your_feet() {
 fn a_craft_without_its_tool_does_not_start() {
     use cdda_content::recipes::{Component, Recipe, Tool};
     let recipe = Recipe {
+        flags: Vec::new(),
         id: "test_recipe".to_owned(),
         result: "test_result".to_owned(),
         blacklisted: false,
@@ -670,6 +672,7 @@ fn a_craft_that_needs_a_quality_asks_the_items_that_carry_it() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "hammer")]);
     let recipe = Recipe {
+        flags: Vec::new(),
         id: "pound_a_rag".to_owned(),
         result: "rag".to_owned(),
         blacklisted: false,
@@ -813,6 +816,7 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "battery")]);
     let recipe = Recipe {
+        flags: Vec::new(),
         batch_rscale: 0.0,
         batch_rsize: 0,
         made_per_batch: 1,
