@@ -40,6 +40,12 @@ pub struct Comestible {
     pub parasites: i32,
     /// How long until it rots, in turns; zero means it never does.
     pub spoils_in: i64,
+    /// The monster drawn when it rots away - `rot_spawn.monster` (`rot_spawn_data`, `src/itype.h:135-145`); `mon_null` when the data names none.
+    pub rot_spawn_monster: String,
+    /// The monster group drawn when it rots away - `rot_spawn.group`; `GROUP_NULL` when the data names none.
+    pub rot_spawn_group: String,
+    /// The percent chance the spawn happens - `rot_spawn.chance`; zero when the data says nothing.
+    pub rot_spawn_chance: f64,
     /// The penalty to fun for eating the same thing twice in two days. Defaults to **-1**.
     pub monotony_penalty: i32,
     /// Nutrition in **kilocalories**, as the data writes it.
@@ -186,6 +192,8 @@ pub fn read(
     let mut value = inherited.cloned().unwrap_or_else(|| Comestible {
         tool: "null".to_owned(),
         primary_material: "null".to_owned(),
+        rot_spawn_monster: "mon_null".to_owned(),
+        rot_spawn_group: "GROUP_NULL".to_owned(),
         // `-1` means "not stated", which finalisation turns into 2 or 0 (`src/item_factory.cpp:495-497`). It has to stay distinct from a stated 0.
         monotony_penalty: -1,
         ..Comestible::default()
@@ -209,6 +217,19 @@ pub fn read(
     value.kcal = adjusted_i64(object, "calories", value.kcal);
     if let Some(spoils) = spoils_in(object) {
         value.spoils_in = spoils;
+    }
+    // **What a rotten food leaves behind**: `rot_spawn_data::deserialize` (`src/item.cpp:16200-16206`) reads three members, the two ids defaulting to their nulls and
+    // the chance to zero. `map::rotten_item_spawn` (`map.cpp:8305-8340`) is what draws them, and the port declares that consumer rather than inventing it.
+    if let Some(cdda_json::Value::Object(rot_spawn)) = object.get("rot_spawn") {
+        if let Some(monster) = super::items::string(rot_spawn, "monster") {
+            value.rot_spawn_monster = monster;
+        }
+        if let Some(group) = super::items::string(rot_spawn, "group") {
+            value.rot_spawn_group = group;
+        }
+        if let Some(chance) = super::items::number(rot_spawn, "chance") {
+            value.rot_spawn_chance = chance;
+        }
     }
     if let Some(cooks_like) = super::items::string(object, "cooks_like") {
         value.cooks_like = cooks_like;

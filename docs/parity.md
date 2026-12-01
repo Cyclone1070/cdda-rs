@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## What a rotten food leaves behind is in the data (round 557)
+
+`rot_spawn_data` (`src/itype.h:135-145`) names what a rotten food spawns - a monster or a group, the percent chance, and the amount - and `rot_spawn_data::deserialize` (`src/item.cpp:16200-16206`) reads the keys with `mon_null`, `GROUP_NULL` and zero as the absent answers. The comestible slot read none of it, so the rot-away (round 552) had its products declared and no data behind the declaration. The slot now carries `rot_spawn_monster`, `rot_spawn_group` and `rot_spawn_chance`; two tests: the chicken egg's `{"monster": "mon_chicken_chick", "chance": 70}` and a plain apple's nulls. Mutation: dropping the chance read makes the egg's seventy zero.
+
+**Declared:** the draw itself - `map::rotten_item_spawn` (`map.cpp:8305-8340`) needs the monster spawner - and `rot_spawn_amount`'s range.
+
 ## A proficiency the crafter lacks makes the craft slower (round 556)
 
 `recipe::time_to_craft_moves` (`recipe.cpp:100-106`) is the recipe's `time` times `proficiency_time_maluses` (`recipe.cpp:1069-1076`), the product of the per-proficiency maluses for the ones the crafter lacks (`proficiency_time_malus`, `:1052-1067`): `1 + (time_multiplier - 1) * (1 - (0.5 - 0.5*cos(progress*pi))^2)`, where `progress` is `practised / time to learn`. The craft began at `time_moves` regardless, so a two-times proficiency cost nothing. `proficiencies::progress_of` and `time_malus` are the two rules, `crafting::time_to_craft_moves` multiplies, and `begin_craft` uses it before batching. Two tests: the malus's four points (none, half, mastered, and a multiplier of one), and a craft whose recipe names a two-times proficiency at 20,000 moves without it and 10,000 with it. Mutation: passing `recipe.time_moves` through puts the apprentice back at 10,000.

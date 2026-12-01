@@ -368,3 +368,43 @@ fn every_comestible_has_the_slot_the_reference_has() {
         differing.get(..12).unwrap_or(&differing)
     );
 }
+
+/// **A rotten egg names the chick it hatches.** Reference: `rot_spawn_data::deserialize` (`src/item.cpp:16200-16206`): `monster` and `group` default to their
+/// null ids and `chance` to zero, and the data's chicken egg states `{"monster": "mon_chicken_chick", "chance": 70}`.
+#[test]
+fn a_rotten_egg_names_the_chick_it_hatches() {
+    let value = cdda_json::parse(
+        br#"{"type":"ITEM","subtypes":["COMESTIBLE"],"id":"egg_chicken","comestible_type":"FOOD","rot_spawn":{"monster":"mon_chicken_chick","chance":70}}"#,
+    )
+    .expect("valid json");
+    let Value::Object(object) = value else {
+        panic!("an object");
+    };
+    let comestible = cdda_content::comestible::read(&object, None, &BTreeMap::new())
+        .expect("the slot reads")
+        .expect("it is a comestible");
+    assert_eq!(comestible.rot_spawn_monster, "mon_chicken_chick");
+    assert!(
+        (comestible.rot_spawn_chance - 70.0).abs() < 1e-9,
+        "seventy percent"
+    );
+    assert_eq!(comestible.rot_spawn_group, "GROUP_NULL", "no group named");
+}
+
+/// **A food that names no spawn says so with the nulls**, the reference's own defaults (`src/item.cpp:16202-16204`).
+#[test]
+fn a_plain_apple_names_no_spawn() {
+    let value = cdda_json::parse(
+        br#"{"type":"ITEM","subtypes":["COMESTIBLE"],"id":"apple","comestible_type":"FOOD"}"#,
+    )
+    .expect("valid json");
+    let Value::Object(object) = value else {
+        panic!("an object");
+    };
+    let comestible = cdda_content::comestible::read(&object, None, &BTreeMap::new())
+        .expect("the slot reads")
+        .expect("it is a comestible");
+    assert_eq!(comestible.rot_spawn_monster, "mon_null");
+    assert_eq!(comestible.rot_spawn_group, "GROUP_NULL");
+    assert!(comestible.rot_spawn_chance.abs() < 1e-9);
+}
