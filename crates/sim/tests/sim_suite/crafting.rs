@@ -2667,3 +2667,70 @@ fn a_blind_easy_recipe_takes_longer_in_the_dark_and_a_plain_one_still_shows_its_
         "the lamp's light is no penalty at all"
     );
 }
+
+/// **An unhappy crafter works slower, and a happy one gets no bonus.** Reference: `morale_crafting_speed_multiplier` (`crafting.cpp:209-233`): halve the speed at -50
+/// when the skill meets the difficulty, quarter it when the skill is half, and never speed anything up.
+#[test]
+fn an_unhappy_crafter_works_slower_and_a_happy_one_gets_no_bonus() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.skill = "fabrication".to_owned();
+    recipe.difficulty = 5;
+    let mut world = room(true);
+    let unhappy = spawn_creature(&mut world, "unhappy", (5, 5, 0));
+    cdda_sim::skills_of::set_level(&mut world, unhappy, "fabrication", 5);
+    cdda_sim::morale::add(
+        &mut world,
+        unhappy,
+        cdda_sim::morale::MoralePoint {
+            kind: "morale_focus".to_owned(),
+            bonus: -50,
+            max_bonus: 0,
+            duration: 0,
+            decay_start: 0,
+            age: 0,
+            capped: false,
+        },
+    );
+    assert!(matches!(
+        begin_craft(&mut world, unhappy, &recipe, 1, &supplies),
+        Craft::Started
+    ));
+    // **The reference rounds down too**: the multiplier is a `float`, so thirds of ten thousand land one move short of thirty thousand when the division is cast
+    // to an integer (`recipe::batch_time`, `recipe.cpp:118-121`).
+    assert_eq!(
+        world
+            .get::<Doing>(unhappy)
+            .expect("the craft is under way")
+            .moves_left,
+        29_999,
+        "the skill meets the difficulty, so morale_mult is two and -50 thirds the speed"
+    );
+    let happy = spawn_creature(&mut world, "happy", (5, 6, 0));
+    cdda_sim::skills_of::set_level(&mut world, happy, "fabrication", 5);
+    cdda_sim::morale::add(
+        &mut world,
+        happy,
+        cdda_sim::morale::MoralePoint {
+            kind: "morale_focus".to_owned(),
+            bonus: 50,
+            max_bonus: 0,
+            duration: 0,
+            decay_start: 0,
+            age: 0,
+            capped: false,
+        },
+    );
+    assert!(matches!(
+        begin_craft(&mut world, happy, &recipe, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        world
+            .get::<Doing>(happy)
+            .expect("the craft is under way")
+            .moves_left,
+        10_000,
+        "a happy crafter is not faster, only less slow"
+    );
+}

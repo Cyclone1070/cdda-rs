@@ -691,7 +691,9 @@ pub fn begin_craft(
         1.0
     };
     // **The product of the factors the port reads** - the reference multiplies four (`crafting.cpp:303-320`); moral and limb are declared.
-    let multiplier = pain_factor * f64::from(lighting_speed_of(world, crafter, recipe));
+    let multiplier = pain_factor
+        * f64::from(lighting_speed_of(world, crafter, recipe))
+        * f64::from(morale_speed_of(world, crafter, recipe));
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,
@@ -812,6 +814,22 @@ impl DarkRecipe {
             skill_used: !recipe.skill.is_empty(),
         }
     }
+}
+
+/// What the crafter's mood does to their work.
+///
+/// Reference: `Character::morale_crafting_speed_multiplier` (`crafting.cpp:209-233`), one of the four terms of `crafting_speed_multiplier`: a happy crafter gets no bonus, an
+/// unhappy one is slowed by `1 + (morale_mult * morale) / -50`, and a crafter below the recipe's difficulty pays **more** for the same misery. The recipe's `required_skills`
+/// are not in the dump yet, so only the main skill's ratio enters - declared.
+#[must_use]
+pub fn morale_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
+    let morale = crate::morale::net_bonus_of(world, crafter);
+    let skill_level = if recipe.skill.is_empty() {
+        0
+    } else {
+        crate::skills_of::level_of(world, crafter, &recipe.skill)
+    };
+    morale_speed_multiplier(morale, recipe.difficulty, skill_level, &[])
 }
 
 /// What the light on the crafter's square does to the craft, from the map's own light answer.

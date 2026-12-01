@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## An unhappy crafter works slower, a happy one gets no bonus (round 564)
+
+The third of `crafting_speed_multiplier`'s four factors. `morale_speed_of` reads `morale::net_bonus_of` and the crafter's level in the recipe's own skill, then `morale_speed_multiplier`: no bonus above zero, and below it `1 / (1 + (morale_mult * morale) / -50)`, where `morale_mult` is two when the skill meets the difficulty - so -50 thirds the speed at par. One test: a -50 crafter whose skill meets the difficulty takes **29,999** moves for 10,000 - the reference's own rounding, a `float` multiplier dividing a double - and a +50 one takes 10,000; mutation: dropping the term gives 10,000 for the unhappy crafter.
+
+**Declared:** the recipe's `required_skills` are not in the dump, so only the main skill's ratio enters; the enchantment term at the end of the reference's product.
+
 ## The light on the square decides what a craft can be worked in (round 563)
 
 Round 562 wired the pain factor and declared the rest. `lighting_speed_of` now reads the map's own light answer (`Light::max_at` at the crafter's square), runs `fine_detail_vision_mod` over it, and feeds the recipe's flags through `DarkRecipe::of` - `CRAFT_IN_DARKNESS`, `BLIND_EASY` before `BLIND_HARD` - with `exceeds_recipe_requirements` over the crafter's skill. `begin_craft` multiplies it with the pain term into `batch_time_moves`, whose zero guard is the reference's own (`recipe.cpp:113-116`: a dark-forbidden recipe shows its full-speed time rather than dividing by zero). One test: a `BLIND_EASY` recipe in an unlit room takes **seven quarters** of its time (10,000 to about 17,500), the same recipe by a lamp takes its time, and a flagless recipe in the dark still starts at full speed through the guard; mutation: multiplying the pain term alone fails it.
