@@ -601,8 +601,7 @@ end-to-end parity receipt for an environment session and now a mechanism rather 
 sources, the weather's sight penalty is wired into both, and the **view obeys it**: `an_open_world_is_dark_at_midnight_and_drawn_at_noon` measures the window as **one character at midnight**
 and more than a hundred at noon. Vision is ported (`map::sees`, the field half of `sight_transparency`) and fields are drawn at their own intensity.
 
-**Still open in P2**: light **across z-levels** (the port lights one level and fakes the two rungs above it), the per-turn state hash equality gate itself, and weather as a *system* over turns -
-the rules are ported (`weather::System`, `weather::Climate`, `tick_climate`) and the schedule drives the scent and field sweeps, but no session yet replays a weather **transition**.
+**Status, round 523 (superseded by the M2 closure section above).** The three items this paragraph used to call open are closed: the per-turn hash gate and the weather transition session have their fixtures and receipts in the M2 table, and light across z-levels is met by the reference's own per-level cast over the recorded light session. **Declared, not open:** the live cast still synthesises the rung above a square from that square's `INDOORS` flag, so a real tile at `z + 1` is not read; a multi-z store is the P9 dependency, and round 524's measurement (a roofed and an open square both at 112.889) is why the tile cannot simply be added to the one-level path.
 
 **Exit gate (M2).** Per-turn state hash equality on environment-only sessions covering weather
 transitions, fire and gas spread, light changes across z-levels, scent diffusion, and vision.

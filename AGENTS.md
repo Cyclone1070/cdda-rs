@@ -84,8 +84,8 @@ Every cycle is the same shape, and it ends when CI is green — not when the com
    A run takes 10–15 minutes; poll every ~5 and keep working in between. Green means **the head SHA you
    pushed** is green — check the SHA, not just `conclusion`.
 
-7. **Update the record**: [parity.md](docs/parity.md), [13-test-inventory.md](docs/13-test-inventory.md)
-   and [docs/HANDOFF.md](docs/HANDOFF.md) (tracked, so a fresh clone can read it; refreshed every round).
+7. **Update the record**: [parity.md](docs/parity.md) and [13-test-inventory.md](docs/13-test-inventory.md).
+   There is no handoff document: this file and the running record are the state.
 
 ### Velocity is a requirement
 

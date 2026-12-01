@@ -18,3 +18,7 @@
 
 # Local cargo home: the sandbox cannot write ~/.cargo, so the registry lives here.
 /.cargo-home/
+
+# Python bytecode
+__pycache__/
+*.pyc
