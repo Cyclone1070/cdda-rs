@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A serving deeper in the chain is still reachable (round 548)
+
+The declared remainder of round 545 was the **nested** chain: the serving search stopped one container down, so a jar in a crate on the floor was invisible to the eat path while the reference's `item_location` can point anywhere in the chain. The search is now recursive through the contents of the square's items (depth-capped at eight, because a chain built by a bug must not take the process down), and the charge is still spent on the content. One test: a jar inside a crate, both on the square, with a two-charge serving inside the jar - the serving is found two levels down, one charge is spent, and both containers stay. Mutation: drop the recursive call and the test fails.
+
+**Not ported, declared:** the reference's `item_location` **names** an item; the port's caller names a kind and the search finds the first match on the square, so two identical servings in two different containers are not distinguishable. That is the menu's job, not the consume's.
+
 ## The rate the rot runs at (round 547)
 
 `item::calc_rot` multiplies its accumulation by `calc_hourly_rotpoints_at_temp(temp)` (`item.cpp:8184-8203`): 3,600 rot points an hour at 65 F (18.3 C), doubling every 16 F warmer and halving every 16 F colder, a straight line from 38 F down to 32 F, zero at or below freezing, and flat above 105 F (about 20,364.67 an hour). The port's weather already speaks Celsius, so `rot::hourly_rotpoints_at_temp` converts once and keeps the reference's Fahrenheit branch points; five tests: the 65 F anchor, the doubling, freezing, the 105 F ceiling, and the short linear run.
@@ -32,7 +38,7 @@ The question was **where the serving comes from when it is inside a bottle**. `C
 
 It now resolves one level deep: the square's own items first, then the contents of the items on it. The spill rule of round 540 applies to the **resolved** item (a food that is itself a container still empties first), the swallow happens as before, and the charge is spent on the content - the container stays, and when the last charge goes the content entity is despawned so the container is empty. Two tests: a two-charge serving inside a bottle leaves one charge and the bottle on the square; a one-charge serving empties the bottle. Mutation-checked by not subtracting the charge: both fail.
 
-**Not ported, declared:** a serving chosen from a **nested** chain - the reference's `item_location` can name any depth, the port resolves one level - and the rot that food does while it is carried.
+**Not ported, declared:** a serving whose location the caller **names** - the reference's `item_location` points at a specific item, while the port names a kind and searches the square's chains, now recursively (round 548) - and the rot that food does while it is carried.
 
 ## A book teaches the recipes its own data names (round 544)
 

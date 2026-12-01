@@ -636,3 +636,38 @@ fn the_last_charge_empties_the_container() {
         "and the bottle stays"
     );
 }
+
+#[test]
+fn a_serving_two_containers_deep_is_still_reachable() {
+    let mut world = World::new();
+    let creature = a_creature_who_eats(&mut world);
+    let crate_ = drop_item(&mut world, (5, 5), ItemTypeId(1), 1);
+    let jar = drop_item(&mut world, (5, 5), ItemTypeId(2), 1);
+    let water = drop_item(&mut world, (5, 5), ItemTypeId(3), 2);
+    assert!(cdda_sim::containment::put_inside(&mut world, jar, crate_));
+    assert!(cdda_sim::containment::put_inside(&mut world, water, jar));
+    let vitamins = BTreeMap::new();
+    let registry = BTreeMap::new();
+    let flags = BTreeSet::new();
+    let facts = meat_facts(&vitamins);
+    let serving = cdda_sim::eating::Serving {
+        square: (5, 5),
+        kind: ItemTypeId(3),
+        facts,
+        flags: &flags,
+        relative_rot: 0.0,
+        diet: cdda_sim::food_summary::Diet::default(),
+        charges_to_use: 1,
+    };
+    cdda_sim::eating::eat_a_serving(&mut world, creature, &serving, &registry)
+        .expect("the serving two containers deep is reachable");
+    let jar_contents = cdda_sim::containment::contents_of(&world, jar);
+    assert_eq!(jar_contents.len(), 1, "the serving is still in the jar");
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(jar_contents[0])
+            .map(|item| item.charges),
+        Some(1),
+        "one charge was spent"
+    );
+}

@@ -373,15 +373,30 @@ fn held_serving(
     square: (i32, i32),
     kind: crate::ItemTypeId,
 ) -> Option<(Entity, i32)> {
-    for container in crate::items_at(world, square) {
-        for content in crate::containment::contents_of(world, container) {
-            let Some(item) = world.get::<crate::GroundItem>(content) else {
-                continue;
-            };
-            if item.kind == kind && item.charges > 0 {
-                return Some((content, item.charges));
+    fn search(
+        world: &World,
+        containers: impl Iterator<Item = Entity>,
+        kind: crate::ItemTypeId,
+        depth: u8,
+    ) -> Option<(Entity, i32)> {
+        if depth > 8 {
+            return None;
+        }
+        for container in containers {
+            for content in crate::containment::contents_of(world, container) {
+                let Some(item) = world.get::<crate::GroundItem>(content) else {
+                    continue;
+                };
+                if item.kind == kind && item.charges > 0 {
+                    return Some((content, item.charges));
+                }
+                if let Some(found) = search(world, std::iter::once(content), kind, depth + 1) {
+                    return Some(found);
+                }
             }
         }
+        None
     }
-    None
+    let top = crate::items_at(world, square);
+    search(world, top.into_iter(), kind, 0)
 }
