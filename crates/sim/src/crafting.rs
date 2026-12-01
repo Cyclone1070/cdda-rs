@@ -691,10 +691,16 @@ pub fn begin_craft(
         1.0
     };
     // **The product of the factors the port reads** - the reference multiplies four (`crafting.cpp:303-320`); moral and limb are declared.
+    // Reference: `crafting_speed_multiplier` (`crafting.cpp:344-345`) - `NO_MANIP` replaces the limb score with one, for work that needs no hands.
+    let limb = if recipe.flags.iter().any(|flag| flag == "NO_MANIP") {
+        1.0f64
+    } else {
+        f64::from(limb_speed_of(world, crafter))
+    };
     let multiplier = pain_factor
         * f64::from(lighting_speed_of(world, crafter, recipe))
         * f64::from(morale_speed_of(world, crafter, recipe))
-        * f64::from(limb_speed_of(world, crafter));
+        * limb;
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,

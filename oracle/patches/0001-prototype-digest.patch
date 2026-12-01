@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-02 08:15:52
-@@ -0,0 +1,10074 @@
++++ oracle/src/src/harness.cpp	2026-12-02 09:14:33
+@@ -0,0 +1,10102 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3739,7 +3739,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        // **The recipe's own flags**, which the craft-speed rules ask by name: `lighting_craft_speed_multiplier` asks `CRAFT_IN_DARKNESS`, `BLIND_EASY` and
 +        // `BLIND_HARD` (`crafting.cpp:170-207`), and the pain term asks `AFFECTED_BY_PAIN` (`crafting.cpp:303-320`). The set itself is private, so the dump asks the
 +        // public `has_flag` (`recipe.h:266`) for exactly the four names the port reads; a recipe with none prints an empty list.
-+        const char *speed_flags[] = { "CRAFT_IN_DARKNESS", "BLIND_EASY", "BLIND_HARD", "AFFECTED_BY_PAIN" };
++        const char *speed_flags[] = { "CRAFT_IN_DARKNESS", "BLIND_EASY", "BLIND_HARD", "AFFECTED_BY_PAIN", "NO_BENCH", "NO_MANIP", "NO_ENCHANTMENT" };
 +        std::fprintf( out, ",\"flags\":[" );
 +        bool first_flag = true;
 +        for( const char *flag : speed_flags ) {
@@ -3778,6 +3778,34 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +    std::fclose( out );
 +}
 +
++/// Every furniture with a workbench: its own speed multiplier and the mass and volume it can hold.
++///
++/// Reference: `furn_workbench_info` (`mapdata.h:141-150`), read by `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): the furniture JSON names the same
++/// three members `multiplier`, `mass` and `volume` (`mapdata.cpp:633-635`), and a furniture with none of them is not a workbench and prints nothing.
++void dump_workbenches( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"workbenches\",\"version\":1,\"benches\":[" );
++    bool first = true;
++    for( const furn_t *furn : harness_all_furniture() ) {
++        if( furn->workbench == nullptr ) {
++            continue;
++        }
++        std::fprintf( out,
++                      "%s\n{\"id\":\"%s\",\"multiplier\":%.6f,\"mass\":%d,\"volume\":%d}",
++                      first ? "" : ",", harness_escape( furn->id.str() ).c_str(),
++                      static_cast<double>( furn->workbench->multiplier ),
++                      static_cast<int>( units::to_gram( furn->workbench->allowed_mass ) ),
++                      static_cast<int>( units::to_milliliter( furn->workbench->allowed_volume ) ) );
++        first = false;
++    }
++    std::fprintf( out, "\n]}\n" );
++    std::fclose( out );
++}
 +/// Every **uncraft** recipe: what an item comes apart into, and what that costs.
 +///
 +/// Reference: `recipe_dictionary::get_uncraft( itype_id )` (`recipe_dictionary.cpp:94-98`) looks the recipe up **by the item's own id**, which is the lookup
@@ -10436,8 +10464,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-11-30 06:14:24
-@@ -0,0 +1,455 @@
++++ oracle/src/src/harness.h	2026-12-02 09:13:57
+@@ -0,0 +1,456 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10555,6 +10583,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +
 +/** Writes every crafting recipe id and result to a JSON file. */
 +void dump_recipes( const std::string &path );
++void dump_workbenches( const std::string &path );
 +void dump_uncraft( const std::string &path );
 +void dump_proficiencies( const std::string &path );
 +void dump_martial_arts( const std::string &path );
@@ -11180,7 +11209,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-11-30 06:14:37
++++ oracle/src/src/main.cpp	2026-12-02 09:14:04
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11191,7 +11220,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,192 @@
+@@ -272,6 +275,193 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11342,6 +11371,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_skills;
 +    std::string dump_ammo;
 +    std::string dump_recipes;
++    std::string dump_workbenches;
 +    std::string dump_uncraft;
 +    std::string dump_proficiencies;
 +    std::string dump_martial_arts;
@@ -11384,7 +11414,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +489,1690 @@
+@@ -300,6 +490,1700 @@
                  }
              },
              {
@@ -11804,6 +11834,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_recipes = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-workbenches", "<file>",
++                "Writes every furniture workbench's multiplier, allowed mass and allowed volume to <file>",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_workbenches = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13075,7 +13115,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2659,1059 @@
+@@ -786,6 +2670,1065 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13633,6 +13673,12 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +            test_mode = true;
 +            g->check_mod_data( { mod_id( "dda" ) } );
 +            harness::dump_recipes( cli.dump_recipes );
++            exit_handler( 0 );
++        }
++        if( !cli.dump_workbenches.empty() ) {
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            harness::dump_workbenches( cli.dump_workbenches );
 +            exit_handler( 0 );
 +        }
 +        if( !cli.dump_uncraft.empty() ) {

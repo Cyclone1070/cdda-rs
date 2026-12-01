@@ -2989,3 +2989,37 @@ fn a_workbench_slows_a_workpiece_it_cannot_hold() {
         "halfway up the mass scaling: {halfway}"
     );
 }
+
+/// **A recipe that says `NO_MANIP` ignores the hands.** Reference: `crafting_speed_multiplier` (`crafting.cpp:344-345`) replaces the limb score with one when the recipe
+/// carries the flag, so work that needs no hands goes at full speed for a crafter whose hand group is hurt.
+#[test]
+fn a_recipe_that_says_no_manip_ignores_the_hands() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.flags = vec!["NO_MANIP".to_owned()];
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
+    let hand = |name: &str| cdda_sim::hit_location::BodyPart {
+        name: name.to_owned(),
+        limb_scores: vec![("manip".to_owned(), 0.5, 1.0)],
+        limb_types: vec![("hand".to_owned(), 1.0)],
+        primary_limb_type: Some("hand".to_owned()),
+        base_hp: 60,
+        ..Default::default()
+    };
+    world.entity_mut(crafter).insert(cdda_sim::creature::Body {
+        parts: vec![hand("hand_l"), hand("hand_r")],
+    });
+    world.entity_mut(crafter).insert(cdda_sim::creature::Wounds(
+        [("hand_l".to_owned(), 60)].into_iter().collect(),
+    ));
+    assert!(matches!(
+        begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        world.get::<Doing>(crafter).expect("under way").moves_left,
+        10_000,
+        "the recipe needs no hands, so the hurt one costs nothing"
+    );
+}

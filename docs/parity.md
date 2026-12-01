@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The workbench data is dumped, and `NO_MANIP` is read (round 570)
+
+Two additions, one rebuild. **`--dump-workbenches`** writes every furniture workbench's `multiplier`, `mass` and `volume` from `furn_workbench_info` (`mapdata.h:141-150`, the same JSON names at `mapdata.cpp:633-635`): **24 benches**, and `f_fake_bench_hands` is 1.0 at 5,000 g and 10,000 ml. The recipe dump's speed flags gained the three the craft rules ask by name - `NO_BENCH`, `NO_MANIP`, `NO_ENCHANTMENT` - and **none appears in this baseline's data**, so the list is complete without changing a count.
+
+The first of the three is now read: `begin_craft` replaces the limb score with one when the recipe carries `NO_MANIP` (`crafting.cpp:344-345`). One test: a body with two hands and one at zero hit points crafts in 10,000 moves with the flag and 20,000 without it; mutation: dropping the gate fails it at 20,000.
+
+**Declared:** the workbench numbers are in the corpus but no loader reads them yet, so the bench term still is not in the product; `NO_BENCH` and `NO_ENCHANTMENT` are carried in the data and not read.
+
 ## A workbench slows a workpiece it cannot hold (round 569)
 
 `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): a lifting assist heavier than the craft returns the bench's own multiplier untouched; otherwise the multiplier is scaled once on mass, from the bench's allowed mass to a tonne (`crafting.cpp:297`), and once on volume, from its allowed volume to `DEFAULT_TILE_VOLUME` - a thousand litres (`game_constants.h:35`) - each through `lerped_multiplier`, whose floor is a quarter, so an oversized workpiece is slow rather than impossible. `crafting::workbench_speed` is that rule; one test covers the three ends (under both allowances, a heavier lifting assist, past both far ends) and the halfway of the mass scaling.
