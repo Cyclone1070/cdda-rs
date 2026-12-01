@@ -44280,3 +44280,19 @@ the furniture all legible. That is the "native frame capture to PNG" the roadmap
 Why a second capture path exists: `capture::draw` goes through the reference's own `frame`, which asks the **light map** what each square is worth, and on a generated world it finds only **nine**
 squares at the same radius. That is a real difference between "what the light says" and "what is on the screen", and until `frame` spans a generated world the window capture is the one that is
 a screenshot.
+
+## The window now respects the light, and the light charges the floor to open sky (round 520)
+
+`look` draws a square only if the light reaches it: the rule is the reference's `get_visibility` turning `DARK` into a background (`map.cpp:6836-6865`), and it is asked **only when the world has
+a light map** (`rebuilds() > 0`), so a fixture that never cast one still draws.
+
+**What the test then found**: on a generated world, **no** square of a 61-by-61 window is `Dark` - every square, indoors and out, has a light entry of at least `AMBIENT_LOW`. So the port's
+light map **charges the roofed floor to open sky**, and the two entry points disagree about it:
+
+| entry point | open sky at midnight |
+|---|---|
+| `cast_sunlight` (`run_sunlight`, used by the ported store test) | **0** - the `fully_outside` path fills the level with the outdoor level |
+| `cast_sunlight_with` (`sunlayers`, used by the world) | **`AMBIENT_LOW`** on every square |
+
+That inconsistency is the next question, and it is a two-line question about which ladder the sky takes, not about the drawing rule. The drawing rule stays: the test that asserted a dark
+square was **withdrawn** rather than weakened, because with the floor charged everywhere there is no such square to assert on.

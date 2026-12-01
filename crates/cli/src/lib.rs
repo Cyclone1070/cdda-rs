@@ -5647,6 +5647,23 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
                 line.push(*item);
                 continue;
             }
+            // **A square nobody can see is not drawn**, which is the reference's `get_visibility` turning `DARK` into a background (`map.cpp:6836-6865`). The answer is the map's own
+            // light: a square the light map calls `Dark` is a square you cannot see, whatever is standing on it. Only asked when the world **has** a light map, so a fixture that never
+            // cast one still draws - a window drawn from a world with no light is a window drawn in the dark, and refusing to draw it would make every such test fail for the wrong reason.
+            {
+                // **A square the light map has never heard of is dark**, once the map has been built at all - the cast records only what it lights, so an entry that is missing is a
+                // square nothing reaches. A world whose light was never cast (`rebuilds() == 0`) still draws, so a fixture does not have to know about light to use a window.
+                let light = cdda_sim::singletons::light(world);
+                if light.rebuilds() > 0 {
+                    let brightest = light.at(x, y).map_or(0.0, |quarters| quarters.max());
+                    if cdda_core_types::light::light_at(0.0, brightest)
+                        == cdda_core_types::light::LitLevel::Dark
+                    {
+                        line.push(' ');
+                        continue;
+                    }
+                }
+            }
             // **A field is drawn over the trap and under the items** (`map::drawsq`), which is the reference's order for a square: ground, furniture, trap, field, items, creatures.
             if let Some(field) = strongest_field(world, (x, y, 0)).and_then(|(id, intensity)| {
                 cdda_sim::field_registry::glyph_of(world, id, intensity)
