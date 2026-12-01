@@ -3091,3 +3091,63 @@ fn a_bench_speeds_the_work_it_can_hold() {
         "a doubling bench that cannot hold the rag still helps a little: {bench}"
     );
 }
+
+/// **A LIFT quality lets a crafter handle a workpiece the bench cannot.** Reference: `best_nearby_lifting_assist` (`character.cpp:3262-3277`) takes the highest
+/// LIFT quality on hand into `lifting_quality_to_mass` (`item.h:3449-3453`, half a tonne a level), and `workbench_crafting_speed_multiplier` (`crafting.cpp:293-296`)
+/// skips both scalings when that mass is over the craft.
+#[test]
+fn a_lifting_tool_rescues_a_workpiece_the_bench_cannot_hold() {
+    let recipe = recipe(10_000, "thing", 2);
+    let mut world = room(true);
+    let kind = cdda_sim::item_registry::Kind {
+        id: "thing",
+        volume_ml: 400_000,
+        weight_g: 600_000,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 0.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    };
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind]);
+    let thing =
+        cdda_sim::item_registry::id_of(&mut world, "thing").expect("the kind the recipe makes");
+    cdda_sim::item_registry::set_item_bulk(&mut world, &[(thing, 600_000_000, 400_000)]);
+    cdda_sim::crafting::set_workbenches(
+        &mut world,
+        &[
+            cdda_content::workbenches::Workbench {
+                id: "f_fake_bench_hands".to_owned(),
+                multiplier: 1.0,
+                mass_grams: 1_000_000_000,
+                volume_ml: 1_000_000_000,
+            },
+            cdda_content::workbenches::Workbench {
+                id: "f_bench".to_owned(),
+                multiplier: 2.0,
+                mass_grams: 10,
+                volume_ml: 10,
+            },
+        ],
+    );
+    cdda_sim::furniture_types::set_types(&mut world, [("f_bench".to_owned(), 7)]);
+    cdda_sim::square::set_furniture(&mut world, (5, 5, 0), 7);
+    // A jack at LIFT 3, which handles a tonne and a half - more than the six hundred kilograms being made.
+    let supplies = supplies_tools(
+        |id| if id == "thing" { 2 } else { 0 },
+        |_| 0,
+        |_| 0,
+        |name, level| i32::from(name == "LIFT" && level <= 3),
+    );
+    let crafter = spawn_creature(&mut world, "the lifter", (5, 5, 0));
+    assert!(matches!(
+        begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+        Craft::Started
+    ));
+    assert_eq!(
+        world.get::<Doing>(crafter).expect("under way").moves_left,
+        5_000,
+        "the lifting tool carries the workpiece, so the bench keeps its own multiplier"
+    );
+}

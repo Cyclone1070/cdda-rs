@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A lifting tool carries what the bench cannot (round 572)
+
+`best_nearby_lifting_assist` (`character.cpp:3262-3277`) takes the highest LIFT quality on hand and converts it with `lifting_quality_to_mass` (`item.h:3449-3453`): **half a tonne per level**, `TOOL_LIFT_FACTOR`. `workbench_crafting_speed_multiplier` (`crafting.cpp:293-296`) skips both scalings when that mass exceeds the craft, so a jack rescues a workpiece the bench cannot hold. The port reads the quality from the same `Supplies` closure the tool requirements use and passes the resulting mass into `bench_speed_of`. One test: the 600 kg rag on a 10 g bench takes **12,986** moves without the tool and **5,000** with LIFT 3; mutation: zeroing the lift mass restores 12,986.
+
+**Declared:** the map and vehicle searches beside `max_quality(qual_LIFT)` are not read - the port has no map-item or vehicle LIFT source yet - and the ground spot `f_ground_crafting_spot` is still not read.
+
 ## A bench speeds the work it can hold (round 571)
 
 The bench term joins the product. `crafting_speed_multiplier` (`crafting.cpp:338-339`) takes the bench value and replaces it with one under `NO_BENCH`; `workbench_crafting_speed_multiplier` (`:248-305`) is the bench's own multiplier scaled by the crafted item's mass and volume against the bench's allowances. The port now carries each kind's weight and volume (`ItemBulk`, filled by `item_data::install` from `itype::weight` in milligrams and `itype::volume` in millilitres), resolves the bench from the furniture under the crafter (`furniture_at` → `name_of` → the workbench table) or the reference's `f_fake_bench_hands` for a craft from the inventory, and multiplies `bench_speed_of` into `begin_craft`'s product, gated by `NO_BENCH`.

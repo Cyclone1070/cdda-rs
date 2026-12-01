@@ -698,10 +698,17 @@ pub fn begin_craft(
         f64::from(limb_speed_of(world, crafter))
     };
     // Reference: `crafting_speed_multiplier` (`crafting.cpp:338-339`) - `NO_BENCH` replaces the bench with one.
+    // Reference: `best_nearby_lifting_assist` (`character.cpp:3262-3277`) takes the highest LIFT quality on hand; the map and vehicle searches beside it are declared.
+    let lift_quality = (0..=10)
+        .rev()
+        .find(|level| (supplies.qualities)("LIFT", *level) > 0)
+        .unwrap_or(0);
+    #[allow(clippy::cast_precision_loss)]
+    let lifting_mass = lifting_quality_to_mass(lift_quality) as f32;
     let bench = if recipe.flags.iter().any(|flag| flag == "NO_BENCH") {
         1.0f64
     } else {
-        f64::from(bench_speed_of(world, crafter, recipe))
+        f64::from(bench_speed_of(world, crafter, recipe, lifting_mass))
     };
     let multiplier = pain_factor
         * f64::from(lighting_speed_of(world, crafter, recipe))
@@ -1060,7 +1067,12 @@ pub fn bench_of(world: &World, crafter: Entity) -> Option<cdda_content::workbenc
 /// the bench own multiplier scaled by [`workbench_speed`] on the result mass and volume. The lifting assist the reference checks first is not read - declared on the
 /// Crafting row - and a bench the table does not know is no help at all.
 #[must_use]
-pub fn bench_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
+pub fn bench_speed_of(
+    world: &World,
+    crafter: Entity,
+    recipe: &Recipe,
+    lifting_mass_grams: f32,
+) -> f32 {
     let Some(bench) = bench_of(world, crafter) else {
         return 1.0;
     };
@@ -1085,8 +1097,16 @@ pub fn bench_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
         volume,
         allowed_mass,
         allowed_volume,
-        0.0,
+        lifting_mass_grams,
     )
+}
+
+/// The mass a LIFT quality lets its holder handle: **half a tonne per level**.
+///
+/// Reference: `lifting_quality_to_mass` (`item.h:3449-3453`), whose factor is `TOOL_LIFT_FACTOR = 500_kilogram` (`item.h:3448`).
+#[must_use]
+pub fn lifting_quality_to_mass(quality: i32) -> i64 {
+    i64::from(quality.max(0)) * 500_000
 }
 /// What a workbench does to a craft speed: its own multiplier, scaled down as the workpiece outgrows the bench mass and volume.
 ///
