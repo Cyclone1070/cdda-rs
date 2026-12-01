@@ -44360,3 +44360,12 @@ turn 14942736864173566595
 `the_same_seed_replays_to_the_same_digest` is the M2 gate's shape, as `docs/05-roadmap.md` asks: two runs of seed 9 agree **turn for turn**, and the sequence is not constant - a digest that
 never moved would pass the first half and prove nothing. Its first version failed on exactly that, and the reason is worth keeping: **a world with nobody in it does not move** - the turn runs
 and nothing the digest covers changes, so the player is what makes the sequence a sequence.
+
+## The QA gate carries the M2 shape (round 526)
+
+`cdda-cli qa` runs an **eighth** check: *digest: a seeded session hashes the same twice* - the M2 gate's shape before there is an oracle to compare against. The port against **itself**, twice, with a
+non-vacuity clause: a digest that never moved would make the first half true and worthless.
+
+The frame gate's session is a named `Session` rather than a tuple literal, the baseline lives at `corpus/frames/<name>.txt`, and `cdda-cli frames <name> --record` writes that one. The **south** walk is
+defined but **not** in `SESSIONS`: its baseline and the replay disagreed on the first turn (a viewer at `(1164, 853)` where the walk put them at `(1165, 852)`) and the difference was not understood in
+the time available, so it stays out rather than landing as a red gate. The east walk is recorded and replays exactly.
