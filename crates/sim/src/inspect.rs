@@ -244,3 +244,24 @@ pub fn squares_that_differ(
     changed.dedup();
     changed
 }
+
+/// **One number for the whole world's state**, which is what a per-turn digest compares.
+///
+/// Built from [`world_fingerprints`] in its own stable order (squares sorted, each hash folded in with a multiply and a rotate), so two worlds that hold the same things in the same
+/// places answer the same number and a world that differs anywhere answers a different one. This is the M2 gate's `exit` building block: `docs/05-roadmap.md` asks for per-turn state hash
+/// equality on environment sessions, and equality needs one number per turn rather than a diff to read.
+#[must_use]
+pub fn world_digest(world: &World) -> u64 {
+    let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+    for (square, hash) in world_fingerprints(world) {
+        let mut fold = |value: u64| {
+            digest ^= value;
+            digest = digest.wrapping_mul(0x0100_0000_01b3);
+        };
+        fold(u64::from(square.0.cast_unsigned()));
+        fold(u64::from(square.1.cast_unsigned()));
+        fold(u64::from(square.2.cast_unsigned()));
+        fold(hash);
+    }
+    digest
+}

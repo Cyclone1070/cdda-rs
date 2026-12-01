@@ -35,6 +35,7 @@ fn main() {
         "playtest" => playtest(&rest[..]),
         "shot" => shot(&rest[..]),
         "frames" => frames(&rest[..]),
+        "digest" => digest(&rest[..]),
         "qa" => qa(),
         "index" => index(),
         "worldgen" => worldgen(&rest[..]),
@@ -522,6 +523,26 @@ fn frames(args: &[String]) {
         return;
     }
     print!("{text}");
+}
+
+/// **One line per turn, saying whether the world's state hashed the same**, which is the M2 gate by hand.
+fn digest(args: &[String]) {
+    let seed = number(args, "--seed").unwrap_or(9);
+    let turns = number(args, "--turns").unwrap_or(3);
+    let Some((mut world, at)) = cdda_cli::a_generated_world_to_play_in(seed) else {
+        eprintln!("seed {seed} has no building to draw");
+        std::process::exit(2);
+    };
+    let _ = cdda_sim::spawn_player(&mut world, at, 100, 0);
+    println!("seed {seed}, {turns} turn(s):");
+    println!("turn {}", cdda_sim::inspect::world_digest(&world));
+    for turn in 1..=turns {
+        cdda_sim::turn::run_turn(&mut world);
+        println!(
+            "{turn:>4} {:#018x}",
+            cdda_sim::inspect::world_digest(&world)
+        );
+    }
 }
 
 fn square(args: &[String]) {

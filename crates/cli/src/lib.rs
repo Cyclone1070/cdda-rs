@@ -2691,6 +2691,34 @@ mod tests {
         assert!(noon > 100, "**and at noon it is a world**: {noon}");
     }
 
+    /// **The same seed replays to the same digest, turn for turn**, which is the M2 gate's shape: `docs/05-roadmap.md` asks for per-turn state hash equality, and equality is only worth
+    /// something if the hash also *changes* as the world does.
+    ///
+    /// Two runs of seed 9 must agree on every turn, and the sequence must not be constant - a digest that never changed would pass the first half and prove nothing.
+    #[test]
+    fn the_same_seed_replays_to_the_same_digest() {
+        let session = || -> Vec<u64> {
+            let (mut world, at) =
+                crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+            // **A world with nobody in it does not move**: the turn runs and nothing the digest covers changes. The player is what makes the sequence a sequence.
+            let _ = cdda_sim::spawn_player(&mut world, at, 100, 0);
+            let mut digests = vec![cdda_sim::inspect::world_digest(&world)];
+            for _ in 0..3 {
+                cdda_sim::turn::run_turn(&mut world);
+                digests.push(cdda_sim::inspect::world_digest(&world));
+            }
+            digests
+        };
+        let first = session();
+        let second = session();
+        assert_eq!(first, second, "**the same seed replays identically**");
+        let distinct: std::collections::BTreeSet<u64> = first.iter().copied().collect();
+        assert!(
+            distinct.len() > 1,
+            "**and the world moves, so the digest moves**: {first:?}"
+        );
+    }
+
     /// **A field is drawn at the intensity it burns at**, which is a layer the window never showed.
     ///
     /// The test lights a fire next to the player and asks the registry for the glyph the data gives that intensity; a viewer that drew the ground under a fire, or drew every

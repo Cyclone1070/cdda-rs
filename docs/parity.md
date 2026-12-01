@@ -44344,3 +44344,19 @@ by that vector at all in this path.
 
 Reverted rather than left half-wired. The next round's question is exact: **which input decides `fully_outside` in `run_sunlight_layers`' second step** - the answer decides where a real
 ceiling has to be written.
+
+## There is a world digest, and the same seed replays to it (round 525)
+
+`cdda_sim::inspect::world_digest` folds every square's fingerprint into one number (FNV over the squares in their own sorted order), and `cdda-cli digest --seed S --turns N` prints **one line per
+turn**:
+
+```
+turn 14942736864173566595
+   1 0xcc3d855cd38ab33e
+   2 0x27ddd60b5743a9e9
+   3 0x4225ad74f5269ce4
+```
+
+`the_same_seed_replays_to_the_same_digest` is the M2 gate's shape, as `docs/05-roadmap.md` asks: two runs of seed 9 agree **turn for turn**, and the sequence is not constant - a digest that
+never moved would pass the first half and prove nothing. Its first version failed on exactly that, and the reason is worth keeping: **a world with nobody in it does not move** - the turn runs
+and nothing the digest covers changes, so the player is what makes the sequence a sequence.
