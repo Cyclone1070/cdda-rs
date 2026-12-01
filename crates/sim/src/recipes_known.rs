@@ -87,8 +87,10 @@ pub fn understanding_needed(difficulty: i32) -> i32 {
 
 /// Whether a crafter can make a recipe because a helper knows it.
 ///
-/// Reference: the same `get_available_recipes` clause (`character_crafting.cpp:160-180`). The reference also folds in a helper's **books** and the crafting group's
-/// recipes; the port has no book-derived knowledge set and no party yet, so those clauses are declared rather than invented.
+/// Reference: the same `get_available_recipes` clause (`character_crafting.cpp:160-180`). The threshold is `int( get_difficulty( crafter ) * 0.8 )`, and
+/// `recipe::get_difficulty` (`recipe.cpp:60-68`) answers a **practice** recipe differently from every other one: it follows the crafter's own level clamped between the
+/// practice block's bounds, so a practice recipe is measured by the level it would teach at, not by the data difficulty of zero it carries. The reference also folds in
+/// a helper's **books** and the crafting group's recipes; the port has no book-derived knowledge set and no party yet, so those clauses are declared rather than invented.
 #[must_use]
 pub fn borrowed_recipe(
     world: &World,
@@ -99,8 +101,10 @@ pub fn borrowed_recipe(
     if knows(world, crafter, &recipe.id) {
         return true;
     }
+    let difficulty =
+        recipe.difficulty_for(crate::skills_of::level_of(world, crafter, &recipe.skill));
     if crate::skills_of::knowledge_level_of(world, crafter, &recipe.skill)
-        < understanding_needed(recipe.difficulty)
+        < understanding_needed(difficulty)
     {
         return false;
     }

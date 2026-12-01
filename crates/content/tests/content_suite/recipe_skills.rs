@@ -111,3 +111,26 @@ fn a_fresh_crafter_can_make_the_recipes_that_ask_nothing_of_them() {
         .count();
     assert_eq!(can, 1_396, "zero-difficulty recipes");
 }
+
+#[test]
+fn a_practice_recipe_follows_the_crafter_s_level_between_its_bounds() {
+    let mut practice = recipe("survival", 0);
+    practice.practice = Some(recipes::Practice {
+        min_difficulty: 1,
+        max_difficulty: 3,
+        skill_limit: 5,
+    });
+    assert_eq!(practice.difficulty_for(0), 1, "never below the minimum");
+    assert_eq!(practice.difficulty_for(2), 2, "the crafter's own level");
+    assert_eq!(
+        practice.difficulty_for(3),
+        3,
+        "the maximum is still reachable"
+    );
+    assert_eq!(practice.difficulty_for(9), 3, "and never above it");
+    assert_eq!(
+        recipe("fabrication", 4).difficulty_for(9),
+        4,
+        "an ordinary recipe answers its data difficulty"
+    );
+}

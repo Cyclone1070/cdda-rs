@@ -2359,3 +2359,33 @@ fn the_understanding_a_helper_s_recipe_asks_for_is_the_reference_s_truncation() 
     assert_eq!(cdda_sim::recipes_known::understanding_needed(5), 4);
     assert_eq!(cdda_sim::recipes_known::understanding_needed(10), 8);
 }
+
+#[test]
+fn a_practice_recipe_is_measured_by_the_level_it_would_practise() {
+    let mut world = World::new();
+    let crafter = spawn_creature(&mut world, "the novice", (0, 0, 0));
+    let teacher = spawn_creature(&mut world, "the teacher", (1, 1, 0));
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, teacher, "practice", false, false
+    ));
+    let practice = Recipe {
+        id: "practice".to_owned(),
+        skill: "survival".to_owned(),
+        difficulty: 0,
+        practice: Some(cdda_content::recipes::Practice {
+            min_difficulty: 3,
+            max_difficulty: 5,
+            skill_limit: 6,
+        }),
+        ..recipe(10_000, "rag", 1)
+    };
+    assert!(
+        !cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &practice, &[teacher]),
+        "a practice recipe sits at its minimum of 3, so int(3 * 0.8) = 2 levels of knowledge are needed and a novice has none"
+    );
+    cdda_sim::skills_of::set_level(&mut world, crafter, "survival", 2);
+    assert!(
+        cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &practice, &[teacher]),
+        "two levels of knowledge reach the threshold"
+    );
+}
