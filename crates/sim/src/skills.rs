@@ -301,9 +301,8 @@ pub fn adjust_for_focus(
 /// book's level, the equilibrium loses **fifty** - "apply a penalty when we're actually learning something". Reading for fun, or a book whose skill the reader has already
 /// outgrown, costs nothing. The penalty is applied **before** morale is added, so fifty morale during a lesson settles at fifty focus rather than at a hundred.
 ///
-/// **Declared: nothing calls this yet, because the port has no reading activity.** The reference asks this while `activity.id() == ACT_READ`, and reading is not a ported activity -
-/// there is no `begin_read` and no book in the store's activities, so the rule is here, tested, waiting for the activity that asks it. That is honest in a way an approximation
-/// would not be: the arithmetic is the reference's, and the missing half is the *activity*, not the number.
+/// **Called by the turn's focus stage** (`turn.rs`, `focus_stage`): reading is a ported activity (`reading::begin_read`), and it leaves a `Lesson` on the creature while a book
+/// is being read to learn - the stage asks this rule with `learning` set from that component. Reading for fun leaves no lesson, so no penalty.
 #[must_use]
 pub fn focus_equilibrium_while_learning(morale: i32, learning: bool) -> i32 {
     let mut equilibrium = 100;
@@ -315,8 +314,8 @@ pub fn focus_equilibrium_while_learning(morale: i32, learning: bool) -> i32 {
 
 /// The focus a creature drifts towards, given how it feels.
 ///
-/// Reference: `Character::calc_focus_equilibrium` (`character.cpp:3852-3920`) with no reading activity and no pain - the two modifiers the port has no store for -
-/// so the whole answer is morale:
+/// Reference: `Character::calc_focus_equilibrium` (`character.cpp:3852-3920`) with no reading penalty and no pain - the caller supplies both through
+/// `focus_equilibrium_while_learning` and `effective_morale` - so the answer here is the morale curve:
 ///
 /// * **below -99** morale the equilibrium is 1, the floor;
 /// * **between -99 and 50** each point of morale adds or takes a point, so fifty morale is a hundred and fifty focus;

@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The docs stop calling reading missing (round 554)
+
+Two docs in `skills.rs` had outlived their truth: `focus_equilibrium_while_learning` said *"nothing calls this yet, because the port has no reading activity"*, and `focus_equilibrium`
+counted reading among *"the two modifiers the port has no store for"*. Reading **is** ported (`reading::begin_read` leaves a `Lesson`), the turn's focus stage **does** call the rule, and
+pain **is** wired (`effective_morale`, round 551's `CENOBITE` guard). Both comments now say what the code does. No rule changed; the test count is unchanged and the gate is green.
+
 ## The available set is own knowledge, books and helpers (round 553)
 
 `Character::get_available_recipes( crafting_inv, helpers )` (`character_crafting.cpp:162-184`) builds what the craft menu offers: the character's learned recipes, the books it holds (`get_recipes_from_books`), the ebooks, and - for each helper - the helper's learned recipes that the character's knowledge understands at `difficulty * 0.8`. The port had each clause as its own rule (`known`, `from_a_book`, `borrowed_recipe`) and no assembly; `recipes_known::available_recipes` is the set, in id order. One test: a crafter knowing `rag`, a held `first_aid_book` teaching `bandage`, a helper knowing `splint` at a difficulty the crafter understands, and a stranger recipe nobody knows - the set is exactly the three; mutation: drop the books clause and `bandage` is gone.
