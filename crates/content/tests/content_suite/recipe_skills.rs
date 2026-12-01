@@ -16,6 +16,7 @@ fn recipe(skill: &str, difficulty: i32) -> Recipe {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: Vec::new(),
         tools: Vec::new(),
         qualities: Vec::new(),

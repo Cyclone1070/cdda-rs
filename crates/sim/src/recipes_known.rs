@@ -112,3 +112,26 @@ pub fn borrowed_recipe(
         .iter()
         .any(|helper| knows(world, *helper, &recipe.id))
 }
+
+/// Every recipe a book teaches a reader, in the book's own order: `item::get_available_recipes` (`item.cpp:10966-10989`) reached through
+/// `Character::get_recipes_from_books` (`character_crafting.cpp:124-138`).
+///
+/// A book teaches the recipes whose `book_learn` names it, at the level it states, when the reader's **knowledge** in the recipe's skill reaches that level. The
+/// reference first requires the book to be **identified** (`has_identified`); that gate belongs to the caller, which alone knows whether the book is known.
+#[must_use]
+pub fn from_a_book(
+    recipes: &[cdda_content::recipes::Recipe],
+    book: &str,
+    knowledge: &dyn Fn(&str) -> i32,
+) -> Vec<String> {
+    recipes
+        .iter()
+        .filter(|recipe| {
+            recipe
+                .book_learn
+                .iter()
+                .any(|(kind, level)| kind == book && knowledge(&recipe.skill) >= *level)
+        })
+        .map(|recipe| recipe.id.clone())
+        .collect()
+}

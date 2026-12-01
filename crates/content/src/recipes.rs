@@ -65,6 +65,11 @@ pub struct Recipe {
     /// A practice recipe trains a skill instead of making a thing, and its difficulty is not stated: it follows the crafter's level between `min_difficulty` and `max_difficulty`, and it stops teaching
     /// at `skill_limit`. **124 of the 6,291 recipes are practice recipes**, so the port needs the block to answer `get_difficulty` without inventing numbers.
     pub practice: Option<Practice>,
+    /// The books that teach this recipe, as `(book kind, skill level)` pairs: `recipe::booksets` (`recipe.h:195`), filled from the `book_learn` array (`recipe.cpp:321-329`).
+    ///
+    /// A book whose entry states no level carries the reference's `-1`, which any knowledge reaches. **The book's recipe list is this set** - `item::get_available_recipes`
+    /// (`item.cpp:10975-10979`) walks the book's own list built from it - so the dump emits it as `book_learn`.
+    pub book_learn: Vec<(String, i32)>,
     /// Whether the recipe **can never be learned**, which `learn_recipe` refuses (`character_crafting.cpp:32-40`).
     ///
     /// The data uses it for practice recipes and the companions alike - **1,114 of the 6,291 recipes in the reference's own dump** carry it, so a loader that dropped the field would leave more than a
@@ -381,6 +386,21 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
                 },
             },
             practice: practice_of(object),
+            book_learn: match member(object, "book_learn") {
+                Some(Value::Array(list)) => list
+                    .iter()
+                    .filter_map(|entry| match entry {
+                        Value::Array(pair) => match (pair.first(), pair.get(1)) {
+                            (Some(Value::Str(book)), Some(Value::Int(level))) => {
+                                Some((book.clone(), i32::try_from(*level).unwrap_or(-1)))
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
             components: components_of(object)?,
             tools: tools_of(object)?,
             qualities: qualities_of(object)?,

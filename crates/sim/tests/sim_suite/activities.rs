@@ -317,6 +317,7 @@ fn cancelling_a_craft_keeps_the_ingredients_and_loses_the_work() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,
@@ -439,6 +440,7 @@ fn a_paused_craft_is_resumed_where_it_stopped() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,
@@ -552,6 +554,7 @@ fn pain_interrupts_a_craft_and_the_work_is_kept() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,
@@ -668,6 +671,7 @@ fn a_blow_stops_a_craft_without_anyone_asking_it_to() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,

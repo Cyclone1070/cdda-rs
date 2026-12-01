@@ -86,6 +86,7 @@ fn recipe(time_moves: i64, needs: &str, count: i32) -> Recipe {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: needs.to_owned(),
             count,
@@ -602,6 +603,7 @@ fn a_craft_without_its_tool_does_not_start() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![Component {
             item: "rag".to_owned(),
             count: 2,
@@ -675,6 +677,7 @@ fn a_craft_that_needs_a_quality_asks_the_items_that_carry_it() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![Component {
             item: "rag".to_owned(),
             count: 1,
@@ -824,6 +827,7 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![Component {
             item: "rag".to_owned(),
             count: 1,
@@ -2387,5 +2391,36 @@ fn a_practice_recipe_is_measured_by_the_level_it_would_practise() {
     assert!(
         cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &practice, &[teacher]),
         "two levels of knowledge reach the threshold"
+    );
+}
+
+#[test]
+fn a_book_teaches_the_recipes_it_names_at_the_level_it_states() {
+    let mut first = recipe(10_000, "rag", 1);
+    first.id = "bandage".to_owned();
+    first.skill = "survival".to_owned();
+    first.book_learn = vec![("first_aid_book".to_owned(), 1)];
+    let mut second = recipe(10_000, "rag", 1);
+    second.id = "splint".to_owned();
+    second.skill = "survival".to_owned();
+    second.book_learn = vec![
+        ("first_aid_book".to_owned(), 3),
+        ("advanced_book".to_owned(), 1),
+    ];
+    let recipes = vec![first, second];
+    let knowledge = |skill: &str| if skill == "survival" { 2 } else { 0 };
+    assert_eq!(
+        cdda_sim::recipes_known::from_a_book(&recipes, "first_aid_book", &knowledge),
+        vec!["bandage".to_owned()],
+        "the splint needs knowledge three, which a reader at two does not have"
+    );
+    assert_eq!(
+        cdda_sim::recipes_known::from_a_book(&recipes, "advanced_book", &knowledge),
+        vec!["splint".to_owned()],
+        "the other book teaches the splint at one"
+    );
+    assert!(
+        cdda_sim::recipes_known::from_a_book(&recipes, "a_book_nobody_has", &knowledge).is_empty(),
+        "a book that names nothing teaches nothing"
     );
 }

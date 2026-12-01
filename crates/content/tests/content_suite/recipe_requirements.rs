@@ -16,6 +16,7 @@ fn recipe(components: Vec<Vec<Component>>) -> Recipe {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components,
         tools: Vec::new(),
         qualities: Vec::new(),

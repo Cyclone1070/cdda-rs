@@ -120,6 +120,7 @@ fn a_failure_destroys_what_went_in_and_can_destroy_all_of_it() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 1,
@@ -241,6 +242,7 @@ fn a_craft_in_progress_is_checked_where_its_roll_says() {
             uncraft_time: 0,
             never_learn: false,
             practice: None,
+            book_learn: Vec::new(),
             components: vec![vec![cdda_content::recipes::Component {
                 item: "rag".to_owned(),
                 count: 1,

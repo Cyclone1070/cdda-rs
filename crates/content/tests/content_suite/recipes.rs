@@ -200,3 +200,41 @@ fn every_recipe_states_how_long_it_takes_in_moves() {
         "a duration is a whole number of seconds, and a second is a hundred moves"
     );
 }
+
+#[test]
+fn a_recipe_carries_the_books_that_teach_it() {
+    let text = r#"{"harness":"recipes","version":1,"recipes":[{"id":"bandage","result":"bandage","components":[],"tools":[],"qualities":[],"book_learn":[["first_aid_book",2],["advanced_book",-1]]}],"count":1}"#;
+    let value = parse(text.as_bytes()).expect("valid json");
+    let (loaded, count) = recipes::from_dump(&value).expect("the dump loads");
+    assert_eq!(count, 1);
+    assert_eq!(
+        loaded[0].book_learn,
+        vec![
+            ("first_aid_book".to_owned(), 2),
+            ("advanced_book".to_owned(), -1),
+        ],
+        "the book and the level it teaches at, including the reference's -1 for any knowledge"
+    );
+}
+
+#[test]
+fn the_dump_says_which_books_teach_a_recipe() {
+    let (loaded, _) = dump();
+    let taught = loaded
+        .iter()
+        .filter(|recipe| !recipe.book_learn.is_empty())
+        .count();
+    assert_eq!(taught, 2_667, "the recipes the reference's books can teach");
+    let swim = loaded
+        .iter()
+        .find(|recipe| recipe.id == "swim_fins")
+        .expect("swim_fins is in the dump");
+    assert_eq!(
+        swim.book_learn,
+        vec![
+            ("mag_swimming".to_owned(), 3),
+            ("manual_swimming".to_owned(), 2),
+        ],
+        "the books that teach it, and the level each one teaches at"
+    );
+}

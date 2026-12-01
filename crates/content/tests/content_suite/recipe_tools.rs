@@ -20,6 +20,7 @@ fn recipe(
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components,
         tools,
         qualities,

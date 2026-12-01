@@ -135,6 +135,7 @@ fn a_craft_can_be_finished_without_a_caller_supplying_the_item_table() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,
@@ -391,6 +392,7 @@ fn the_turn_loop_finishes_what_it_started() {
         uncraft_time: 0,
         never_learn: false,
         practice: None,
+        book_learn: Vec::new(),
         components: vec![vec![cdda_content::recipes::Component {
             item: "rag".to_owned(),
             count: 2,
