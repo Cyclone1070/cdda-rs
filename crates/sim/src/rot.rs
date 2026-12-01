@@ -54,3 +54,12 @@ pub fn hourly_rotpoints_at_temp(celsius: f32) -> f32 {
         3_600.0 * ((max_rot_temp - 65.0) / 16.0).exp2()
     }
 }
+
+/// Whether a thing has rotted away: `item::has_rotten_away` (`item.cpp:13359-13366`), which is a food **past twice** its shelf life.
+///
+/// The reference's comparison is strictly `get_relative_rot() > 2.0` - twice exactly is rotten but still there - and a thing with no shelf life never rots away. Corpses have their own
+/// ten-day rule, and the port has no corpses yet.
+#[must_use]
+pub fn has_rotten_away(age_turns: i64, spoils_in_turns: i64) -> bool {
+    spoils_in_turns > 0 && relative_rot(age_turns, spoils_in_turns) > 2.0
+}

@@ -8,7 +8,7 @@
 
 use bevy_ecs::prelude::*;
 use cdda_sim::item_registry::set_item_spoils;
-use cdda_sim::rot::{hourly_rotpoints_at_temp, relative_rot, rot_of};
+use cdda_sim::rot::{has_rotten_away, hourly_rotpoints_at_temp, relative_rot, rot_of};
 use cdda_sim::{GroundItem, ItemTypeId, drop_item};
 
 #[test]
@@ -123,5 +123,48 @@ fn between_freezing_and_the_dropoff_the_whole_rate_is_linear() {
     assert!(
         (at_35 - 600.0 * (-27.0f32 / 16.0).exp2() * 3.0).abs() < 0.5,
         "the short linear run to zero at freezing"
+    );
+}
+
+#[test]
+fn food_rots_away_past_twice_its_shelf_life() {
+    assert!(
+        !has_rotten_away(200, 100),
+        "twice exactly is not **past** twice: the reference asks `> 2.0`"
+    );
+    assert!(has_rotten_away(201, 100), "one turn past is");
+    assert!(
+        !has_rotten_away(1_000_000, 0),
+        "a rock never rots away, however old"
+    );
+}
+
+#[test]
+fn a_food_rots_away_on_the_floor_and_stays_in_a_pack() {
+    let mut world = World::new();
+    cdda_sim::calendar::set_turn(&mut world, 1);
+    set_item_spoils(&mut world, &[(ItemTypeId(1), 100)]);
+    let floor = drop_item(&mut world, (2, 2), ItemTypeId(1), 1);
+    world
+        .get_mut::<GroundItem>(floor)
+        .expect("the item is on the square")
+        .age = 250;
+    let creature = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let packed = drop_item(&mut world, (2, 2), ItemTypeId(1), 1);
+    world
+        .get_mut::<GroundItem>(packed)
+        .expect("the item is on the square")
+        .age = 250;
+    world
+        .entity_mut(packed)
+        .insert(cdda_sim::creature::Carried(creature));
+    cdda_sim::turn::run_turn(&mut world);
+    assert!(
+        world.get_entity(floor).is_err(),
+        "the food on the floor rotted away"
+    );
+    assert!(
+        world.get_entity(packed).is_ok(),
+        "the one in the pack stays: the reference only removes `carrier == nullptr`"
     );
 }

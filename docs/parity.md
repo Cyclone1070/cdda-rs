@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Food rots away past twice its shelf life (round 552)
+
+The clock runs and the ratio is known; the last piece of the rot thread was what happens when it **ends**. `item::has_rotten_away` (`item.cpp:13359-13366`) is `get_relative_rot() > 2.0` for a food, and `process_temperature_rot` removes an item that answers it **only when it has no carrier** (`item.cpp:13622`) - a carried food rots but stays. The `Items` stage now despawns a `GroundItem` past twice its shelf life, skipping anything with `Carried`. Three tests: the rule's boundary (twice exactly is not past it, one turn is, a rock never), a food on the floor gone with a 250-turn age against a 100-turn shelf life, and the same food in a pack still there. Mutation: `>=` makes the boundary test fail.
+
+**Not ported, declared:** `map::rotten_item_spawn` (`map.cpp:8305-8340`) - the chance, monster and group the comestible's `rot_spawn` slot names - the corpse rule (ten days), and the temperature-modulated accumulation.
+
 ## A cenobite does not mind the pain (round 551)
 
 The focus equilibrium's last declared input was the **`CENOBITE`** guard. `Character::calc_focus_equilibrium` (`character.cpp:3868-3881`) subtracts the perceived pain from morale *unless* the creature has `CENOBITE`, and the turn's focus stage subtracted it for everyone but a masochist. The stage now skips the subtraction for a cenobite, and the pain stays out of the equilibrium entirely. Two tests: a cenobite with forty pain drifts a tenth of the way towards 100 (ten), and the same creature without the trait towards 60 (six); mutation: drop the guard and the cenobite reads six.

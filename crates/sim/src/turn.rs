@@ -546,9 +546,26 @@ fn fields_stage(world: &mut World) {
 /// `crate::rot::hourly_rotpoints_at_temp` gives is not applied yet.
 fn items_stage(world: &mut World) {
     note(world, TurnStage::Items);
-    let mut query = world.query::<&mut crate::GroundItem>();
-    for mut item in query.iter_mut(world) {
+    // The borrow of the store is exclusive in the pass that ages, so the numbers are taken first and the shelf lives read afterwards.
+    let mut aged: Vec<(bevy_ecs::entity::Entity, crate::ItemTypeId, i64)> = Vec::new();
+    let mut query = world.query::<(bevy_ecs::entity::Entity, &mut crate::GroundItem)>();
+    for (entity, mut item) in query.iter_mut(world) {
         item.age = item.age.saturating_add(1);
+        aged.push((entity, item.kind, item.age));
+    }
+    // **Food rots away past twice its shelf life**, and only on the map: the reference removes a rotten item only when it has no carrier (`process_temperature_rot`, `item.cpp:13622`, with
+    // `has_rotten_away` at `:13359-13366`). What the reference then leaves or spawns is `map::rotten_item_spawn` (`map.cpp:8305-8340`), which the port declares rather than invents.
+    let mut doomed: Vec<bevy_ecs::entity::Entity> = Vec::new();
+    for (entity, kind, age) in aged {
+        if world.get::<crate::creature::Carried>(entity).is_some() {
+            continue;
+        }
+        if crate::rot::has_rotten_away(age, crate::item_registry::spoils_of(world, kind)) {
+            doomed.push(entity);
+        }
+    }
+    for entity in doomed {
+        world.despawn(entity);
     }
 }
 
