@@ -1001,6 +1001,32 @@ pub fn lerped_multiplier(value: f32, low: f32, high: f32) -> f32 {
     1.0 + (value - low) * (BOTTOM - 1.0) / (high - low)
 }
 
+/// What a workbench does to a craft speed: its own multiplier, scaled down as the workpiece outgrows the bench mass and volume.
+///
+/// Reference: `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): a lifting assist heavier than the craft skips both scalings and the bench own
+/// multiplier stands; otherwise it is scaled once on mass, from the allowed mass to a tonne, and once on volume, from the allowed volume to `DEFAULT_TILE_VOLUME`
+/// (a thousand litres, `game_constants.h:35`). Each scaling is [`lerped_multiplier`], whose floor is a quarter - an oversized workpiece is slow rather than impossible.
+#[must_use]
+pub fn workbench_speed(
+    multiplier: f32,
+    craft_mass_grams: f32,
+    craft_volume_ml: f32,
+    allowed_mass_grams: f32,
+    allowed_volume_ml: f32,
+    lifting_mass_grams: f32,
+) -> f32 {
+    /// `1000_kilogram`, the far end of the mass scaling (`crafting.cpp:297`).
+    const ONE_TONNE_GRAMS: f32 = 1_000_000.0;
+    /// `DEFAULT_TILE_VOLUME`, the far end of the volume scaling (`game_constants.h:35`): a thousand litres.
+    const ONE_TILE_ML: f32 = 1_000_000.0;
+    if lifting_mass_grams > craft_mass_grams {
+        return multiplier;
+    }
+    multiplier
+        * lerped_multiplier(craft_mass_grams, allowed_mass_grams, ONE_TONNE_GRAMS)
+        * lerped_multiplier(craft_volume_ml, allowed_volume_ml, ONE_TILE_ML)
+}
+
 /// How many levels past a recipe's requirements a crafter is - the number both darkness ladders read.
 ///
 /// Reference: `SkillLevelMap::exceeds_recipe_requirements` (`skill.cpp:606-613`):

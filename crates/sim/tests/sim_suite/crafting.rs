@@ -9,7 +9,7 @@
 
 use bevy_ecs::prelude::*;
 use cdda_content::recipes::Recipe;
-use cdda_sim::crafting::{Craft, Making, begin_craft};
+use cdda_sim::crafting::{Craft, Making, begin_craft, workbench_speed};
 use cdda_sim::creature::{Basis, Doing, moves_left, set_speed, spawn_creature};
 
 /// What a crafter has, with all four questions answered by the given closures.
@@ -2959,5 +2959,33 @@ fn a_craft_stops_when_the_crafter_loses_the_proficiency() {
     assert!(
         world.get::<Making>(crafter).is_some(),
         "the craft is stopped, not finished"
+    );
+}
+
+/// **A workbench stops helping once the workpiece outgrows it, and a lifting assist skips that.**
+///
+/// Reference: `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): under both allowances the bench own multiplier stands; past them each scaling lerps
+/// toward a quarter, and a lifting assist heavier than the craft returns the multiplier untouched.
+#[test]
+fn a_workbench_slows_a_workpiece_it_cannot_hold() {
+    let under = workbench_speed(1.25, 100.0, 100.0, 1_000.0, 1_000.0, 0.0);
+    assert!(
+        (under - 1.25).abs() < 1e-6,
+        "under both allowances: {under}"
+    );
+    let lifted = workbench_speed(1.25, 100.0, 100.0, 10.0, 10.0, 500.0);
+    assert!(
+        (lifted - 1.25).abs() < 1e-6,
+        "a lifting assist heavier than the craft: {lifted}"
+    );
+    let oversized = workbench_speed(1.25, 2_000_000.0, 2_000_000.0, 1_000.0, 1_000.0, 0.0);
+    assert!(
+        (oversized - 1.25 * 0.25 * 0.25).abs() < 1e-6,
+        "past both far ends each scaling bottoms out at a quarter: {oversized}"
+    );
+    let halfway = workbench_speed(1.0, 500_000.0, 0.0, 0.0, 0.0, 0.0);
+    assert!(
+        (halfway - (1.0 + 500_000.0 * (0.25 - 1.0) / 1_000_000.0)).abs() < 1e-6,
+        "halfway up the mass scaling: {halfway}"
     );
 }

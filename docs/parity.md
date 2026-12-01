@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A workbench slows a workpiece it cannot hold (round 569)
+
+`Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): a lifting assist heavier than the craft returns the bench's own multiplier untouched; otherwise the multiplier is scaled once on mass, from the bench's allowed mass to a tonne (`crafting.cpp:297`), and once on volume, from its allowed volume to `DEFAULT_TILE_VOLUME` - a thousand litres (`game_constants.h:35`) - each through `lerped_multiplier`, whose floor is a quarter, so an oversized workpiece is slow rather than impossible. `crafting::workbench_speed` is that rule; one test covers the three ends (under both allowances, a heavier lifting assist, past both far ends) and the halfway of the mass scaling.
+
+**Declared:** the furniture's workbench numbers (`multiplier`, `allowed_mass`, `allowed_volume`) are not in any dump yet, and the bench term is not in `begin_craft`'s product, so a craft on a bench currently takes the same time as one on the floor; the `NO_BENCH` flag is likewise not in the four the dump carries.
+
 ## A nested folder is offered when it holds something available (round 568)
 
 `get_available_nested` (`character_crafting.cpp:111-122`) shows a folder only when one of its recipes is available, recursing through folders of folders (`check_nested_has_recipes`, `:95-109`). The recipe dump now carries each folder's members from the public `recipe::nested_category_data` (`recipe.h:198-199`); the loader keeps them in `Recipe.nested`, and `recipes_known::available_nested` is the rule, wired into `available_recipes` after the helper clause. One test: a folder whose known member is `bow_short` is offered and one that only holds an unknown `bow_long` is not; learning `bow_long` also offers the folder of folders that reaches it. Mutation: dropping the clause leaves only the plain recipes.
