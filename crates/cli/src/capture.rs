@@ -230,3 +230,65 @@ mod picture_tests {
         );
     }
 }
+
+/// **Draws the window the game actually shows**, one cell per character, so the picture and the text are the same view.
+///
+/// The other capture ([`draw`]) goes through the reference's own `frame`, which asks the light map what each square is worth; this one takes the rows a person reads. Both exist because
+/// they answer different questions - "what does the light say" and "what is on the screen" - and only the second is a screenshot.
+#[must_use]
+pub fn draw_rows(rows: &[String]) -> Image {
+    let across = rows.iter().map(String::len).max().unwrap_or(0);
+    let down = rows.len();
+    let mut image = Image::blank(
+        u32::try_from(across).unwrap_or(0) * CELL,
+        u32::try_from(down).unwrap_or(0) * CELL,
+        [0, 0, 0, 255],
+    );
+    let mut lit_squares = 0;
+    for (row, line) in rows.iter().enumerate() {
+        for (column, glyph) in line.chars().enumerate() {
+            let shade = tint_of(glyph);
+            image.fill(
+                u32::try_from(column).unwrap_or(0) * CELL,
+                u32::try_from(row).unwrap_or(0) * CELL,
+                CELL,
+                CELL,
+                [shade[0], shade[1], shade[2], 255],
+            );
+            if glyph != ' ' {
+                lit_squares += 1;
+            }
+        }
+    }
+    let _ = lit_squares;
+    image
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_drawn_where_its_characters_are() {
+        let rows = vec!["#.".to_string(), "  ".to_string()];
+        let image = draw_rows(&rows);
+        assert_eq!(image.width, 2 * CELL, "**two characters across**");
+        assert_eq!(image.height, 2 * CELL, "**two rows down**");
+        // **A character is not the background**: the cell under `#` is brighter than the one under a space, which is the whole difference between a screenshot and a black square.
+        let pixel = |x: u32, y: u32| -> [u8; 4] {
+            let index = usize::try_from((y * image.width + x) * 4).unwrap_or(0);
+            let mut found = [0_u8; 4];
+            if let Some(bytes) = image.rgba.get(index..index + 4) {
+                found.copy_from_slice(bytes);
+            }
+            found
+        };
+        let wall = pixel(0, 0);
+        let empty = pixel(CELL, CELL);
+        assert!(
+            wall.iter().map(|c| u32::from(*c)).sum::<u32>()
+                > empty.iter().map(|c| u32::from(*c)).sum::<u32>(),
+            "**`#` draws brighter than a space**: {wall:?} against {empty:?}"
+        );
+    }
+}

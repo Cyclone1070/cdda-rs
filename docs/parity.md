@@ -44271,3 +44271,12 @@ was a picture of midnight whatever the sun was doing.
 (`cdda_sim::frame::frame`) does not span the world the way the window does: it is drawing one chunk's corner.
 
 That is the next visual task, and it is **a picture that shows nine squares where the window shows two hundred and forty-one**, not a question about light.
+
+## The window can be drawn as a picture (round 519)
+
+`shot --worldgen --seed 9 --hour 12 --window --radius 10` writes a **PNG of the window the game actually shows**: 21 by 21 cells, **174 of them not background**, the house's walls and doors, the road and
+the furniture all legible. That is the "native frame capture to PNG" the roadmap asks for, and it is the same view `look` prints - the picture and the text are one answer, not two.
+
+Why a second capture path exists: `capture::draw` goes through the reference's own `frame`, which asks the **light map** what each square is worth, and on a generated world it finds only **nine**
+squares at the same radius. That is a real difference between "what the light says" and "what is on the screen", and until `frame` spans a generated world the window capture is the one that is
+a screenshot.

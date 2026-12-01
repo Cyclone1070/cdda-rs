@@ -456,14 +456,43 @@ fn shot(args: &[String]) {
         cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
     }
     cdda_sim::turn::run_turn(&mut world);
-    let capture = cdda_cli::capture::draw(&mut world, where_, radius);
+    // **A window picture when one is asked for**: `--window` draws the rows a person reads, which is what a screenshot of this game is, rather than the light map's opinion of them.
+    let capture = if rest.iter().any(|arg| arg == "--window") {
+        let rows = cdda_cli::look(&mut world, where_, radius);
+        let cells = u32::try_from(rows.iter().map(String::len).max().unwrap_or(0)).unwrap_or(0);
+        let drawn = u32::try_from(
+            rows.iter()
+                .flat_map(|row| row.chars())
+                .filter(|glyph| *glyph != ' ')
+                .count(),
+        )
+        .unwrap_or(0);
+        cdda_cli::capture::Capture {
+            image: cdda_cli::capture::draw_rows(&rows),
+            squares_across: cells,
+            lit_squares: drawn,
+        }
+    } else {
+        cdda_cli::capture::draw(&mut world, where_, radius)
+    };
     if let Err(error) = std::fs::write(path, capture.image.png()) {
         eprintln!("cannot write `{path}`: {error}");
         std::process::exit(2);
     }
     println!(
-        "wrote {path}: {} by {} pixels, {} squares across, {} of them lit",
-        capture.image.width, capture.image.height, capture.squares_across, capture.lit_squares
+        "wrote {path}: {} by {} pixels, {} squares across, {} of them lit{}",
+        capture.image.width,
+        capture.image.height,
+        capture.squares_across,
+        capture.lit_squares,
+        cdda_sim::calendar::of(&world).map_or_else(
+            || ", no clock".to_string(),
+            |calendar| {
+                #[allow(clippy::cast_precision_loss)]
+                let hours = calendar.turn as f64 / 3_600.0;
+                format!(", at turn {} ({hours:.1} h in)", calendar.turn)
+            }
+        )
     );
 }
 
