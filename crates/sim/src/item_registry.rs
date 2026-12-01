@@ -282,6 +282,35 @@ pub fn set_item_spoils(world: &mut World, spoils: &[(ItemTypeId, i64)]) {
         .insert(ItemSpoils(spoils.iter().copied().collect()));
 }
 
+/// Each kind weight and volume, which the rules about a workpiece size read.
+///
+/// Reference: `itype::weight` (milligrams) and `itype::volume` (millilitres) - the two figures `item::weight()` and `item::volume()` answer, and what
+/// `workbench_crafting_speed_multiplier` (`crafting.cpp:291-300`) measures a craft against.
+#[derive(Component, Debug, Clone, Default)]
+pub struct ItemBulk(pub BTreeMap<ItemTypeId, (i64, i64)>);
+
+/// Marks the entity carrying the kind bulk table.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct TheItemBulk;
+
+/// Installs each kind weight and volume.
+pub fn set_item_bulk(world: &mut World, bulk: &[(ItemTypeId, i64, i64)]) {
+    let holder = singletons::singleton::<ItemBulk, TheItemBulk>(world);
+    world.entity_mut(holder).insert(ItemBulk(
+        bulk.iter()
+            .map(|(kind, mass, volume)| (*kind, (*mass, *volume)))
+            .collect(),
+    ));
+}
+
+/// A kind weight in milligrams and volume in millilitres, or two zeros when the table does not know it.
+#[must_use]
+pub fn bulk_of(world: &World, kind: ItemTypeId) -> (i64, i64) {
+    singletons::holder::<TheItemBulk>(world)
+        .and_then(|holder| world.get::<ItemBulk>(holder))
+        .and_then(|bulk| bulk.0.get(&kind).copied())
+        .unwrap_or((0, 0))
+}
 /// How long a kind keeps, in turns, or zero for one that does not go bad.
 #[must_use]
 /// What a rotten food leaves behind: `rot_spawn_data` (`src/itype.h:135-145`) - the monster or group a corpse-like food draws when it rots away, the percent

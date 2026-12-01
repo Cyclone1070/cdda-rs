@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A bench speeds the work it can hold (round 571)
+
+The bench term joins the product. `crafting_speed_multiplier` (`crafting.cpp:338-339`) takes the bench value and replaces it with one under `NO_BENCH`; `workbench_crafting_speed_multiplier` (`:248-305`) is the bench's own multiplier scaled by the crafted item's mass and volume against the bench's allowances. The port now carries each kind's weight and volume (`ItemBulk`, filled by `item_data::install` from `itype::weight` in milligrams and `itype::volume` in millilitres), resolves the bench from the furniture under the crafter (`furniture_at` → `name_of` → the workbench table) or the reference's `f_fake_bench_hands` for a craft from the inventory, and multiplies `bench_speed_of` into `begin_craft`'s product, gated by `NO_BENCH`.
+
+One test: a 600 kg, 400,000 ml result on a doubling bench with 10 g and 10 ml allowances lands in 12,900–13,100 moves (the lerps cost about a quarter of the bench's help) and the same craft on the open floor - where the fake hands hold anything - stays at 10,000; mutation: dropping the term fails the bench case.
+
+**Declared:** the lifting assist `best_nearby_lifting_assist` is not read, so a lifting tool cannot rescue an oversized craft; the ground spot (`f_ground_crafting_spot`) is not read either, because the port places furniture only from mapgen data.
+
 ## The workbench data is dumped, and `NO_MANIP` is read (round 570)
 
 Two additions, one rebuild. **`--dump-workbenches`** writes every furniture workbench's `multiplier`, `mass` and `volume` from `furn_workbench_info` (`mapdata.h:141-150`, the same JSON names at `mapdata.cpp:633-635`): **24 benches**, and `f_fake_bench_hands` is 1.0 at 5,000 g and 10,000 ml. The recipe dump's speed flags gained the three the craft rules ask by name - `NO_BENCH`, `NO_MANIP`, `NO_ENCHANTMENT` - and **none appears in this baseline's data**, so the list is complete without changing a count.

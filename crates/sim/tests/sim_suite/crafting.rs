@@ -3023,3 +3023,71 @@ fn a_recipe_that_says_no_manip_ignores_the_hands() {
         "the recipe needs no hands, so the hurt one costs nothing"
     );
 }
+
+/// **A bench speeds the work it can hold and slows the workpiece it cannot.** Reference: `crafting_speed_multiplier` (`crafting.cpp:338-339`) multiplies the bench
+/// term in, and `workbench_crafting_speed_multiplier` (`:248-305`) is the bench own multiplier scaled by the crafted item mass and volume against its allowances.
+#[test]
+fn a_bench_speeds_the_work_it_can_hold() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let recipe = recipe(10_000, "rag", 2);
+    let mut world = room(true);
+    let kind = cdda_sim::item_registry::Kind {
+        id: "thing",
+        volume_ml: 400_000,
+        weight_g: 600_000,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 0.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    };
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind]);
+    let thing =
+        cdda_sim::item_registry::id_of(&mut world, "thing").expect("the kind the recipe makes");
+    cdda_sim::item_registry::set_item_bulk(&mut world, &[(thing, 600_000_000, 400_000)]);
+    assert_eq!(
+        cdda_sim::item_registry::bulk_of(&world, thing),
+        (600_000_000, 400_000),
+        "the bulk table"
+    );
+    cdda_sim::crafting::set_workbenches(
+        &mut world,
+        &[
+            cdda_content::workbenches::Workbench {
+                id: "f_fake_bench_hands".to_owned(),
+                multiplier: 1.0,
+                mass_grams: 1_000_000_000,
+                volume_ml: 1_000_000_000,
+            },
+            cdda_content::workbenches::Workbench {
+                id: "f_bench".to_owned(),
+                multiplier: 2.0,
+                mass_grams: 10,
+                volume_ml: 10,
+            },
+        ],
+    );
+    cdda_sim::furniture_types::set_types(&mut world, [("f_bench".to_owned(), 7)]);
+    cdda_sim::square::set_furniture(&mut world, (5, 5, 0), 7);
+    let on_bench = spawn_creature(&mut world, "on the bench", (5, 5, 0));
+    let on_floor = spawn_creature(&mut world, "on the floor", (6, 6, 0));
+    for crafter in [on_bench, on_floor] {
+        assert!(matches!(
+            begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+            Craft::Started
+        ));
+    }
+    let moves_of =
+        |world: &World, crafter: Entity| world.get::<Doing>(crafter).expect("under way").moves_left;
+    assert_eq!(
+        moves_of(&world, on_floor),
+        10_000,
+        "the fake hands hold anything, so the floor costs nothing"
+    );
+    let bench = moves_of(&world, on_bench);
+    assert!(
+        (12_900..=13_100).contains(&bench),
+        "a doubling bench that cannot hold the rag still helps a little: {bench}"
+    );
+}

@@ -63,6 +63,20 @@ fn rot_spawns_of(
         .collect()
 }
 
+/// Installs each kind's weight and volume, which the workbench rule measures a craft against.
+///
+/// Reference: `itype::weight` (milligrams) and `itype::volume` (millilitres), read by `item::weight()` and `item::volume()`, which
+/// `workbench_crafting_speed_multiplier` (`crafting.cpp:291-300`) compares with the bench's allowances.
+fn install_bulk(world: &mut World, kinds: &[ItemType]) {
+    let bulk: Vec<(crate::ItemTypeId, i64, i64)> = kinds
+        .iter()
+        .filter_map(|kind| {
+            let id = item_registry::id_of(world, &kind.id)?;
+            Some((id, kind.weight, kind.volume))
+        })
+        .collect();
+    item_registry::set_item_bulk(world, &bulk);
+}
 /// Installs the registry from the game's item types.
 ///
 /// The ids are numbers in the order the data lists them, which is the reference's own scheme (`itype_id`), and the
@@ -203,6 +217,7 @@ pub fn install(
     item_registry::set_item_spoils(world, &spoils);
     let rot_spawns = rot_spawns_of(world, kinds);
     item_registry::set_item_rot_spawns(world, &rot_spawns);
+    install_bulk(world, kinds);
     // **And the use actions**, which are a name lookup rather than a fact about the kind's numbers: `can_use( "JACKHAMMER" )` is how the reference tells a powered digging tool from
     // a plain one, and a flag table cannot answer it.
     let mut actions: Vec<(crate::ItemTypeId, Vec<&str>)> = Vec::new();

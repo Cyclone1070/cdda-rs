@@ -697,10 +697,17 @@ pub fn begin_craft(
     } else {
         f64::from(limb_speed_of(world, crafter))
     };
+    // Reference: `crafting_speed_multiplier` (`crafting.cpp:338-339`) - `NO_BENCH` replaces the bench with one.
+    let bench = if recipe.flags.iter().any(|flag| flag == "NO_BENCH") {
+        1.0f64
+    } else {
+        f64::from(bench_speed_of(world, crafter, recipe))
+    };
     let multiplier = pain_factor
         * f64::from(lighting_speed_of(world, crafter, recipe))
         * f64::from(morale_speed_of(world, crafter, recipe))
-        * limb;
+        * limb
+        * bench;
     let moves = crate::batch_time_moves(
         time_to_craft_moves(world, crafter, recipe),
         batch,
@@ -1007,6 +1014,80 @@ pub fn lerped_multiplier(value: f32, low: f32, high: f32) -> f32 {
     1.0 + (value - low) * (BOTTOM - 1.0) / (high - low)
 }
 
+/// The furniture workbenches the data states, by furniture id.
+#[derive(Component, Debug, Clone, Default)]
+pub struct Workbenches(
+    pub std::collections::BTreeMap<String, cdda_content::workbenches::Workbench>,
+);
+
+/// Marks the entity carrying the workbench table.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct TheWorkbenches;
+
+/// Installs the workbench table from the data.
+pub fn set_workbenches(world: &mut World, benches: &[cdda_content::workbenches::Workbench]) {
+    let holder = crate::singletons::singleton::<Workbenches, TheWorkbenches>(world);
+    world.entity_mut(holder).insert(Workbenches(
+        benches
+            .iter()
+            .map(|bench| (bench.id.clone(), bench.clone()))
+            .collect(),
+    ));
+}
+
+/// The bench a craft leans on: the furniture under the crafter or, failing that, the reference fake hands.
+///
+/// Reference: `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:255-290`): the furniture at the craft location when there is one, the ground spot when
+/// there is not, and `f_fake_bench_hands` for a craft made from the inventory (`crafting.cpp:258-262`) - which is where a craft started from carried supplies sits.
+#[must_use]
+pub fn bench_of(world: &World, crafter: Entity) -> Option<cdda_content::workbenches::Workbench> {
+    /// The reference bench for a craft made from the inventory (`crafting.cpp:259`).
+    const FAKE_HANDS: &str = "f_fake_bench_hands";
+    let under = world.get::<crate::Position>(crafter).and_then(|position| {
+        crate::square::furniture_at(world, (position.x, position.y, position.z))
+            .and_then(|code| crate::furniture_types::name_of(world, code))
+    });
+    let table = crate::singletons::holder::<TheWorkbenches>(world)
+        .and_then(|holder| world.get::<Workbenches>(holder))?;
+    under
+        .and_then(|name| table.0.get(&name).cloned())
+        .or_else(|| table.0.get(FAKE_HANDS).cloned())
+}
+
+/// What the bench under the crafter does to the craft, from the crafted item mass and volume.
+///
+/// Reference: `workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`) reached from `crafting_speed_multiplier` (`:338-339`), which gates it on `NO_BENCH`:
+/// the bench own multiplier scaled by [`workbench_speed`] on the result mass and volume. The lifting assist the reference checks first is not read - declared on the
+/// Crafting row - and a bench the table does not know is no help at all.
+#[must_use]
+pub fn bench_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
+    let Some(bench) = bench_of(world, crafter) else {
+        return 1.0;
+    };
+    let kind = crate::singletons::holder::<crate::item_registry::TheItemTypes>(world)
+        .and_then(|holder| world.get::<crate::item_registry::ItemTypes>(holder))
+        .and_then(|registry| registry.id_of(&recipe.result));
+    let Some(kind) = kind else {
+        return bench.multiplier;
+    };
+    let (milligrams, millilitres) = crate::item_registry::bulk_of(world, kind);
+    #[allow(clippy::cast_precision_loss)]
+    let mass = milligrams as f32 / 1_000.0;
+    #[allow(clippy::cast_precision_loss)]
+    let (volume, allowed_mass, allowed_volume) = (
+        millilitres as f32,
+        bench.mass_grams as f32,
+        bench.volume_ml as f32,
+    );
+    workbench_speed(
+        bench.multiplier,
+        mass,
+        volume,
+        allowed_mass,
+        allowed_volume,
+        0.0,
+    )
+}
 /// What a workbench does to a craft speed: its own multiplier, scaled down as the workpiece outgrows the bench mass and volume.
 ///
 /// Reference: `Character::workbench_crafting_speed_multiplier` (`crafting.cpp:248-305`): a lifting assist heavier than the craft skips both scalings and the bench own
