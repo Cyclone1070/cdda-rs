@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A cenobite does not mind the pain (round 551)
+
+The focus equilibrium's last declared input was the **`CENOBITE`** guard. `Character::calc_focus_equilibrium` (`character.cpp:3868-3881`) subtracts the perceived pain from morale *unless* the creature has `CENOBITE`, and the turn's focus stage subtracted it for everyone but a masochist. The stage now skips the subtraction for a cenobite, and the pain stays out of the equilibrium entirely. Two tests: a cenobite with forty pain drifts a tenth of the way towards 100 (ten), and the same creature without the trait towards 60 (six); mutation: drop the guard and the cenobite reads six.
+
+**Declared:** the remaining equilibrium inputs are wired (morale, pain, `MASOCHIST`, `CENOBITE`, the reading penalty and the sleepiness cap); what is still missing is the port's own reading activity, whose absence the reading penalty already declares.
+
 ## A full bag takes a full bag's room (round 550)
 
 `item::volume( integral, ignore_contents )` (`item.cpp:7511-7590`) adds the contents' own volume through `item_contents::item_size_modifier` (`item_contents.cpp:2673-2680`), and the port had only the weight twin: `containment::weight_of` walked the contents, `volume_of` did not exist, so a pocket's capacity check weighed a nested container by its own shell. `containment::volume_of( world, thing, names, include_contents )` is the twin, recursive like `weight_of`. One test: a bag of 15,000 mL with a 500 mL rock inside answers 15,000 without the contents and 15,500 with them; mutation: flip the switch and both answers are wrong.

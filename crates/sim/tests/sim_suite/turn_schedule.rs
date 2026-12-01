@@ -165,3 +165,51 @@ fn an_item_lying_in_the_world_gets_a_turn_older() {
         "two turns older"
     );
 }
+
+/// **A cenobite does not mind the pain.** Reference: `Character::calc_focus_equilibrium` (`character.cpp:3868-3881`) subtracts the perceived pain from morale
+/// *unless* the creature has `CENOBITE` - the reference's `!has_trait( trait_CENOBITE )` - so the focus it settles at is untouched.
+#[test]
+fn a_cenobite_does_not_mind_the_pain() {
+    let mut world = World::new();
+    cdda_sim::calendar::set_turn(&mut world, 60);
+    let creature = cdda_sim::creature::spawn_creature(&mut world, "the cenobite", (0, 0, 0));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::skills::Focus(0));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::creature::Pain(40));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::mutations::Mutations(vec!["CENOBITE".to_owned()]));
+    run_turn(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::skills::Focus>(creature)
+            .map(|focus| focus.0),
+        Some(10),
+        "the pain is ignored, so the equilibrium is 100 and focus drifts a tenth of the way"
+    );
+}
+
+/// **Without the trait the pain counts.** Forty pain puts the equilibrium at sixty, so the same drift gives six.
+#[test]
+fn pain_pulls_the_focus_down() {
+    let mut world = World::new();
+    cdda_sim::calendar::set_turn(&mut world, 60);
+    let creature = cdda_sim::creature::spawn_creature(&mut world, "the hurt survivor", (0, 0, 0));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::skills::Focus(0));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::creature::Pain(40));
+    run_turn(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::skills::Focus>(creature)
+            .map(|focus| focus.0),
+        Some(6),
+        "40 pain puts the equilibrium at 60"
+    );
+}

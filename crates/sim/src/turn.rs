@@ -279,7 +279,13 @@ fn focus_stage(world: &mut World) {
             .get::<crate::creature::Pain>(creature)
             .map_or(0, |pain| pain.0);
         let masochist = crate::mutations::has(world, creature, "MASOCHIST");
-        let effective = crate::skills::effective_morale(morale, pain, masochist);
+        // Reference: `calc_focus_equilibrium` guards the subtraction with `!has_trait( trait_CENOBITE )` (`character.cpp:3868-3881`): a cenobite does not mind the pain at all.
+        // Reference: `calc_focus_equilibrium` guards the subtraction with `!has_trait( trait_CENOBITE )` (`character.cpp:3868-3881`): a cenobite does not mind the pain at all.
+        let effective = if crate::mutations::has(world, creature, "CENOBITE") {
+            morale
+        } else {
+            crate::skills::effective_morale(morale, pain, masochist)
+        };
         // Reference: `Character::calc_focus_equilibrium` ends by capping the answer on the creature's own sleepiness
         // (`focus_equilibrium_sleepiness_cap`, `character.cpp:3838-3850`), so a creature that has not slept for days cannot rest its mind at all.
         // Reference: `calc_focus_equilibrium` (`character.cpp:3856-3866`) lowers the equilibrium by fifty while the creature is **learning from a book**, which the port knows by
