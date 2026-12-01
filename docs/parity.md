@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The available set is own knowledge, books and helpers (round 553)
+
+`Character::get_available_recipes( crafting_inv, helpers )` (`character_crafting.cpp:162-184`) builds what the craft menu offers: the character's learned recipes, the books it holds (`get_recipes_from_books`), the ebooks, and - for each helper - the helper's learned recipes that the character's knowledge understands at `difficulty * 0.8`. The port had each clause as its own rule (`known`, `from_a_book`, `borrowed_recipe`) and no assembly; `recipes_known::available_recipes` is the set, in id order. One test: a crafter knowing `rag`, a held `first_aid_book` teaching `bandage`, a helper knowing `splint` at a difficulty the crafter understands, and a stranger recipe nobody knows - the set is exactly the three; mutation: drop the books clause and `bandage` is gone.
+
+**Declared:** the ebooks, the helper's own books (`get_recipes_from_books( *guy->inv )`), `get_available_nested`, and the crafting group and its cache (`get_group_available_recipes`).
+
 ## Food rots away past twice its shelf life (round 552)
 
 The clock runs and the ratio is known; the last piece of the rot thread was what happens when it **ends**. `item::has_rotten_away` (`item.cpp:13359-13366`) is `get_relative_rot() > 2.0` for a food, and `process_temperature_rot` removes an item that answers it **only when it has no carrier** (`item.cpp:13622`) - a carried food rots but stays. The `Items` stage now despawns a `GroundItem` past twice its shelf life, skipping anything with `Carried`. Three tests: the rule's boundary (twice exactly is not past it, one turn is, a rock never), a food on the floor gone with a 250-turn age against a 100-turn shelf life, and the same food in a pack still there. Mutation: `>=` makes the boundary test fail.

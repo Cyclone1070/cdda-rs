@@ -135,3 +135,33 @@ pub fn from_a_book(
         .map(|recipe| recipe.id.clone())
         .collect()
 }
+
+/// Every recipe a crafter can choose from: its own knowledge, what its held books teach it, and what its helpers understand.
+///
+/// Reference: `Character::get_available_recipes( crafting_inv, helpers )` (`character_crafting.cpp:160-180`): the character's own recipes, then the books in its inventory
+/// (`get_recipes_from_books`, with `item::get_available_recipes`'s identification gate at `item.cpp:10966-10989`), then - for each helper - every recipe whose
+/// `difficulty * 0.8` the helper's knowledge reaches. Each clause is already a rule here ([`known`], [`from_a_book`], [`borrowed_recipe`]); this is the set the menu
+/// offers. The caller passes only the books it **has identified**, because that is a fact about the item and not about the recipe.
+#[must_use]
+pub fn available_recipes(
+    world: &World,
+    crafter: Entity,
+    recipes: &[cdda_content::recipes::Recipe],
+    books: &[&str],
+    helpers: &[Entity],
+) -> Vec<String> {
+    let mut available: std::collections::BTreeSet<String> =
+        known(world, crafter).into_iter().collect();
+    for book in books {
+        let knowledge = |skill: &str| crate::skills_of::knowledge_level_of(world, crafter, skill);
+        for id in from_a_book(recipes, book, &knowledge) {
+            available.insert(id);
+        }
+    }
+    for recipe in recipes {
+        if borrowed_recipe(world, crafter, recipe, helpers) {
+            available.insert(recipe.id.clone());
+        }
+    }
+    available.into_iter().collect()
+}

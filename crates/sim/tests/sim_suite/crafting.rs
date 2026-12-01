@@ -2424,3 +2424,45 @@ fn a_book_teaches_the_recipes_it_names_at_the_level_it_states() {
         "a book that names nothing teaches nothing"
     );
 }
+
+#[test]
+fn the_available_set_is_own_knowledge_books_and_helpers() {
+    let mut world = World::new();
+    let crafter = cdda_sim::creature::spawn_creature(&mut world, "the crafter", (0, 0, 0));
+    let helper = cdda_sim::creature::spawn_creature(&mut world, "the helper", (1, 0, 0));
+    cdda_sim::skills_of::set_levels(&mut world, crafter, &[("survival", 2)]);
+    cdda_sim::skills_of::set_levels(&mut world, helper, &[("survival", 2)]);
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, crafter, "rag", false, false
+    ));
+    // The helper's **learned** recipe: the reference's `include_if` shares what the helper knows, and the crafter's own knowledge must understand the difficulty.
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, helper, "splint", false, false
+    ));
+    let mut own = recipe(10_000, "rag", 1);
+    own.id = "rag".to_owned();
+    let mut book = recipe(10_000, "rag", 1);
+    book.id = "bandage".to_owned();
+    book.skill = "survival".to_owned();
+    book.book_learn = vec![("first_aid_book".to_owned(), 1)];
+    let mut from_helper = recipe(10_000, "rag", 1);
+    from_helper.id = "splint".to_owned();
+    from_helper.skill = "survival".to_owned();
+    from_helper.difficulty = 2;
+    let mut stranger = recipe(10_000, "rag", 1);
+    stranger.id = "stranger".to_owned();
+    stranger.skill = "survival".to_owned();
+    stranger.difficulty = 5;
+    let recipes = vec![own, book, from_helper, stranger];
+    assert_eq!(
+        cdda_sim::recipes_known::available_recipes(
+            &world,
+            crafter,
+            &recipes,
+            &["first_aid_book"],
+            &[helper]
+        ),
+        vec!["bandage".to_owned(), "rag".to_owned(), "splint".to_owned()],
+        "its own recipe, the book's, and the helper's - not the one nobody understands"
+    );
+}
