@@ -70,3 +70,41 @@ pub fn known(world: &World, creature: Entity) -> Vec<String> {
         .map(|known| known.0.iter().cloned().collect())
         .unwrap_or_default()
 }
+
+/// The knowledge level a crafter needs to follow a helper's recipe: `static_cast<int>( difficulty * 0.8f )`.
+///
+/// Reference: `Character::get_available_recipes( crafting_inv, helpers )` (`character_crafting.cpp:169-173`), which includes a helper's learned recipe only when
+/// `get_knowledge_level( r.skill_used ) >= static_cast<int>( r.get_difficulty( *this ) * 0.8f )` - the crafter must understand what the helper shows them. The
+/// truncation is the reference's own: a difficulty of four asks for three levels, not four.
+#[must_use]
+pub fn understanding_needed(difficulty: i32) -> i32 {
+    #[allow(clippy::cast_precision_loss)]
+    let scaled = difficulty as f32 * 0.8;
+    #[allow(clippy::cast_possible_truncation)]
+    let needed = scaled as i32;
+    needed
+}
+
+/// Whether a crafter can make a recipe because a helper knows it.
+///
+/// Reference: the same `get_available_recipes` clause (`character_crafting.cpp:160-180`). The reference also folds in a helper's **books** and the crafting group's
+/// recipes; the port has no book-derived knowledge set and no party yet, so those clauses are declared rather than invented.
+#[must_use]
+pub fn borrowed_recipe(
+    world: &World,
+    crafter: Entity,
+    recipe: &cdda_content::recipes::Recipe,
+    helpers: &[Entity],
+) -> bool {
+    if knows(world, crafter, &recipe.id) {
+        return true;
+    }
+    if crate::skills_of::knowledge_level_of(world, crafter, &recipe.skill)
+        < understanding_needed(recipe.difficulty)
+    {
+        return false;
+    }
+    helpers
+        .iter()
+        .any(|helper| knows(world, *helper, &recipe.id))
+}

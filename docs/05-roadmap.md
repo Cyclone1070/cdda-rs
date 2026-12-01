@@ -368,6 +368,7 @@ corpus test that proves it is `content_suite::crafting_results`.
 
 **What P3 still lacks, corrected at round 429** - the sentence that used to stand here named containment and groups, and both are done: the **charge** half of the fifth-percent hook (the hook exists and the proficiencies use it; the tool charges are still spent at the
 finish), the **skill** ticks moved onto the same boundary, focus's other two equilibrium inputs, and the container eligibility rule for liquids.
+**Corrected at round 542:** the charge half and the skill ticks are in (`tool_charges_are_spent_a_twentieth_at_a_time`, `a_craft_teaches_the_skill_it_names`), and the helper threshold of `get_available_recipes` is in (`understanding_needed`, `borrowed_recipe`); what P3 still lacks is the availability **set** (books, ebooks, the crafting group), `can_continue_craft`'s continuation requirements, the per-turn workbench multiplier re-read, focus's other two equilibrium inputs, and the container eligibility rule for liquids.
 
 ### Where the work stands after the dialogue census (updated at round 992)
 

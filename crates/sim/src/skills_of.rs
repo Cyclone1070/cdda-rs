@@ -31,6 +31,15 @@ pub fn exercise_of(world: &World, creature: Entity, skill: &str) -> i32 {
         .unwrap_or(0)
 }
 
+/// The **knowledge** level in one skill, which is what a helper's recipe is weighed against (`SkillLevel::knowledgeLevel`).
+#[must_use]
+pub fn knowledge_level_of(world: &World, creature: Entity, skill: &str) -> i32 {
+    world
+        .get::<Skills>(creature)
+        .and_then(|skills| skills.0.get(skill).map(SkillLevel::knowledge_level))
+        .unwrap_or(0)
+}
+
 /// Sets a creature's level in a skill, keeping any practice it already has.
 pub fn set_level(world: &mut World, creature: Entity, skill: &str, level: i32) {
     let mut entry = world

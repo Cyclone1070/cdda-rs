@@ -2313,3 +2313,49 @@ fn a_craft_whose_work_item_is_gone_stops() {
         "a lost work item stops the craft"
     );
 }
+
+// ---------------------------------------------------------------------------
+// A helper's knowledge gives a recipe the crafter is clever enough to follow.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_helper_hands_over_a_recipe_the_crafter_can_understand() {
+    let mut world = World::new();
+    let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let teacher = spawn_creature(&mut world, "the teacher", (1, 1, 0));
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, teacher, "bandage", false, false
+    ));
+    let recipe = Recipe {
+        id: "bandage".to_owned(),
+        skill: "survival".to_owned(),
+        difficulty: 4,
+        ..recipe(10_000, "rag", 1)
+    };
+    cdda_sim::skills_of::set_level(&mut world, crafter, "survival", 2);
+    assert!(
+        !cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &recipe, &[teacher]),
+        "two levels of knowledge cannot follow int(4 * 0.8) = 3"
+    );
+    cdda_sim::skills_of::set_level(&mut world, crafter, "survival", 3);
+    assert!(
+        cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &recipe, &[teacher]),
+        "three can"
+    );
+    assert!(cdda_sim::recipes_known::learn(
+        &mut world, crafter, "bandage", false, false
+    ));
+    assert!(
+        cdda_sim::recipes_known::borrowed_recipe(&world, crafter, &recipe, &[]),
+        "what a crafter knows itself needs no interpreter"
+    );
+}
+
+#[test]
+fn the_understanding_a_helper_s_recipe_asks_for_is_the_reference_s_truncation() {
+    assert_eq!(cdda_sim::recipes_known::understanding_needed(0), 0);
+    assert_eq!(cdda_sim::recipes_known::understanding_needed(1), 0);
+    assert_eq!(cdda_sim::recipes_known::understanding_needed(4), 3);
+    assert_eq!(cdda_sim::recipes_known::understanding_needed(5), 4);
+    assert_eq!(cdda_sim::recipes_known::understanding_needed(10), 8);
+}
