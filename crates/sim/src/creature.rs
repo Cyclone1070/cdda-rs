@@ -1637,6 +1637,14 @@ pub fn spend_a_turn_on(world: &mut World, creature: Entity) -> bool {
             world.entity_mut(creature).remove::<Doing>();
             return false;
         }
+        // Reference: `check_if_craft_okay` ends with `can_continue_craft` (`activity_actor.cpp:4147`), whose first test is the recipe's own proficiencies
+        // (`crafting.cpp:1610-1613`): a crafter who loses one stops, and the craft keeps its progress rather than finishing.
+        if let Some(making) = world.get::<crate::crafting::Making>(creature)
+            && !crate::crafting::has_required_proficiencies(&*world, creature, &making.recipe)
+        {
+            world.entity_mut(creature).remove::<Doing>();
+            return false;
+        }
     }
     // **A neither-based activity is not finished by spending.** Its moves are the work its actor does, so this rule must not take a hundred - nor take the creature's whole
     // turn and call the job done at zero moves, which is what a multiple activity looks like the moment it starts (`moves_left = 0`) and would have ended every one of them on

@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Losing a proficiency stops the craft (round 567)
+
+`check_if_craft_okay` (`activity_actor.cpp:4124-4147`) is what `craft_activity_actor::do_turn` runs before the work, and its last call is `can_continue_craft`, whose **first** test is the recipe's own proficiencies (`crafting.cpp:1610-1613`). The port's per-turn craft tick now answers the same: a crafter who lost a required proficiency stops the activity, and the craft keeps its progress instead of finishing (`set_to_null`, not `cancel_activity`). One test: the same craft carries on while the proficiency is known and stops, unfinished, when the component is replaced with an empty set; mutation: skipping the check lets it run.
+
+**Declared:** `can_continue_craft`'s component half - the popup that asks to consume missing components, and its rotten and favourite filters - needs the interaction surface, and the port's `begin_craft` consumes the whole supply at the start, so a craft under way has no continuation requirements to re-read.
+
 ## A lost hand halves the work, a lost arm does not (round 566)
 
 The last of `crafting_speed_multiplier`'s four factors, and the piece that needed the body's data first. The content loader already read each part's `limb_types`; the sim's `BodyPart` and the content-to-store conversion now keep them, and `creature::manipulator_score` is the reference's rule (`character_modifier.cpp:162-221`): parts grouped by primary limb type, each group sorted by `max x weight`, each part adding its wound-adjusted value under a running cap of `max x weight`, and the answer is the **largest group's** total. `limb_score(..., "manip")` returns it instead of the plain sum, as the reference special-cases it. One test: a whole body crafts in 10,000 moves, a lost **hand** in 20,000 (the hand group carries manip at 0.5 with a max of 1.0), and a lost **arm** in 10,000 (the arm group's 0.2 can never decide the answer); mutation: forcing the factor to one fails the hand case.

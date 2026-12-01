@@ -2859,3 +2859,47 @@ fn a_lost_hand_halves_the_work_and_a_lost_arm_does_not() {
         "a lost arm leaves the hands at full score"
     );
 }
+
+/// **Losing a proficiency stops the craft without finishing it.** Reference: `check_if_craft_okay` ends with `can_continue_craft`
+/// (`activity_actor.cpp:4147`), whose first test is the recipe's own proficiencies (`crafting.cpp:1610-1613`); a craft whose supplies were all
+/// consumed at the start has nothing else to check, so this is the rule that keeps a survivor from finishing work they can no longer do.
+#[test]
+fn a_craft_stops_when_the_crafter_loses_the_proficiency() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.proficiencies = vec![cdda_content::recipes::CraftProficiency {
+        id: "prof_tailor".to_owned(),
+        required: true,
+        time_multiplier: 1.0,
+        learning_time_mult: 1.0,
+    }];
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
+    world
+        .entity_mut(crafter)
+        .insert(cdda_sim::proficiencies::Proficiencies {
+            known: ["prof_tailor".to_owned()].into_iter().collect(),
+            learning: std::collections::BTreeMap::new(),
+        });
+    assert!(matches!(
+        begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+        Craft::Started
+    ));
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_some(),
+        "the work goes on while the proficiency is known"
+    );
+    world
+        .entity_mut(crafter)
+        .insert(cdda_sim::proficiencies::Proficiencies::default());
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "the lost proficiency ends the activity"
+    );
+    assert!(
+        world.get::<Making>(crafter).is_some(),
+        "the craft is stopped, not finished"
+    );
+}
