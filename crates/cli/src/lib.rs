@@ -2675,6 +2675,30 @@ mod tests {
         assert_eq!(total, 8, "**two sessions, four frames each**");
     }
 
+    /// **At noon some square of a generated town is in full sun**, which is the round-531 question as a test: a street square under open sky must take the sun's own light, not the level's
+    /// indoor fallback.
+    ///
+    /// The bar is deliberately low and the measurement deliberately blunt - the **brightest** square in a 21x21 window - because the question is binary: is the whole level on the fallback
+    /// (every square at `LIGHT_AMBIENT_LOW`), or does the sun reach the street? A world that answers 3.5 everywhere fails, and that is the reading the port had.
+    #[test]
+    fn at_noon_some_square_of_a_town_is_in_full_sun() {
+        let (mut world, _at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        cdda_sim::calendar::set_turn(&mut world, 12 * 3_600);
+        cdda_sim::cast_lights_with(&mut world);
+        let light = cdda_sim::singletons::light(&world);
+        let mut brightest: f32 = 0.0;
+        for y in 845..866 {
+            for x in 1155..1176 {
+                brightest = brightest.max(light.max_at(x, y));
+            }
+        }
+        assert!(
+            brightest > 50.0,
+            "**the sun reaches a street**: the brightest square of the window is {brightest}"
+        );
+    }
+
     /// **A world of open sky is dark at midnight and drawn at noon**, which is the window's light rule end to end: the same squares, the same terrain, and the only difference the hour.
     ///
     /// The world here has **no roofs**, which is what makes it the interesting case: the reference's whole-level shortcut answers zero at night (`lightmap.cpp:344-348`), so the window

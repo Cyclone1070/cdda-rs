@@ -44437,3 +44437,20 @@ squares looks like.
 
 **Next round's single question:** in a generated world at noon, is `light_at` of a **street** square 125 or 3.5? If 3.5, the bug is in how `sunlayers` derives `above.transparency` from the
 `INDOORS` flag rather than from the terrain above that square, and round 522's test needs rewriting to state the reference's per-square answer instead of the shortcut's.
+
+## The sun does reach the street (round 533)
+
+The round-532 question is answered, and the answer is **not** the alarming one: `at_noon_some_square_of_a_town_is_in_full_sun` builds the generated world, sets the clock to noon, casts, and takes the
+**brightest square of a 21x21 window** - it must be above 50, and it is. So the light map of a real town is **not** uniform `LIGHT_AMBIENT_LOW`; round 522's `one_roof_puts_the_whole_level_on_the_indoor_fallback`
+is about its own fixture, where **every** square is under one roof, and it stays true there without being true of a town.
+
+That closes the chain the last four rounds followed:
+
+| measurement | why it is what it is |
+|---|---|
+| town at noon, brightest square | **in full sun** - the sun reaches open sky even when other squares are roofed |
+| `capture::draw`, 9 squares lit | the viewer stands in an **interior room**: those 9 are the squares whose light clears the threshold, and the rest of the window is roofed |
+| `look`, 174 squares seen | the window asks "can this be seen", not "is this lit" - rooms are seen and dim, which the text has no way to draw |
+
+So no rule is wrong, and the last four rounds' suspicion was the eighth misreading in this arc. What is left is a **gap in the renderer**, not in the rules: the text window cannot show "seen but
+dim", and the reference draws it as a dimmed tile. That is what a shade-table frame would fix, and it is a rendering task rather than a simulation one.
