@@ -131,6 +131,11 @@ fn play(args: &[String]) {
     let seed = number(args, "--seed").unwrap_or(1);
     // **A generated world when asked for**, a hand-made demo otherwise: the same turn loop either way, which is the point of having both.
     let mut world = worldgen_world(args, seed);
+    // **The hour is the player's**, because a scripted session at midnight is a session that can see nothing: the clock is part of what a playtest runs at.
+    if let Some(hour) = number(args, "--hour") {
+        cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
+        println!("the clock is set to {hour}:00");
+    }
     let avatar = give_the_avatar_a_body(&mut world);
     match cdda_cli::install_item_data(&mut world) {
         Some(kinds) => println!("the store knows {kinds} kinds of thing"),

@@ -44382,3 +44382,16 @@ Round 526 left the south session out because its baseline and its replay disagre
 
 So the frame gate now covers **two independent trajectories**: east leaves the player's own chunk and south walks into the rooms the mapgen drew, four frames each, and the test requires **eight** frames
 to be recorded and replayed with no differences. `of_the_session` (a one-session shortcut) was deleted rather than left behind: the dead-rules ledger caught it on the next full gate, which is what that ledger is for.
+
+## The hour is part of a playtest, and the text window does not dim (round 528)
+
+`play --hour N` sets the clock before the turns run, because a scripted session at midnight is a session that can see nothing: the clock is part of what a playtest runs at.
+
+**What the test then found**: a walk drawn at midnight and at noon produces the **same characters**. Not because the light is ignored - the window hides `DARK` squares (round 520) - but because a world with
+houses puts the whole level on the reference's **indoor fallback** (round 522), and `AMBIENT_LOW` at midnight and the dim indoor level at noon are **both above `DARK`**. The characters a viewer reads
+are the same; only the **shade** would differ, and the text capture draws a glyph's own tint rather than the light on it.
+
+So there is no test for the flag yet: the honest one needs a window whose glyphs carry the light. The test that *is* real, `an_open_world_is_dark_at_midnight_and_drawn_at_noon`, uses a world with **no roofs**,
+where midnight is `DARK` and the window goes blank - which is the boundary the text can show.
+
+`docs/13-test-inventory.md` was regenerated and came back **byte-identical** (206 files, 1,217 cases), which is the receipt that the generator and the document agree.
