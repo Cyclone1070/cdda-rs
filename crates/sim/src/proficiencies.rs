@@ -394,3 +394,35 @@ pub fn bonus(world: &mut World, creature: Entity, category: &str, kind: &str) ->
     }
     total
 }
+
+/// How far a creature has come towards a proficiency, as a fraction of the time it takes to learn.
+///
+/// Reference: the `pl` in `proficiency_time_malus` (`recipe.cpp:1052-1067`) is the aided proficiency level, which for a proficiency the creature is learning is
+/// `practised / time to learn`; a proficiency with no stated time is not in progress, and the fraction is capped at one.
+#[must_use]
+pub fn progress_of(world: &World, creature: Entity, proficiency: &str) -> f64 {
+    let Some(total) = time_to_learn(world, proficiency) else {
+        return 0.0;
+    };
+    if total <= 0 {
+        return 0.0;
+    }
+    let practiced = practiced_seconds(world, creature, proficiency);
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = practiced as f64 / total as f64;
+    ratio.clamp(0.0, 1.0)
+}
+
+/// The multiplier a proficiency the creature has **not** mastered adds to a craft's time.
+///
+/// Reference: `proficiency_time_malus` (`recipe.cpp:1052-1067`): the malus is `time_multiplier - 1`, cut by the book bonus (declared) and by
+/// `1 - (0.5 - 0.5*cos(progress * pi))^2`, so a creature halfway to the proficiency pays three quarters of the malus and one that has it pays none. A proficiency whose
+/// multiplier is one or less never slows anything down.
+#[must_use]
+pub fn time_malus(time_multiplier: f64, progress: f64) -> f64 {
+    if time_multiplier <= 1.0 {
+        return 1.0;
+    }
+    let eased = (0.5 - 0.5 * (progress.clamp(0.0, 1.0) * std::f64::consts::PI).cos()).powi(2);
+    1.0 + (time_multiplier - 1.0) * (1.0 - eased)
+}

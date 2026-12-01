@@ -611,6 +611,32 @@ pub fn has_required_proficiencies(world: &World, crafter: Entity, recipe: &Recip
         .all(|proficiency| crate::proficiencies::knows(world, crafter, &proficiency.id))
 }
 
+/// The moves one batch takes for this crafter **before batching**, with the proficiency malus.
+///
+/// Reference: `recipe::time_to_craft_moves` (`recipe.cpp:100-106`): the recipe's `time` multiplied by `proficiency_time_maluses` (`recipe.cpp:1069-1076`), which is the
+/// product of the per-proficiency maluses for the ones the crafter lacks (`proficiency_time_malus`, `:1052-1067`) - the reference's answer is a whole number of moves and
+/// the product truncates.
+#[must_use]
+pub fn time_to_craft_moves(world: &World, crafter: Entity, recipe: &Recipe) -> i64 {
+    let mut malus = 1.0_f64;
+    for proficiency in &recipe.proficiencies {
+        if proficiency.time_multiplier <= 1.0
+            || crate::proficiencies::knows(world, crafter, &proficiency.id)
+        {
+            continue;
+        }
+        malus *= crate::proficiencies::time_malus(
+            proficiency.time_multiplier,
+            crate::proficiencies::progress_of(world, crafter, &proficiency.id),
+        );
+    }
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let time = recipe.time_moves as f64 * malus;
+    #[allow(clippy::cast_possible_truncation)]
+    let rounded = time as i64;
+    rounded
+}
+
 /// Starts making a recipe, if the things it needs are on hand.
 ///
 /// Reference: `Character::making_would_work` for the refusal and `Character::start_craft` for the activity, whose
@@ -655,7 +681,7 @@ pub fn begin_craft(
     // Reference: `recipe::batch_time` at full speed with no assistants - a recipe that benefits from batching takes less than `time * batch`, and the port
     // multiplied and never asked, which over-charged every one of the data's 1,148 batching recipes.
     let moves = crate::batch_time_moves(
-        recipe.time_moves,
+        time_to_craft_moves(world, crafter, recipe),
         batch,
         recipe.batch_rscale,
         f64::from(recipe.batch_rsize),

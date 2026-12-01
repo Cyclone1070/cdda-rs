@@ -2494,3 +2494,41 @@ fn a_required_proficiency_must_be_known_before_the_craft_starts() {
         "known, the craft begins"
     );
 }
+
+/// **A proficiency the crafter lacks makes the craft slower.** Reference: `recipe::time_to_craft_moves` (`recipe.cpp:100-106`) multiplies the recipe's time by
+/// `proficiency_time_maluses` (`recipe.cpp:1069-1076`): a proficiency with `time_multiplier` two doubles a craft for someone who has not learnt it, and costs
+/// nothing to someone who has.
+#[test]
+fn a_proficiency_the_crafter_lacks_makes_the_craft_slower() {
+    let mut world = World::new();
+    let without = spawn_creature(&mut world, "the apprentice", (0, 0, 0));
+    let with = spawn_creature(&mut world, "the master", (1, 0, 0));
+    cdda_sim::proficiencies::learn(&mut world, with, "prof_butcher");
+    let mut bandage = recipe(10_000, "rag", 1);
+    bandage.id = "bandage".to_owned();
+    bandage.proficiencies = vec![cdda_content::recipes::CraftProficiency {
+        id: "prof_butcher".to_owned(),
+        required: false,
+        time_multiplier: 2.0,
+        learning_time_mult: 1.0,
+    }];
+    let supplies = supplies_with(|_: &str| 1);
+    assert_eq!(
+        begin_craft(&mut world, without, &bandage, 1, &supplies),
+        Craft::Started
+    );
+    assert_eq!(
+        world.get::<Doing>(without).map(|doing| doing.moves_left),
+        Some(20_000),
+        "double the time without the proficiency"
+    );
+    assert_eq!(
+        begin_craft(&mut world, with, &bandage, 1, &supplies),
+        Craft::Started
+    );
+    assert_eq!(
+        world.get::<Doing>(with).map(|doing| doing.moves_left),
+        Some(10_000),
+        "the recipe's own time with it"
+    );
+}

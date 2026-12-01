@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A proficiency the crafter lacks makes the craft slower (round 556)
+
+`recipe::time_to_craft_moves` (`recipe.cpp:100-106`) is the recipe's `time` times `proficiency_time_maluses` (`recipe.cpp:1069-1076`), the product of the per-proficiency maluses for the ones the crafter lacks (`proficiency_time_malus`, `:1052-1067`): `1 + (time_multiplier - 1) * (1 - (0.5 - 0.5*cos(progress*pi))^2)`, where `progress` is `practised / time to learn`. The craft began at `time_moves` regardless, so a two-times proficiency cost nothing. `proficiencies::progress_of` and `time_malus` are the two rules, `crafting::time_to_craft_moves` multiplies, and `begin_craft` uses it before batching. Two tests: the malus's four points (none, half, mastered, and a multiplier of one), and a craft whose recipe names a two-times proficiency at 20,000 moves without it and 10,000 with it. Mutation: passing `recipe.time_moves` through puts the apprentice back at 10,000.
+
+**Declared:** the book bonus (`get_book_proficiency_bonuses`), the **aided** level's helpers half (`get_aided_proficiency_level`), and `max_proficiency_time_maluses` (the recipe's worst case, used for display only).
+
 ## A recipe says which proficiencies it needs (round 555)
 
 `recipe_proficiency` (`recipe.h:50-61`) carries more than the id: `required`, the two multipliers and a skill penalty. The recipe dump never wrote the list, so every loaded recipe had none and `Character::can_make`'s `character_has_required_proficiencies` (`crafting.cpp:606-611`) had nothing to check. The dump now writes `proficiencies:[{proficiency, required, time_multiplier, learning_time_multiplier}]`; `CraftProficiency` carries `required`; `crafting::has_required_proficiencies` (`recipe.cpp:1022-1030`) gates `begin_craft` as `Craft::MissingProficiencies`; and the corpus test pins the khopesh's four entries, two of them required. Mutation: flipping the filter makes a required proficiency free.

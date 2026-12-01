@@ -487,3 +487,40 @@ fn dissecting_teaches_two_halves_of_fifteen_minutes() {
         "**a thousand seconds is learned by the second half**, which is what `p1 || p2` says"
     );
 }
+
+/// **Half learnt, three quarters of the malus.** Reference: `proficiency_time_malus` (`recipe.cpp:1052-1067`) eases the malus with
+/// `1 - (0.5 - 0.5*cos(progress * pi))^2`, and `progress` is `practised / time to learn`.
+#[test]
+fn a_half_learnt_proficiency_costs_three_quarters_of_its_malus() {
+    let mut world = World::new();
+    let crafter = cdda_sim::creature::spawn_creature(&mut world, "the apprentice", (0, 0, 0));
+    cdda_sim::proficiencies::set_times(
+        &mut world,
+        std::collections::BTreeMap::from([("prof_butcher".to_owned(), 1_000)]),
+    );
+    assert!(
+        cdda_sim::proficiencies::progress_of(&world, crafter, "prof_butcher").abs() < 1e-9,
+        "nothing practised is no progress"
+    );
+    cdda_sim::proficiencies::practice(&mut world, crafter, "prof_butcher", 500, 1_000);
+    assert!(
+        (cdda_sim::proficiencies::progress_of(&world, crafter, "prof_butcher") - 0.5).abs() < 1e-9,
+        "half the time is half the progress"
+    );
+    assert!(
+        (cdda_sim::proficiencies::time_malus(2.0, 0.0) - 2.0).abs() < 1e-9,
+        "none learnt, the whole malus"
+    );
+    assert!(
+        (cdda_sim::proficiencies::time_malus(2.0, 0.5) - 1.75).abs() < 1e-9,
+        "half learnt, three quarters of it"
+    );
+    assert!(
+        (cdda_sim::proficiencies::time_malus(2.0, 1.0) - 1.0).abs() < 1e-9,
+        "mastered, no malus"
+    );
+    assert!(
+        (cdda_sim::proficiencies::time_malus(1.0, 0.0) - 1.0).abs() < 1e-9,
+        "a proficiency that never slows the craft down cannot slow it down"
+    );
+}
