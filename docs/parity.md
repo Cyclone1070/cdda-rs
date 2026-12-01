@@ -44408,3 +44408,18 @@ functions that were never meant to answer the same question were compared.
 
 The window at seed 9's spawn shows exactly that: `.@.` between `#` walls, a `+` door, and the town's `X` and `&` beyond - nine floor squares the character can see, and a great deal it cannot. So `draw`
 is **right** and the window is the one that answers a different question, which is worth saying in the tool itself rather than in this file alone.
+
+## Nine lit of a hundred and seventy-four seen: the next question, stated exactly (round 531)
+
+Read the reference's ladder rather than comparing counters:
+
+- `apparent_light_helper` (`lightmap.cpp:721-798`) returns `obstructed = vis <= LIGHT_TRANSPARENCY_SOLID + 0.1` and, for a **non-opaque** square, `apparent_light = vis * lm.max()`
+  (`:793-797`);
+- `vis` is the **seen cache** (`map_cache.seen_cache`), which the reference fills with **1.0 for a square in clear view** and only drops where something attenuates the ray.
+
+The port's `frame` returns `seen <= 0.1` as `obstructed` and multiplies by the same `vis`, so the two agree **if** the port's `seen_grid` holds the reference's kind of number. The measurement
+(9 lit of 174 seen) says it does not: with `lm = 3.5` (the indoor fallback) a square needs `vis >= 1.0` to reach `LIGHT_AMBIENT_LOW`, so any cast whose fractions are small makes almost everything
+`DARK`, and only the handful of squares at fraction 1.0 are drawn.
+
+**So the open question is one line of `cdda_core_types::level::seen_grid_of`: what value does it put on a square in clear view?** If it is a falloff fraction rather than the reference's 1.0, that is
+the defect, and fixing it moves every drawn window in the port at once - which is why it must be pinned by a test that says the fraction for an unobstructed square is 1.0.
