@@ -428,11 +428,21 @@ fn look(args: &[String]) {
         println!("seed {seed} has no building to stand in");
         return;
     };
+    // **The hour decides what can be told at all**, so a window is a window at a time: the same flag `play` takes, for the same reason.
+    if let Some(hour) = number(args, "--hour") {
+        cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
+    }
     let me = cdda_sim::spawn_player(&mut world, at, 100, 0);
     let here = world
         .get::<cdda_sim::Position>(me)
         .map_or(at, |position| (position.x, position.y));
-    for row in cdda_cli::look(&mut world, here, radius) {
+    // **Two answers for the same window**: the characters the tile is drawn with, and the levels behind them. A character has no shade, so the second is the only text form of "seen and dim".
+    let rows = if args.iter().any(|arg| arg == "--levels") {
+        cdda_cli::look_levels(&mut world, here, radius)
+    } else {
+        cdda_cli::look(&mut world, here, radius)
+    };
+    for row in rows {
         println!("{row}");
     }
 }

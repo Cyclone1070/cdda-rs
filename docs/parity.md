@@ -44454,3 +44454,22 @@ That closes the chain the last four rounds followed:
 
 So no rule is wrong, and the last four rounds' suspicion was the eighth misreading in this arc. What is left is a **gap in the renderer**, not in the rules: the text window cannot show "seen but
 dim", and the reference draws it as a dimmed tile. That is what a shade-table frame would fix, and it is a rendering task rather than a simulation one.
+
+## The window has a second text form: the level grid (round 534)
+
+`cdda-cli look --levels` answers the same window in the reference's **five levels** (`frame::Frame::levels`: `B` bright, `L` lit, `l` low, `*` a glow with nothing in it, `.` dark or blank) instead of
+in characters. That is the text form of "seen and dim" - a character has no shade, so at the spawn at noon the characters are earlier's and the levels are:
+
+```
+.............
+.....lll.....
+.....lll.....
+.....lll.....
+.............
+```
+
+A **three-by-three low** room, and everything else **dark**: the character is inside a house, the room is `LIGHT_AMBIENT_LOW`, and the town beyond the walls is seen but unlit from here. `look --hour N`
+now sets the clock too, so a window is a window **at a time**.
+
+Two things the first version got wrong, both worth keeping in the record: it printed **thirteen rows of dots at noon** because `frame` reads the light the rules have already put on the squares and
+nothing had cast it - the same mistake `capture::draw` made once (`draw` casts first for exactly this reason) - and the characters at noon and at midnight are identical, which is the renderer gap itself.

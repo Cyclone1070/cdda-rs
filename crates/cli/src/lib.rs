@@ -2675,6 +2675,25 @@ mod tests {
         assert_eq!(total, 8, "**two sessions, four frames each**");
     }
 
+    /// **A room is seen and dim, and the level grid is where that shows**, which is the renderer gap round 533 named: the characters for an interior square are the same at noon and at
+    /// midnight, so the level grid must carry the difference - a `l` (low) or `B` (bright) somewhere in the window, and the two answers must not be all-dots.
+    #[test]
+    fn the_level_grid_shows_what_the_characters_hide() {
+        let (mut world, at) =
+            crate::a_generated_world_to_play_in(9).expect("**a world to play in**");
+        cdda_sim::calendar::set_turn(&mut world, 12 * 3_600);
+        cdda_sim::cast_lights_with(&mut world);
+        let rows = crate::look_levels(&mut world, at, 10);
+        assert_eq!(rows.len(), 21, "**the window is the radius's own size**");
+        let grid: String = rows.concat();
+        let shown = grid.chars().filter(|glyph| *glyph != '.').count();
+        assert!(
+            shown > 5,
+            "**the levels are not all dark, so the difference is visible**: {shown} of {}",
+            grid.chars().count()
+        );
+    }
+
     /// **At noon some square of a generated town is in full sun**, which is the round-531 question as a test: a street square under open sky must take the sun's own light, not the level's
     /// indoor fallback.
     ///
@@ -5787,6 +5806,40 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
         rows.push(line);
     }
     rows
+}
+
+/// **What the viewer can tell about each square**, as the reference's own five levels: `B` bright, `L` lit, `l` low, `*` a glow with nothing in it, `.` dark or blank.
+///
+/// The text window draws characters, and a character has no shade: a room seen at noon and a room seen at midnight print the same `.`. This is the same window answered in **levels**
+/// instead of glyphs, which is what `frame::Frame::levels` is for (`crates/sim/src/frame.rs`), and it is the picture the reference's dimmed tiles carry in colour.
+#[must_use]
+pub fn look_levels(
+    world: &mut bevy_ecs::prelude::World,
+    at: (i32, i32),
+    radius: i32,
+) -> Vec<String> {
+    let turns = cdda_sim::calendar::of(world).map_or(0, |calendar| calendar.turn);
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let altitude = cdda_core_types::astronomy::sun_altitude_degrees(turns as f64) as f32;
+    let ambient = cdda_core_types::light::sun_light_from_altitude(altitude);
+    let senses = cdda_core_types::light::Senses {
+        perception: 10.0,
+        night_vision: 0.0,
+        bird_eye: false,
+        gnv: false,
+        limb_night_vis: 1.0,
+        enchantment_night_vis: 1.0,
+    };
+    let threshold = cdda_core_types::light::vision_threshold(ambient, &senses);
+    // **The map is cast first**, the same order the character window uses: `frame` reads the light the rules have already put on the squares, and an uncast map is a dark one - which is
+    // exactly what the first version of this printed, thirteen rows of dots at noon.
+    cdda_sim::cast_lights_with(world);
+    let frame = cdda_sim::frame::frame(world, at, radius, ambient, threshold);
+    frame
+        .levels()
+        .lines()
+        .map(std::string::ToString::to_string)
+        .collect()
 }
 
 /// **The furniture the data carries**, as a code for each id and a symbol table for those codes.
