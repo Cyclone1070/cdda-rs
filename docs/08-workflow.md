@@ -152,13 +152,42 @@ Nothing is settled by preference. If a claim is a judgment, it says so.
 
 | When | Jobs | Budget |
 |---|---|---|
-| Every change | Content digest, build, unit tests, invariants, lint, one replay shard | under 30 minutes |
+| Every push and pull request | [foundation.yml](../.github/workflows/foundation.yml): formatting, clippy `-D warnings`, the whole workspace's tests, the documents, the generated inventory diff | 10–15 minutes |
 | Every change (nightly budget) | Full replay corpus, semantic frame comparison | under 2 hours, sharded |
 | Nightly | Fuzzing, pixel comparison, long sessions, coverage report, performance | under 4 hours |
 
-The workflow skeleton already exists in
-[port-validation.yml](../.github/workflows/port-validation.yml); it is gated off
-until the port produces a binary.
+`foundation.yml` is what every round has to pass; [port-validation.yml](../.github/workflows/port-validation.yml) holds
+the oracle replays, fuzzing and visual diffs, and its jobs are skipped until the repository variable `PORT_CI=on`
+is set.
+
+**Push, then poll — the round is not done at the commit.**
+
+```bash
+git push
+sleep 300
+gh run view $(gh run list --limit 1 --workflow foundation \
+  --json databaseId -q '.[0].databaseId') \
+  --json headSha,status,conclusion \
+  -q '"head=" + .headSha[0:8] + " status=" + .status + " conclusion=" + .conclusion'
+```
+
+A run takes 10–15 minutes: poll every ~5 minutes and keep working in between rather than blocking on it. **Green
+means the head SHA you pushed is green** — read the SHA, not only `conclusion`, because a new push starts a new
+run and the previous run's answer is about someone else's code.
+
+---
+
+## 9b. Velocity
+
+Green is necessary and **not sufficient**. The port only finishes if finding out whether you are green is cheap, so
+the **time from edit to answer** is a design constraint, not a comfort:
+
+- the focused gate (~10–25 s) is the edit loop; the full gate is only for before a push;
+- long gates run in the background while the next edit starts;
+- `--sync` is followed by `touch` on every changed file, or the remote rebuilds nothing and the answer is stale;
+- the exit status is read, never piped;
+- the docs are batched once per round, because `check_docs.py` costs 4 seconds and a CI cycle costs fifteen minutes;
+- a gate that takes ten minutes is a reason to make the change smaller, not to run the gate less often.
 
 ---
 

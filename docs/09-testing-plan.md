@@ -47,6 +47,22 @@ A rule change *inside* the EOC code needs `--slow` before the push; everything e
 test run took forty seconds of wall clock. The first look is now at a third of a second, doubling to two, which
 turned a no-change run from **69 s to 9.5 s** without touching the job itself.
 
+**Then push, and poll the run — the round ends at green CI, not at the commit.**
+
+```bash
+git push
+sleep 300
+gh run view $(gh run list --limit 1 --workflow foundation \
+  --json databaseId -q '.[0].databaseId') \
+  --json headSha,status,conclusion \
+  -q '"head=" + .headSha[0:8] + " status=" + .status + " conclusion=" + .conclusion'
+```
+
+A run takes 10–15 minutes, so poll every ~5 and do the next piece of work in between; blocking on it is the
+wall-clock equivalent of piping a gate. **Read the SHA**: a run that is green on a different commit than the one you
+pushed says nothing about yours.
+
+
 **The default run does not include clippy**, and a round that says "the full gate passed" without naming
 `--clippy` has not run the lint gate. That is how the lint gate went red for several rounds while every
 receipt said "clippy clean": the findings were there to read, but the gate was never named and the command

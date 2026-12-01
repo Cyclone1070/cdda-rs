@@ -71,11 +71,38 @@ Every cycle is the same shape, and it ends when CI is green — not when the com
    Read the exit status; a piped gate is not a gate.
 5. **Commit** with the receipt in the message: suite counts, clippy, docs citations, QA results.
 6. **Push, then poll CI until green.** A red run is the next cycle's work; nothing advances on it.
-7. **Update the record**: [parity.md](docs/parity.md), [13-test-inventory.md](docs/13-test-inventory.md)
-   and `docs/HANDOFF.md` (untracked, refreshed at the end of every round).
 
-**Prerequisite, currently missing:** this checkout has no git remote, so step 6 cannot run yet. Set
-the remote and credentials before the first CI-polled cycle.
+   ```bash
+   git push
+   sleep 300
+   gh run view $(gh run list --limit 1 --workflow foundation \
+     --json databaseId -q '.[0].databaseId') \
+     --json headSha,status,conclusion \
+     -q '"head=" + .headSha[0:8] + " status=" + .status + " conclusion=" + .conclusion'
+   ```
+
+   A run takes 10–15 minutes; poll every ~5 and keep working in between. Green means **the head SHA you
+   pushed** is green — check the SHA, not just `conclusion`.
+
+7. **Update the record**: [parity.md](docs/parity.md), [13-test-inventory.md](docs/13-test-inventory.md)
+   and [docs/HANDOFF.md](docs/HANDOFF.md) (tracked, so a fresh clone can read it; refreshed every round).
+
+### Velocity is a requirement
+
+Green is necessary and **not sufficient**: the port only finishes if finding out whether you are green is cheap.
+**Time from edit to answer should be seconds, not minutes.**
+
+- **Two gates, two jobs.** The focused run (~10–25 s) is the edit loop; `--all` (~7–13 min) is only for before a
+  push. Never run `--all` to answer a question the focused run can answer.
+- **Long gates run in the background**, then you read the tail. A ten-minute gate must not block the next edit.
+- **`--sync`, then `touch`** the files you changed on the remote — otherwise cargo rebuilds nothing and you read a
+  **stale** result. This is the most expensive silent failure in the repo.
+- **Read the exit status.** `… > log 2>&1; echo "exit=$?"`. A piped gate reports the pipe's status.
+- **Commit early, push once.** A commit is instant; a push starts a 10–15 minute CI run.
+- **Never re-run a green gate** whose inputs did not change.
+- **Delegate the independent, serialise the shared** — subagents for reading and dumping; never two edits to one file.
+- **One question per round**, written down before the code. If a gate takes ten minutes, the fix is usually to make
+  the *change* smaller, not to run the gate less often.
 
 ## What CI must run
 
