@@ -816,6 +816,19 @@ impl DarkRecipe {
     }
 }
 
+/// The recipe's secondary skills as `(required level, the crafter's level)` pairs, in the data's order.
+///
+/// Reference: `morale_crafting_speed_multiplier`'s loop over `rec.required_skills` (`crafting.cpp:209-233`) and `exceeds_recipe_requirements`'s
+/// `std::map<skill_id, int>` (`skill.cpp:606-613`): the products do not care which is which, but the callers name them.
+#[must_use]
+pub fn required_skill_levels(world: &World, crafter: Entity, recipe: &Recipe) -> Vec<(i32, i32)> {
+    recipe
+        .required_skills
+        .iter()
+        .map(|(skill, required)| (*required, crate::skills_of::level_of(world, crafter, skill)))
+        .collect()
+}
+
 /// What the crafter's mood does to their work.
 ///
 /// Reference: `Character::morale_crafting_speed_multiplier` (`crafting.cpp:209-233`), one of the four terms of `crafting_speed_multiplier`: a happy crafter gets no bonus, an
@@ -829,7 +842,8 @@ pub fn morale_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32 {
     } else {
         crate::skills_of::level_of(world, crafter, &recipe.skill)
     };
-    morale_speed_multiplier(morale, recipe.difficulty, skill_level, &[])
+    let required = required_skill_levels(world, crafter, recipe);
+    morale_speed_multiplier(morale, recipe.difficulty, skill_level, &required)
 }
 
 /// What the light on the crafter's square does to the craft, from the map's own light answer.
@@ -850,8 +864,11 @@ pub fn lighting_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32
     } else {
         Some(crate::skills_of::level_of(world, crafter, &recipe.skill))
     };
-    // The recipe's **required skills** are not in the dump yet, so the exceeds answer is the main skill's own - declared.
-    let exceeds = exceeds_recipe_requirements(skill_level, recipe.difficulty, &[]);
+    let exceeds = exceeds_recipe_requirements(
+        skill_level,
+        recipe.difficulty,
+        &required_skill_levels(world, crafter, recipe),
+    );
     lighting_speed_multiplier(vision, &DarkRecipe::of(recipe), exceeds)
 }
 

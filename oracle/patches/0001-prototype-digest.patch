@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-02 05:47:13
-@@ -0,0 +1,10052 @@
++++ oracle/src/src/harness.cpp	2026-12-02 07:09:39
+@@ -0,0 +1,10063 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -3749,6 +3749,17 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            }
 +        }
 +        std::fprintf( out, "]" );
++        // **The skills a recipe requires besides its main one** (`recipe.h:189`): `morale_crafting_speed_multiplier` multiplies a ratio for each of them and
++        // `exceeds_recipe_requirements` weighs them, so a dump without them lets a crafter who lacks the secondary skill work at full speed. A recipe with none prints nothing.
++        if( !r.required_skills.empty() ) {
++            std::fprintf( out, ",\"required_skills\":[" );
++            bool first_required = true;
++            for( const auto &entry : r.required_skills ) {
++                std::fprintf( out, "%s[\"%s\",%d]", first_required ? "" : ",", entry.first.str().c_str(), entry.second );
++                first_required = false;
++            }
++            std::fprintf( out, "]" );
++        }
 +        std::fprintf( out, "}" );
 +        first = false;
 +    }

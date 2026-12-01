@@ -12,6 +12,12 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The secondary skills a recipe requires are in the data (round 565)
+
+The mood and darkness terms of the craft speed both read the recipe's `required_skills` (`crafting.cpp:209-233` multiplies a ratio per entry; `skill.cpp:606-613` weighs them), and the dump did not carry them - a crafter who lacked the second skill worked at full speed. The harness now emits them from the public `recipe::required_skills` (`recipe.h:189`); the loader keeps them as `Recipe.required_skills`, and `required_skill_levels` feeds both `morale_speed_multiplier` and `exceeds_recipe_requirements`. **1,356 of the 6,291 recipes carry at least one**; `paper` needs survival four. Two tests: the loader pins the count and `paper` (mutation: an empty list fails it), and the crafter pays five times the mood's price when the second skill is met and twenty-one when it is absent.
+
+**Declared:** the limb factor still awaits the body's `limbtypes` weights - the port keeps only each part's primary limb type, and `Character::manipulator_score` groups by limb type and caps per group.
+
 ## An unhappy crafter works slower, a happy one gets no bonus (round 564)
 
 The third of `crafting_speed_multiplier`'s four factors. `morale_speed_of` reads `morale::net_bonus_of` and the crafter's level in the recipe's own skill, then `morale_speed_multiplier`: no bonus above zero, and below it `1 / (1 + (morale_mult * morale) / -50)`, where `morale_mult` is two when the skill meets the difficulty - so -50 thirds the speed at par. One test: a -50 crafter whose skill meets the difficulty takes **29,999** moves for 10,000 - the reference's own rounding, a `float` multiplier dividing a double - and a +50 one takes 10,000; mutation: dropping the term gives 10,000 for the unhappy crafter.

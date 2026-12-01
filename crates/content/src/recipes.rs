@@ -94,6 +94,11 @@ pub struct Recipe {
     pub qualities: Vec<Vec<Quality>>,
     /// The skill it trains, which is also the skill that gates it.
     pub skill: String,
+    /// The skills the recipe requires besides its main one, as `(skill, level)` pairs.
+    ///
+    /// Reference: `recipe::required_skills` (`recipe.h:189`): `morale_crafting_speed_multiplier` multiplies a ratio for each of them (`crafting.cpp:209-233`) and
+    /// `exceeds_recipe_requirements` weighs them (`skill.cpp:606-613`). A recipe with none answers an empty list.
+    pub required_skills: Vec<(String, i32)>,
     /// How skilled the crafter must be, on the reference's own scale.
     pub difficulty: i32,
     /// How much a batch saves, as the reference's `batch_rscale`: zero for a recipe that gains nothing from batching.
@@ -209,6 +214,28 @@ fn tools_of(object: &Object) -> Option<Vec<Vec<Tool>>> {
         out.push(inner);
     }
     Some(out)
+}
+
+/// The skills a recipe requires besides its main one, as the data states them.
+fn required_skills_of(object: &Object) -> Vec<(String, i32)> {
+    let entries = match member(object, "required_skills") {
+        Some(Value::Array(entries)) => entries.as_slice(),
+        _ => &[],
+    };
+    let mut found = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Value::Array(pair) = entry else {
+            continue;
+        };
+        let (Some(Value::Str(skill)), Some(Value::Int(level))) = (pair.first(), pair.get(1)) else {
+            continue;
+        };
+        let Ok(level) = i32::try_from(*level) else {
+            continue;
+        };
+        found.push((skill.clone(), level));
+    }
+    found
 }
 
 /// The recipe's own flags, as the data states them.
@@ -461,6 +488,7 @@ pub fn from_dump(value: &Value) -> Option<(Vec<Recipe>, usize)> {
             // `contained` one (`create_result`, `recipe.cpp:768-771`). The game's own JSON names the container directly, so both shapes are read here.
             proficiencies: taught_by(object),
             flags: flags_of(object),
+            required_skills: required_skills_of(object),
             container: {
                 let dump = match member(object, "made_item") {
                     Some(Value::Str(id))

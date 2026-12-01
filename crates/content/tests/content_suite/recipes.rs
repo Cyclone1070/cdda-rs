@@ -317,3 +317,28 @@ fn a_recipe_carries_the_flags_that_change_its_speed() {
         }
     }
 }
+
+/// **The secondary skills a recipe requires** (`recipe.h:189`): `morale_crafting_speed_multiplier` (`crafting.cpp:209-233`) and `exceeds_recipe_requirements`
+/// (`skill.cpp:606-613`) read them, and a loader that dropped them would let a crafter who lacks the secondary skill work at full speed. **1,356 of the 6,291 recipes
+/// carry at least one**, and `paper` is a survival recipe at four.
+#[test]
+fn a_recipe_carries_the_skills_it_requires_besides_its_main_one() {
+    let (loaded, _) = dump();
+    let with_required = loaded
+        .iter()
+        .filter(|recipe| !recipe.required_skills.is_empty())
+        .count();
+    assert_eq!(
+        with_required, 1_356,
+        "the data's own count of recipes with secondary skills"
+    );
+    let paper = loaded
+        .iter()
+        .find(|recipe| recipe.id == "paper")
+        .expect("the paper recipe is in the dump");
+    assert_eq!(
+        paper.required_skills,
+        vec![("survival".to_owned(), 4)],
+        "paper needs survival four"
+    );
+}

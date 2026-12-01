@@ -9,6 +9,7 @@ use cdda_json::parse;
 
 fn recipe(components: Vec<Vec<Component>>) -> Recipe {
     Recipe {
+        required_skills: Vec::new(),
         flags: Vec::new(),
         id: "test".to_owned(),
         result: "thing".to_owned(),

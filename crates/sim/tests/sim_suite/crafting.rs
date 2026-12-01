@@ -72,6 +72,7 @@ fn names_for(entries: &[(u32, &str)]) -> cdda_sim::item_registry::ItemNames {
 
 fn recipe(time_moves: i64, needs: &str, count: i32) -> Recipe {
     Recipe {
+        required_skills: Vec::new(),
         flags: Vec::new(),
         batch_rscale: 0.0,
         batch_rsize: 0,
@@ -597,6 +598,7 @@ fn what_fits_no_pocket_lands_at_your_feet() {
 fn a_craft_without_its_tool_does_not_start() {
     use cdda_content::recipes::{Component, Recipe, Tool};
     let recipe = Recipe {
+        required_skills: Vec::new(),
         flags: Vec::new(),
         id: "test_recipe".to_owned(),
         result: "test_result".to_owned(),
@@ -672,6 +674,7 @@ fn a_craft_that_needs_a_quality_asks_the_items_that_carry_it() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "hammer")]);
     let recipe = Recipe {
+        required_skills: Vec::new(),
         flags: Vec::new(),
         id: "pound_a_rag".to_owned(),
         result: "rag".to_owned(),
@@ -816,6 +819,7 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let names = names_for(&[(1, "rag"), (2, "battery")]);
     let recipe = Recipe {
+        required_skills: Vec::new(),
         flags: Vec::new(),
         batch_rscale: 0.0,
         batch_rsize: 0,
@@ -2335,6 +2339,7 @@ fn a_helper_hands_over_a_recipe_the_crafter_can_understand() {
         &mut world, teacher, "bandage", false, false
     ));
     let recipe = Recipe {
+        required_skills: Vec::new(),
         id: "bandage".to_owned(),
         skill: "survival".to_owned(),
         difficulty: 4,
@@ -2377,6 +2382,7 @@ fn a_practice_recipe_is_measured_by_the_level_it_would_practise() {
         &mut world, teacher, "practice", false, false
     ));
     let practice = Recipe {
+        required_skills: Vec::new(),
         id: "practice".to_owned(),
         skill: "survival".to_owned(),
         difficulty: 0,
@@ -2732,5 +2738,59 @@ fn an_unhappy_crafter_works_slower_and_a_happy_one_gets_no_bonus() {
             .moves_left,
         10_000,
         "a happy crafter is not faster, only less slow"
+    );
+}
+
+/// **A recipe that requires a second skill is slower for a crafter who lacks it, at the same mood.**
+///
+/// Reference: `morale_crafting_speed_multiplier` (`crafting.cpp:209-233`) multiplies a ratio for every `rec.required_skills` entry, so the same misery costs more to the crafter
+/// who is below the secondary requirement: with the main skill at the difficulty, -50 quarters the speed when the second skill is met and twenty-firsts it when it is absent.
+#[test]
+fn a_missing_required_skill_multiplies_the_misery() {
+    let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.skill = "fabrication".to_owned();
+    recipe.difficulty = 5;
+    recipe.required_skills = vec![("cooking".to_owned(), 5)];
+    let mut world = room(true);
+    let unhappy = |world: &mut World, name: &str, square: (i32, i32, i32), cooking: i32| {
+        let survivor = spawn_creature(world, name, square);
+        cdda_sim::skills_of::set_level(world, survivor, "fabrication", 5);
+        cdda_sim::skills_of::set_level(world, survivor, "cooking", cooking);
+        cdda_sim::morale::add(
+            world,
+            survivor,
+            cdda_sim::morale::MoralePoint {
+                kind: "morale_focus".to_owned(),
+                bonus: -50,
+                max_bonus: 0,
+                duration: 0,
+                decay_start: 0,
+                age: 0,
+                capped: false,
+            },
+        );
+        survivor
+    };
+    let qualified = unhappy(&mut world, "qualified", (5, 5, 0), 5);
+    let lacking = unhappy(&mut world, "lacking", (5, 6, 0), 0);
+    for crafter in [qualified, lacking] {
+        assert!(matches!(
+            begin_craft(&mut world, crafter, &recipe, 1, &supplies),
+            Craft::Started
+        ));
+    }
+    let moves_of = |world: &World, crafter: Entity| {
+        f64::from(world.get::<Doing>(crafter).expect("under way").moves_left)
+    };
+    assert!(
+        (moves_of(&world, qualified) / 10_000.0 - 5.0).abs() < 0.01,
+        "the second skill is met, so the mood quarters the speed: {}",
+        moves_of(&world, qualified)
+    );
+    assert!(
+        (moves_of(&world, lacking) / 10_000.0 - 21.0).abs() < 0.01,
+        "the second skill is absent, so the same mood costs twenty-one times: {}",
+        moves_of(&world, lacking)
     );
 }
