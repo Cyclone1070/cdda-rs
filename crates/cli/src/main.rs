@@ -384,6 +384,8 @@ fn qa() {
         cdda_cli::qa::a_generated_world_holds_together(9),
         // **The frame gate**: the same walk, cell for cell, against what was recorded.
         cdda_cli::qa::frames(&root),
+        // **The M2 gate's shape**: a seeded session, digested twice, and a non-vacuity clause.
+        cdda_cli::qa::a_seeded_session_digests_the_same_twice(9, 3),
     ];
     print!("{}", cdda_cli::qa::report(&checks));
     let green = checks.iter().all(cdda_cli::qa::Check::green);
@@ -502,10 +504,21 @@ fn shot(args: &[String]) {
 
 /// **Records or checks the scripted walk's frames**, the P10 semantic frame gate by hand.
 fn frames(args: &[String]) {
-    let text = cdda_cli::frames::text_of(&cdda_cli::frames::of_the_session());
+    let chosen = args
+        .iter()
+        .find(|arg| !arg.starts_with("--"))
+        .and_then(|name| {
+            cdda_cli::frames::SESSIONS
+                .iter()
+                .find(|s| s.name == name)
+                .copied()
+        })
+        .unwrap_or(cdda_cli::frames::SESSIONS[0]);
+    let text = cdda_cli::frames::text_of(&cdda_cli::frames::of_session(chosen));
     if args.iter().any(|arg| arg == "--record") {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../corpus/frames/session.txt");
+            .join("../../corpus/frames")
+            .join(format!("{}.txt", chosen.name));
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }

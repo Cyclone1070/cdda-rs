@@ -441,20 +441,64 @@ pub fn a_generated_world_holds_together(seed: u32) -> Check {
 /// One case per frame, and a frame that is missing from either side is a failure rather than a pass - a gate that compared nothing would be green and worthless.
 #[must_use]
 pub fn frames(root: &Path) -> Check {
-    let path = root.join("corpus/frames/session.txt");
-    let Some(recorded) = std::fs::read_to_string(&path).ok() else {
-        let mut check = Check::passed("frames: a scripted walk replays cell for cell", 0);
-        check
-            .failures
-            .push(format!("no baseline at `{}`", path.display()));
-        return check;
-    };
-    let recorded = crate::frames::frames_of(&recorded);
-    let produced = crate::frames::of_the_session();
-    let failures = crate::frames::differences(&recorded, &produced);
+    let mut cases = 0;
+    let mut failures = Vec::new();
+    for session in crate::frames::SESSIONS {
+        let path = root.join(format!("corpus/frames/{}.txt", session.name));
+        let Some(recorded) = std::fs::read_to_string(&path).ok() else {
+            failures.push(format!("no baseline at `{}`", path.display()));
+            continue;
+        };
+        let recorded = crate::frames::frames_of(&recorded);
+        cases += recorded.len();
+        for difference in crate::frames::differences(&recorded, &crate::frames::of_session(session))
+        {
+            failures.push(format!("{}: {difference}", session.name));
+        }
+    }
     Check {
         name: "frames: a scripted walk replays cell for cell".to_string(),
-        cases: recorded.len(),
+        cases,
+        failures,
+    }
+}
+
+/// **The M2 gate in miniature**: a seeded session must digest the same twice, and must not digest the same on every turn.
+///
+/// `docs/05-roadmap.md` asks for per-turn state hash equality on environment sessions. This is that shape before there is an oracle to compare against: the port against **itself**,
+/// twice, with a non-vacuity clause - a digest that never moved would make the first half true and worthless.
+#[must_use]
+pub fn a_seeded_session_digests_the_same_twice(seed: u32, turns: usize) -> Check {
+    let session = || -> Vec<u64> {
+        let Some((mut world, at)) = crate::a_generated_world_to_play_in(seed) else {
+            return Vec::new();
+        };
+        let _ = cdda_sim::spawn_player(&mut world, at, 100, 0);
+        let mut digests = vec![cdda_sim::inspect::world_digest(&world)];
+        for _ in 0..turns {
+            cdda_sim::turn::run_turn(&mut world);
+            digests.push(cdda_sim::inspect::world_digest(&world));
+        }
+        digests
+    };
+    let first = session();
+    let second = session();
+    let mut failures = Vec::new();
+    if first.is_empty() {
+        failures.push(format!("seed {seed} has no world to digest"));
+    }
+    if first != second {
+        failures.push(format!(
+            "the same seed digested differently: {first:?} against {second:?}"
+        ));
+    }
+    let distinct: std::collections::BTreeSet<u64> = first.iter().copied().collect();
+    if distinct.len() <= 1 {
+        failures.push("the digest never moved, so it is not a state hash".to_string());
+    }
+    Check {
+        name: "digest: a seeded session hashes the same twice".to_string(),
+        cases: first.len(),
         failures,
     }
 }

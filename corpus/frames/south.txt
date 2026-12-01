@@ -1,0 +1,60 @@
+at 1164 853
+  X   #..... 
+   X##...    
+#  X#....    
+XXX #... #   
+#XXX+... #   
+XXXX#... #   
+XXXY# @  #   
+#XX ##""#    
+     XXXX    
+     #XX##   
+      X### H 
+      XX##  X
+      XX^#   
+
+at 1164 853
+  X   #..... 
+   X##...    
+#  X#....    
+XXX #... #   
+#XXX+... #   
+XXXX#... #   
+XXXY# @  #   
+#XX ##""#    
+     XXXX    
+     #XX##   
+      X### H 
+      XX##  X
+      XX^#   
+
+at 1164 853
+  X   #..... 
+   X##...    
+#  X#....    
+XXX #... #   
+#XXX+... #   
+XXXX#... #   
+XXXY# @  #   
+#XX ##""#    
+     XXXX    
+     #XX##   
+      X### H 
+      XX##  X
+      XX^#   
+
+at 1164 853
+  X   #..... 
+   X##...    
+#  X#....    
+XXX #... #   
+#XXX+... #   
+XXXX#... #   
+XXXY# @  #   
+#XX ##""#    
+     XXXX    
+     #XX##   
+      X### H 
+      XX##  X
+      XX^#   
+

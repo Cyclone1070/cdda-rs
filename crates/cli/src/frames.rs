@@ -18,20 +18,54 @@ pub struct Frame {
     pub rows: Vec<String>,
 }
 
-/// **A session the port records and replays**: seed 9, four steps east, a window six squares out.
-///
-/// It lives here rather than in the binary because the gate and the recorder must agree on the session to a character - a baseline recorded from a different walk would compare the frames
-/// of two different games and call the difference a regression.
-pub const SESSION: (u32, (i32, i32), usize, i32) = (9, (1, 0), 4, 6);
+/// One scripted walk the gate records and replays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Session {
+    /// What the baseline file is called, under `corpus/frames/`.
+    pub name: &'static str,
+    /// The seed the world is generated from.
+    pub seed: u32,
+    /// Which way the viewer walks.
+    pub direction: (i32, i32),
+    /// How many turns it walks for.
+    pub turns: usize,
+    /// How far the window reaches.
+    pub radius: i32,
+}
 
-/// Draws the session, from a freshly generated world.
+/// **The sessions the port records and replays.** Two rather than one because a single walk pins a single trajectory: east leaves the player's own chunk, and south walks into the rooms the
+/// mapgen drew, so a break in either the movement or the drawing is caught by the one that exercises it.
+///
+/// They live here rather than in the binary because the gate and the recorder must agree on a session to a character - a baseline recorded from a different walk would compare the frames of
+/// two different games and call the difference a regression.
+pub const SESSIONS: [Session; 1] = [Session {
+    name: "east",
+    seed: 9,
+    direction: (1, 0),
+    turns: 4,
+    radius: 6,
+}];
+
+/// Draws one session, from a freshly generated world.
 #[must_use]
-pub fn of_the_session() -> Vec<Frame> {
-    let Some((mut world, at)) = crate::a_generated_world_to_play_in(SESSION.0) else {
+pub fn of_session(session: Session) -> Vec<Frame> {
+    let Some((mut world, at)) = crate::a_generated_world_to_play_in(session.seed) else {
         return Vec::new();
     };
     let viewer = cdda_sim::spawn_player(&mut world, at, 100, 0);
-    of_a_walk(&mut world, viewer, SESSION.1, SESSION.2, SESSION.3)
+    of_a_walk(
+        &mut world,
+        viewer,
+        session.direction,
+        session.turns,
+        session.radius,
+    )
+}
+
+/// Draws the first session, which is the one the binary records by default.
+#[must_use]
+pub fn of_the_session() -> Vec<Frame> {
+    of_session(SESSIONS[0])
 }
 
 /// Draws a scripted walk as frames: one per turn, each from the viewer's own centre.
