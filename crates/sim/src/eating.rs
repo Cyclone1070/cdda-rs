@@ -130,7 +130,7 @@ pub fn eat_a_serving(
 }
 
 /// Whether a comestible is eaten or drunk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ComestibleType {
     /// `comesttype_FOOD`: five millilitres a second.
     Food,
@@ -166,4 +166,17 @@ pub fn consume_seconds(
         (volume / 5).max(1)
     };
     i32::try_from(seconds.max(1)).unwrap_or(i32::MAX)
+}
+
+impl ComestibleType {
+    /// What the item's comestible slot says, as the rule's kind: the reference's `comesttype_FOOD` and
+    /// `comesttype_DRINK`, and everything else (`MED`, `INVALID`, ...) on the default path.
+    #[must_use]
+    pub fn from_slot(kind: &str) -> Self {
+        match kind {
+            "FOOD" => Self::Food,
+            "DRINK" => Self::Drink,
+            _ => Self::Other,
+        }
+    }
 }

@@ -925,7 +925,7 @@ charges-per-use), butchery, liquids as a system, auto-pickup, and the 107 examin
 
 ---
 
-**The eating wire (round 536).** `eat` spent the charges and `eat_a_bite` filled a stomach, and nothing joined them; `eating::eat_a_serving` is the join, in the reference's order - swallow, then spend - and the seven `eat` tests the record claimed but `be098013` had deleted are restored. What eating still lacks is declared in `docs/parity.md`: the eating time and its interruption, the container a drink comes from, and rot while carried. **The base consume time (round 537):** 5 mL/s for food, 15 mL/s for drink, never below one second; the modifiers and the activity are declared.
+**The eating wire (round 536).** `eat` spent the charges and `eat_a_bite` filled a stomach, and nothing joined them; `eating::eat_a_serving` is the join, in the reference's order - swallow, then spend - and the seven `eat` tests the record claimed but `be098013` had deleted are restored. What eating still lacks is declared in `docs/parity.md`: the eating time and its interruption, the container a drink comes from, and rot while carried. **The base consume time (round 537):** 5 mL/s for food, 15 mL/s for drink, never below one second; the modifiers and the activity are declared. **The slot's kind (round 538):** the comestible slot pins FOOD/DRINK for all 1,686 types and `ComestibleType::from_slot` reads it (1,212 food, 269 drink).
 
 ### P4 — Creatures, body, effects, combat (83 files, 74,569 LOC)
 

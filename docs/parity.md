@@ -12,13 +12,21 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The slot says food or drink, and the rule reads it (round 538)
+
+The question was **does the rule know what the data already says**. It does now: the comestible slot has carried `comestible_type` since the slot was ported, and `content_suite/comestibles.rs` pins it for all **1,686** types; `ComestibleType::from_slot` maps `FOOD` to the food rate, `DRINK` to the drink rate, and everything else (`MED`, `INVALID`, ...) to the default path. The corpus test counts **1,212** food and **269** drink, and checks that meat is food and water is a drink.
+
+Mutation-checked by mapping `DRINK` to food: the count and the water assertion fail.
+
+This also corrects round 537's note: the column is not missing - it is in the comestibles dump, which the slot loader reads; the prototype digest simply does not repeat it.
+
 ## How long a bite takes (round 537)
 
 The question was **how long one serving takes**. `Character::get_consume_time` (`consumption.cpp:1773-1832`) divides the item's volume by its charges, falls back to the type's volume when that is zero, eats at **5 mL/s** and drinks at **15 mL/s**, and never returns less than **one second**. `eating::consume_seconds` ports that arithmetic: 250 mL of food is 50 s, 250 mL of a five-charge drink is 3 s, a zero-volume food with a 100 mL type is 20 s, and a one-millilitre item is 1 s.
 
 Four tests, mutation-checked by changing the food rate to six: three fail.
 
-**Not ported, declared:** the `CONSUME_TIME_MOD` and solid/liquid consume modifiers, the heal, drug, smoking, adrenaline and chem branches, and the item's `comestible_type` is not in the prototype dump yet - the caller supplies the kind. The eating activity that would spend these seconds and be interrupted is still not ported.
+**Not ported, declared:** the `CONSUME_TIME_MOD` and solid/liquid consume modifiers, the heal, drug, smoking, adrenaline and chem branches, and the caller supplies the kind from the item's comestible slot, which round 538's mapping reads. The eating activity that would spend these seconds and be interrupted is still not ported.
 
 ## A serving on the square becomes a bite in the stomach (round 536)
 

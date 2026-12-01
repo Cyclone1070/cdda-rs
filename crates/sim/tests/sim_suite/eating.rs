@@ -338,3 +338,49 @@ fn the_eat_verb_forces_the_food_rate() {
     use cdda_sim::eating::{ComestibleType, consume_seconds};
     assert_eq!(consume_seconds(250, 0, 5, ComestibleType::Drink, true), 10);
 }
+
+// ---------------------------------------------------------------------------
+// The slot already says food or drink; the rule reads it.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_comestible_slot_says_food_or_drink_and_the_rule_reads_it() {
+    use cdda_sim::eating::ComestibleType;
+    use std::collections::BTreeMap;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/items/comestibles.json");
+    let bytes = std::fs::read(&path).expect("the comestibles recording");
+    let value = cdda_json::parse(&bytes).expect("valid json");
+    let cdda_json::Value::Object(root) = value else {
+        panic!("an object")
+    };
+    let Some(cdda_json::Value::Array(types)) = root.get("types") else {
+        panic!("a types array")
+    };
+    let mut counts: BTreeMap<ComestibleType, usize> = BTreeMap::new();
+    let mut meat = None;
+    let mut water = None;
+    for entry in types {
+        let cdda_json::Value::Object(object) = entry else {
+            panic!("an entry")
+        };
+        let (Some(cdda_json::Value::Str(id)), Some(cdda_json::Value::Str(kind))) =
+            (object.get("id"), object.get("comestible_type"))
+        else {
+            panic!("an id and a comestible_type")
+        };
+        let mapped = ComestibleType::from_slot(kind);
+        *counts.entry(mapped).or_default() += 1;
+        if id == "meat" {
+            meat = Some(mapped);
+        }
+        if id == "water" {
+            water = Some(mapped);
+        }
+    }
+    assert_eq!(counts.get(&ComestibleType::Food), Some(&1_212), "food");
+    assert_eq!(counts.get(&ComestibleType::Drink), Some(&269), "drink");
+    assert_eq!(meat, Some(ComestibleType::Food), "meat is food");
+    assert_eq!(water, Some(ComestibleType::Drink), "water is a drink");
+}
