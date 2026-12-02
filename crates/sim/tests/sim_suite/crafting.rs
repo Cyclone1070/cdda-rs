@@ -901,14 +901,14 @@ fn a_tool_that_burns_charges_has_them_spent_and_a_held_one_does_not() {
 /// 1.25` (`recipe.cpp:70-77`). The port finished a craft and taught nothing.
 #[test]
 fn a_craft_teaches_the_skill_it_names() {
-    let mut world = World::new();
-    let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
     let names = names_for(&[(1, "rag")]);
     let mut learned = recipe(3_600, "rag", 1);
     learned.skill = "survival".to_owned();
     learned.difficulty = 1;
     for _ in 0..2 {
-        let rag = cdda_sim::drop_item(&mut world, (0, 0), cdda_sim::ItemTypeId(1), 1);
+        let rag = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(1), 1);
         world.entity_mut(rag).remove::<cdda_sim::Position>();
         world
             .entity_mut(rag)
@@ -944,7 +944,7 @@ fn a_craft_teaches_the_skill_it_names() {
     again.skill = "survival".to_owned();
     again.difficulty = 1;
     for _ in 0..2 {
-        let rag = cdda_sim::drop_item(&mut world, (0, 0), cdda_sim::ItemTypeId(1), 1);
+        let rag = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(1), 1);
         world.entity_mut(rag).remove::<cdda_sim::Position>();
         world
             .entity_mut(rag)
@@ -2684,7 +2684,7 @@ fn room(lamp: bool) -> World {
 /// Reference: `lighting_craft_speed_multiplier` (`crafting.cpp:170-207`), whose darkness ladder divides by `7 / 0.75`, and `batch_time`'s own guard
 /// (`recipe.cpp:113-116`), which shows a dark-forbidden recipe's time as if it were craftable instead of dividing by zero.
 #[test]
-fn a_blind_easy_recipe_takes_longer_in_the_dark_and_a_plain_one_still_shows_its_time() {
+fn a_blind_easy_recipe_takes_longer_in_the_dark_and_a_plain_one_is_refused() {
     let supplies = supplies_with(|id| if id == "rag" { 2 } else { 0 });
     let mut blind_easy = recipe(10_000, "rag", 2);
     blind_easy.flags.push("BLIND_EASY".to_owned());
@@ -2706,16 +2706,14 @@ fn a_blind_easy_recipe_takes_longer_in_the_dark_and_a_plain_one_still_shows_its_
     let mut plain = recipe(10_000, "rag", 2);
     plain.id = "plain_recipe".to_owned();
     let dark_plain = spawn_creature(&mut dark, "in the dark", (1, 1, 0));
-    assert!(matches!(
-        begin_craft(&mut dark, dark_plain, &plain, 1, &supplies),
-        Craft::Started
-    ));
     assert_eq!(
-        dark.get::<Doing>(dark_plain)
-            .expect("the craft is under way")
-            .moves_left,
-        10_000,
-        "a recipe with no blindness flag cannot be worked in the dark, and the guard shows its full-speed time"
+        begin_craft(&mut dark, dark_plain, &plain, 1, &supplies),
+        Craft::CannotCraft,
+        "a recipe with no blindness flag cannot be worked in the dark: the reference refuses, and a zero factor is not a slow craft"
+    );
+    assert!(
+        dark.get::<Doing>(dark_plain).is_none(),
+        "nothing was started"
     );
     let mut lit = room(true);
     let bright = spawn_creature(&mut lit, "by the lamp", (5, 5, 0));

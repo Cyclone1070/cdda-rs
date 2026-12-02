@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A craft too dark to see is refused, not slowed (round 573)
+
+`crafting_allowed` (`crafting.cpp:130-151`) runs from `making_would_work` (`:444-448`) **before** the materials, and it refuses when the light factor is zero. The port had the light rule right and then let its zero reach `batch_time_moves`'s guard (`recipe.cpp:113-116`, which turns a zero multiplier into one), so a craft the reference refuses started at full speed. `begin_craft` now answers `Craft::CannotCraft` when the light or mood factor is zero, before it spends anything.
+
+The earlier test had pinned the wrong behaviour: its plain recipe in a dark room "still shows its time". It now asserts the refusal, and its name says so. Mutation: disabling the check starts the craft (`Started` where the reference refuses).
+
+**Declared:** `crafting_allowed`'s driving and overmap-building branches are not read - the port has no driving state and no overmap building recipes.
+
 ## A lifting tool carries what the bench cannot (round 572)
 
 `best_nearby_lifting_assist` (`character.cpp:3262-3277`) takes the highest LIFT quality on hand and converts it with `lifting_quality_to_mass` (`item.h:3449-3453`): **half a tonne per level**, `TOOL_LIFT_FACTOR`. `workbench_crafting_speed_multiplier` (`crafting.cpp:293-296`) skips both scalings when that mass exceeds the craft, so a jack rescues a workpiece the bench cannot hold. The port reads the quality from the same `Supplies` closure the tool requirements use and passes the resulting mass into `bench_speed_of`. One test: the 600 kg rag on a 10 g bench takes **12,986** moves without the tool and **5,000** with LIFT 3; mutation: zeroing the lift mass restores 12,986.

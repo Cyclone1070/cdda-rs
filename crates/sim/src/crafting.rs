@@ -30,6 +30,11 @@ pub enum Craft {
     Busy,
     /// The recipe takes no time at all, which no recipe in the data does - a sign the time was never read.
     NoTimeToMakeIt,
+    /// The crafter's own state forbids the craft: too dark to see the work, or a mood too low to attempt it.
+    ///
+    /// Reference: `crafting_allowed` (`crafting.cpp:130-151`), reached from `making_would_work` (`:444-448`): a zero mood or light multiplier is a **refusal**, not a
+    /// craft that takes forever.
+    CannotCraft,
 }
 
 /// Takes the components a recipe asks for out of a crafter's hands, and puts the result in them.
@@ -656,6 +661,14 @@ pub fn begin_craft(
     if !(supplies.known)(&recipe.id) {
         return Craft::UnknownRecipe;
     }
+    // Reference: `crafting_allowed` (`crafting.cpp:130-151`), which `making_would_work` (`:444-448`) runs **before** the materials: a crafter whose light or mood factor is
+    // zero cannot start at all. Without this the zero went into `batch_time_moves`'s guard (`recipe.cpp:113-116`, which turns a zero multiplier into one) and the craft started at
+    // full speed - the opposite of what the reference does.
+    if lighting_speed_of(world, crafter, recipe) <= 0.0
+        || morale_speed_of(world, crafter, recipe) <= 0.0
+    {
+        return Craft::CannotCraft;
+    }
     // Reference: `Character::can_make` refuses when `!r->character_has_required_proficiencies( *this )` (`crafting.cpp:606-611`): a required proficiency stops the craft
     // before it spends anything, rather than surfacing half way through as a slower craft.
     if !has_required_proficiencies(world, crafter, recipe) {
@@ -889,7 +902,15 @@ pub fn lighting_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32
         // A creature with no square is a world that was never loaded - a test world, not a rule - and it has no darkness to read.
         return 1.0;
     };
-    let ambient = crate::singletons::light(world).max_at(position.x, position.y);
+    // **A world with no light system answers the neutral factor, for the same reason.** The reference always has a map; a test world that never cast lights would otherwise
+    // read as pitch black and refuse every craft, which is a fact about the fixture rather than about the rule. The singleton is read, never created - creating it here would
+    // make the second craft of a bare test world "dark" because the first one made an empty light map.
+    let Some(light) = crate::singletons::holder::<crate::TheLight>(world)
+        .and_then(|holder| world.get::<crate::Light>(holder))
+    else {
+        return 1.0;
+    };
+    let ambient = light.max_at(position.x, position.y);
     let vision = crate::sight::fine_detail_vision_mod(false, 0.0, ambient);
     let skill_level = if recipe.skill.is_empty() {
         None
