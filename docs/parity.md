@@ -12,6 +12,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A rotten thing leaves the monsters its data names (round 577)
+
+`map::rotten_item_spawn` (`map.cpp:8331-8361`) is the rule behind the food rot that round 552 measured: nothing when a creature already stands there, nothing when the data names no monster, then `rng(0, 100) < chance` decides and `rng(amount.first, amount.second)` says how many. The port now has it as `rot::spawn_from_rot`, called from the turn's items stage before the rotten thing is removed, and `RotSpawn` carries the **amount** the content's slot already read from the data.
+
+The die is the reference's own inclusive 0..=100 (`dice(1, 101) - 1`), not a hundred-sided one, and the spawn is recorded in the world rather than announced - the port has no message surface for a thing the player sees.
+
+One test: a certainty of two makes two zombies of the corpus's own `mon_zombie` on the food's square, a zero chance makes none, and a second certainty on a square where they already stand makes none either. Mutation: dropping the chance test spawns on a zero chance.
+
+**Declared:** the **group** branch (`rot_spawn_group`) needs the monster-group model, which the port does not have; the `is_seed` message and the sound the reference plays are player-facing and not ported.
+
 ## The continuation check deducts the charges already spent (round 576)
 
 `get_continue_reqs()` (`crafting.cpp:1600-1620`) deducts what the craft has already consumed, so a charge tool that paid its start share is not asked for the same charges again. `Making` now records `charges_left` - `charges_after_start` takes the whole need (`charges * batch`, `crafting.cpp:2362-2381`) and removes the start share (`craft_command.cpp:491`: `whole / 20 + whole % 20`) - and `spend_craft_charges` brings it down by each fifth-percent step's share. The continuation check asks the whole requirement against **available plus the already-spent share**, which is the same inequality as asking the remainder: a saw with nineteen of twenty charges left satisfies a craft that owes nineteen.

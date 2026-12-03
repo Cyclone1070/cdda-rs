@@ -564,6 +564,17 @@ fn items_stage(world: &mut World) {
             doomed.push(entity);
         }
     }
+    // What a rotten thing leaves behind, before it is removed: the monsters its data names (`map.cpp:8331-8361`). The rule needs the world to itself to spawn, so it runs here,
+    // on the same pass that aged them.
+    if let Some(mut rolls) = crate::singletons::take_rolls(world) {
+        for entity in &doomed {
+            let made = crate::rot::spawn_from_rot(world, *entity, &mut rolls);
+            if made > 0 {
+                crate::messages::push(world, "Something has crawled out of the rot!");
+            }
+        }
+        crate::singletons::put_rolls(world, rolls);
+    }
     for entity in doomed {
         world.despawn(entity);
     }

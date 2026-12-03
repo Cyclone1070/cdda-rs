@@ -323,6 +323,8 @@ pub struct RotSpawn {
     pub group: String,
     /// The percent chance the draw happens.
     pub chance: f64,
+    /// How many, as an inclusive range (`rot_spawn_monster_amount`, `itype.h:135-145`).
+    pub amount: (i32, i32),
 }
 
 /// Every food's rot spawn, by item type.

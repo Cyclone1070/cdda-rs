@@ -55,6 +55,63 @@ pub fn hourly_rotpoints_at_temp(celsius: f32) -> f32 {
     }
 }
 
+/// What crawls out of a thing that rotted away, and how many.
+///
+/// Reference: `map::rotten_item_spawn` (`map.cpp:8331-8361`): a creature already standing on the square stops it, a thing whose data names no monster stops it, then
+/// `rng(0, 100) < chance` decides and `rng(amount.first, amount.second)` says how many of the named kind appear. The **group** branch (`rot_spawn_group`) needs the monster-group
+/// model, which the port does not have, so a group is declared rather than approximated; a spawn is logged in the world rather than announced, because the port has no message surface
+/// for a thing the player sees.
+#[must_use]
+pub fn spawn_from_rot(
+    world: &mut World,
+    item: Entity,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> i32 {
+    let Some(square) = world
+        .get::<crate::Position>(item)
+        .map(|at| (at.x, at.y, at.z))
+    else {
+        return 0;
+    };
+    let Some(kind) = world.get::<crate::GroundItem>(item).map(|held| held.kind) else {
+        return 0;
+    };
+    let Some(spawn) = crate::item_registry::rot_spawn_of(world, kind) else {
+        return 0;
+    };
+    if spawn.monster.is_empty() || spawn.monster == "mon_null" || someone_stands_at(world, square) {
+        return 0;
+    }
+    // `rng( 0, 100 ) < chance`: a die of 0..=100, which is what the reference draws, not a hundred-sided one.
+    let die = rolls.dice(1, 101) - 1;
+    #[allow(clippy::cast_precision_loss)]
+    if f64::from(die) >= spawn.chance {
+        return 0;
+    }
+    let Some(monster_type) = crate::monster_catalog::type_of(world, &spawn.monster).cloned() else {
+        return 0;
+    };
+    let code =
+        crate::monster_registry::id_of(world, &spawn.monster).unwrap_or(crate::MonsterKindId(0));
+    let count = spawn.amount.0 + rolls.dice(1, (spawn.amount.1 - spawn.amount.0 + 1).max(1)) - 1;
+    let mut made = 0;
+    for _ in 0..count.max(0) {
+        crate::creature::spawn_monster_of_type(world, code, &monster_type, square, 100);
+        made += 1;
+    }
+    made
+}
+
+/// Whether a creature already stands on a square, which is `map::rotten_item_spawn`'s first guard.
+#[must_use]
+fn someone_stands_at(world: &World, square: (i32, i32, i32)) -> bool {
+    let Some(mut query) = world.try_query::<(&crate::Position, &crate::creature::Health)>() else {
+        return false;
+    };
+    query
+        .iter(world)
+        .any(|(at, _)| (at.x, at.y, at.z) == square)
+}
 /// Whether a thing has rotted away: `item::has_rotten_away` (`item.cpp:13359-13366`), which is a food **past twice** its shelf life.
 ///
 /// The reference's comparison is strictly `get_relative_rot() > 2.0` - twice exactly is rotten but still there - and a thing with no shelf life never rots away. Corpses have their own

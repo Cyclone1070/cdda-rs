@@ -180,6 +180,7 @@ fn a_food_carries_the_monster_it_leaves_behind() {
                 monster: "mon_chicken_chick".to_owned(),
                 group: "GROUP_NULL".to_owned(),
                 chance: 70.0,
+                amount: (1, 1),
             },
         )],
     );
@@ -190,5 +191,83 @@ fn a_food_carries_the_monster_it_leaves_behind() {
     assert!(
         cdda_sim::item_registry::rot_spawn_of(&world, ItemTypeId(2)).is_none(),
         "an item with no slot answers none"
+    );
+}
+
+/// The monster type the corpus zombie dump states, for the spawn rule to make a real creature from.
+fn zombie_type() -> cdda_content::monsters::MonsterType {
+    use cdda_json::{Value, parse};
+    use std::path::Path;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/monsters/monsters.json");
+    let text = std::fs::read(path).expect("the monster dump exists");
+    let value = parse(&text).expect("the dump is valid JSON");
+    let Value::Object(root) = value else {
+        panic!("the dump root is not an object");
+    };
+    let Some(Value::Array(prototypes)) = root.get("prototypes") else {
+        panic!("the dump has no prototypes");
+    };
+    cdda_content::monsters::load_objects(prototypes)
+        .expect("the dump loads")
+        .into_iter()
+        .find(|one| one.id == "mon_zombie")
+        .expect("the corpus has a zombie")
+}
+
+/// **A thing that rots away leaves the monsters its data names.** Reference: `map::rotten_item_spawn` (`map.cpp:8331-8361`): a creature already on the square stops it,
+/// then the chance decides and the amount says how many. The rule is `spawn_from_rot`; the group half is declared.
+#[test]
+fn a_rotting_thing_leaves_the_monsters_its_data_names() {
+    let mut world = World::new();
+    cdda_sim::monster_catalog::set_types(&mut world, vec![zombie_type()]);
+    cdda_sim::monster_registry::set_monster_types(
+        &mut world,
+        &[cdda_sim::monster_registry::MonsterKind {
+            id: "mon_zombie",
+            hp: 80,
+        }],
+    );
+    let certainty = cdda_sim::item_registry::RotSpawn {
+        monster: "mon_zombie".to_owned(),
+        group: "GROUP_NULL".to_owned(),
+        chance: 100.0,
+        amount: (2, 2),
+    };
+    cdda_sim::item_registry::set_item_rot_spawns(&mut world, &[(ItemTypeId(1), certainty.clone())]);
+    let item = drop_item(&mut world, (4, 4), ItemTypeId(1), 1);
+    let mut rolls = cdda_core_types::rng::Rolls::new(7);
+    assert_eq!(
+        cdda_sim::rot::spawn_from_rot(&mut world, item, &mut rolls),
+        2,
+        "a certainty of two makes two"
+    );
+    let standing = world
+        .query::<(&cdda_sim::Position, &cdda_sim::creature::CreatureKind)>()
+        .iter(&world)
+        .filter(|(at, _)| (at.x, at.y) == (4, 4))
+        .count();
+    assert_eq!(standing, 2, "and they stand on the square the food was on");
+    let never = cdda_sim::item_registry::RotSpawn {
+        chance: 0.0,
+        ..certainty
+    };
+    // **A creature already on the square stops the spawn** (`map.cpp:8333-8335`): the two zombies just made are enough company.
+    let crowded = cdda_sim::item_registry::RotSpawn {
+        chance: 100.0,
+        ..cdda_sim::item_registry::rot_spawn_of(&world, ItemTypeId(1)).expect("the certainty")
+    };
+    cdda_sim::item_registry::set_item_rot_spawns(&mut world, &[(ItemTypeId(3), crowded)]);
+    let beside = drop_item(&mut world, (4, 4), ItemTypeId(3), 1);
+    assert_eq!(
+        cdda_sim::rot::spawn_from_rot(&mut world, beside, &mut rolls),
+        0,
+        "nothing crawls out where a creature already stands"
+    );
+    cdda_sim::item_registry::set_item_rot_spawns(&mut world, &[(ItemTypeId(2), never)]);
+    let other = drop_item(&mut world, (6, 6), ItemTypeId(2), 1);
+    assert_eq!(
+        cdda_sim::rot::spawn_from_rot(&mut world, other, &mut rolls),
+        0,
+        "a zero chance makes nothing"
     );
 }

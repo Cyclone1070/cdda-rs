@@ -57,6 +57,7 @@ fn rot_spawns_of(
                     monster: comestible.rot_spawn_monster.clone(),
                     group: comestible.rot_spawn_group.clone(),
                     chance: comestible.rot_spawn_chance,
+                    amount: comestible.rot_spawn.amount,
                 },
             ))
         })
