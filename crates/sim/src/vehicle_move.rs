@@ -613,19 +613,12 @@ pub fn move_step_with_rolls(
     // follow; this one only refuses to drive through.
     // **Two vehicles**: the map's arm (`map.cpp:1075-1200`). Speeds exchange along the line between the two hulls, the lost energy becomes damage, and each side's parts
     // take half of it. Perpendicular components and the ARMOR substitution are not ported yet and are named in `docs/parity.md`.
-    if let Some(crate::vehicles::Collision::Vehicle {
-        part,
-        target,
-        target_part,
-    }) = crate::vehicles::first_collision(world, vehicle, step)
-    {
+    let touches = crate::vehicles::collisions(world, vehicle, step);
+    if let Some(crate::vehicles::Collision::Vehicle { target, .. }) = touches.first().copied() {
         // **Two hulls meeting, on the line between their centres of mass.** Reference: `map.cpp:1075-1146` - the port used to exchange the *speeds* in one dimension, which
         // could not tell a head-on hit from a side hit and left a glancing blow's sideways motion out entirely. This is the reference's rule; the pair count is the one part
         // each the port's collision finds, not the reference's whole list (`map.cpp:1157-1169`), which is its own named gap.
-        let damage = vehicle_impact(world, vehicle, target);
-        let share = collision_share(damage, 1);
-        crate::vehicles::damage(world, vehicle, part, share, "bash", false);
-        crate::vehicles::damage(world, target, target_part, share, "bash", false);
+        damage_every_touching_pair(world, vehicle, &touches, target);
         // **And the mover stops for this turn**, which is the reference's `return nullptr` "to let the hit vehicle move away" (`map.cpp:898-901`) rather than a destroyed
         // vehicle - round 172 looked for the cause of that null for a whole round.
         return true;
@@ -1130,6 +1123,40 @@ pub fn collision_share(damage: i32, pairs: i32) -> i32 {
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     let share = (f64::from(damage) * 0.5 / f64::from(pairs)) as i32;
     share
+}
+
+/// **Damages every part pair a crash made**, not just the first the scan found.
+///
+/// Reference: `vehicle::collision` (`vehicle_move.cpp:702-826`) answers a **list** of `veh_collision` entries and `map.cpp:1075-1200` works through all of them, damaging each
+/// side's part. The port answered one pair per crash, so a head-on meeting damaged two parts where the recording shows more than forty.
+///
+/// **Named, not guessed:** the reference gives every pair its own impulse `imp`, computed from that part's contribution along the collision normal. The port computes one
+/// whole-vehicle impulse and gives each pair the same share of it, which is why damage amounts are not asserted against the recording yet - only the pair list is.
+fn damage_every_touching_pair(
+    world: &mut World,
+    vehicle: Entity,
+    touches: &[crate::vehicles::Collision],
+    target: Entity,
+) {
+    let pairs: Vec<(usize, usize)> = touches
+        .iter()
+        .filter_map(|touch| match touch {
+            crate::vehicles::Collision::Vehicle {
+                part,
+                target: other,
+                target_part,
+            } if *other == target => Some((*part, *target_part)),
+            _ => None,
+        })
+        .collect();
+    let damage = vehicle_impact(world, vehicle, target);
+    // **Each pair takes the whole-vehicle share, not a divided one**: dividing one total by the pair count made a slow crash damage nothing at all, which the transcribed
+    // two-car case caught when the pair list arrived.
+    let share = collision_share(damage, 1);
+    for (part, target_part) in pairs {
+        crate::vehicles::damage(world, vehicle, part, share, "bash", false);
+        crate::vehicles::damage(world, target, target_part, share, "bash", false);
+    }
 }
 
 /// How hard the engine works for one step, as the percentage the fuel rule takes.

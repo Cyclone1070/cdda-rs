@@ -6901,6 +6901,73 @@ fn a_driving_session_matches_the_reference_row_for_row() {
     );
 }
 
+/// **Every part that touches takes the hit, not just the first the scan finds.** Reference: `vehicle::collision` (`vehicle_move.cpp:702-826`) collects **every** colliding
+/// part into a `std::vector<veh_collision>`, and `map.cpp:1075-1200` damages each pair. The port's detection answered the first hit only, so a head-on crash that the recording
+/// shows damaging **forty-six parts** across the two cars damaged exactly two.
+///
+/// A car is several parts wide, so a square nose-to-nose meeting puts more than one of its front parts into the other hull at once - which is what makes the **count** the readable
+/// answer here rather than a damage amount: the amounts depend on the deformation energy, and the pair list does not.
+#[test]
+fn a_crash_damages_every_part_that_touches() {
+    use cdda_sim::vehicles::Vehicle;
+
+    fn health(world: &World, car: Entity) -> Vec<i32> {
+        world
+            .get::<Vehicle>(car)
+            .map(|built| built.parts.iter().map(|part| part.hp).collect())
+            .unwrap_or_default()
+    }
+    fn damaged(world: &World, car: Entity, was: &[i32]) -> usize {
+        let now = health(world, car);
+        was.iter()
+            .zip(now.iter())
+            .filter(|(was, is)| was != is)
+            .count()
+    }
+
+    const FLOOR: u32 = 1;
+    let mut world = World::new();
+    cdda_sim::terrain_types::set_types(&mut world, [("t_floor".to_owned(), FLOOR)]);
+    cdda_sim::mapsquare::set_data(&mut world, [recorded_tile("t_floor")]);
+    for y in 90..=130 {
+        for x in 90..=130 {
+            cdda_sim::square::set_terrain(&mut world, (x, y, 0), FLOOR);
+        }
+    }
+    install_weights_for(&mut world, &["car", "car"]);
+    cdda_sim::vehicles::set_store(&mut world, store());
+    let mover = cdda_sim::vehicles::spawn(&mut world, "car", (110, 110, 0)).expect("the mover");
+    let target = cdda_sim::vehicles::spawn_facing(&mut world, "car", (116, 110, 0), 180.0)
+        .expect("the target");
+    {
+        let mut built = world.get_mut::<Vehicle>(mover).expect("a car");
+        built.velocity = 4000;
+        built.cruise_velocity = 4000;
+        built.of_turn = 20.0;
+    }
+
+    let mover_before = health(&world, mover);
+    let target_before = health(&world, target);
+    let mut rolls = cdda_core_types::rng::Rolls::new(7);
+    for _ in 0..12 {
+        cdda_sim::vehicle_move::move_step_with_rolls(&mut world, mover, &mut rolls);
+        if damaged(&world, target, &target_before) > 0 {
+            break;
+        }
+    }
+
+    let hit_mover = damaged(&world, mover, &mover_before);
+    let hit_target = damaged(&world, target, &target_before);
+    assert!(
+        hit_mover > 1,
+        "**more than one part of the mover took the hit: {hit_mover}**"
+    );
+    assert!(
+        hit_target > 1,
+        "**and more than one part of the struck car: {hit_target}**"
+    );
+}
+
 /// **Two vehicles meeting, replayed against the reference.** `corpus/vehicle_impact.json` is `--dump-vehicle-impact`: five cases of one vehicle running into another, with both
 /// speeds before and after, both masses, both rotated centres of mass and both hull facings.
 ///

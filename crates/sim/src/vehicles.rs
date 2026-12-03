@@ -263,18 +263,26 @@ pub enum Collision {
     },
 }
 
-/// The first thing a one-square move would hit, or `None` for a clear square - the reference's `vehicle::collision` answering in detect-only mode.
+/// **Every part the move would touch**, in the reference's own order.
 ///
-/// **Named, not guessed:** the reference also detects impassable fields, bashable terrain and impassable terrain, with a long list of terrain flags deciding the last two
-/// (`vehicle_move.cpp:922-967`), and it swaps the hitting part for an `ARMOR` part first (`vehicle_move.cpp:922-929`). The port detects vehicles and creatures until the
-/// terrain branches have a recording to be measured against.
+/// **Named, not guessed:** the reference also detects impassable fields, and it swaps the hitting part for an `ARMOR` part first (`vehicle_move.cpp:922-929`; the vehicle branch
+/// returns before that call, so a vehicle hit names the part that reached it). The port detects vehicles, bashable and impassable terrain, and creatures, and blames the armour
+/// part for the terrain and creature branches only.
+///
+/// Reference: `vehicle::collision` (`vehicle_move.cpp:702-826`) builds a **list** of `veh_collision` entries, one per part that meets something, and `map.cpp:1075-1200`
+/// works through all of them. The port answered only the first, so a head-on crash damaged one part a side where the recording shows more than forty.
+///
+/// The order is the same as the reference's: parts in their own order, and for each part a vehicle first, then terrain, then a creature (`vehicle_move.cpp:838-970`).
 #[must_use]
-pub fn first_collision(world: &World, vehicle: Entity, delta: (i32, i32)) -> Option<Collision> {
+pub fn collisions(world: &World, vehicle: Entity, delta: (i32, i32)) -> Vec<Collision> {
+    let mut found = Vec::new();
     if delta == (0, 0) {
-        return None;
+        return found;
     }
     let squares = part_squares(world, vehicle);
-    let built = world.get::<Vehicle>(vehicle)?;
+    let Some(built) = world.get::<Vehicle>(vehicle) else {
+        return found;
+    };
     for (index, part) in built.parts.iter().enumerate() {
         let Some(spec) = spec_of(world, &part.part) else {
             continue;
@@ -292,30 +300,36 @@ pub fn first_collision(world: &World, vehicle: Entity, delta: (i32, i32)) -> Opt
             && target != vehicle
         {
             // The **last** part on the square, because the reference fills its one square cache part by part and the last part written answers `veh_at` (`map.cpp:479-485`).
-            let target_part = part_squares(world, target)
+            let Some(target_part) = part_squares(world, target)
                 .iter()
-                .rposition(|standing| *standing == destination)?;
-            return Some(Collision::Vehicle {
+                .rposition(|standing| *standing == destination)
+            else {
+                continue;
+            };
+            found.push(Collision::Vehicle {
                 part: index,
                 target,
                 target_part,
             });
+            continue;
         }
         // Terrain comes after creatures, and its two kinds are tried in the reference's order: bashable first, impassable second (`vehicle_move.cpp:950-970`).
         if let Some(square_data) = crate::mapsquare::at(world, destination) {
             if terrain_collision(world, &square_data, built, part) {
-                return Some(Collision::Terrain {
+                found.push(Collision::Terrain {
                     part: blamed_part(world, built, index),
                     square: destination,
                     bashable: true,
                 });
+                continue;
             }
             if square_data.impassable() {
-                return Some(Collision::Terrain {
+                found.push(Collision::Terrain {
                     part: blamed_part(world, built, index),
                     square: destination,
                     bashable: false,
                 });
+                continue;
             }
         }
         if let Some(target) = creature_at(world, destination) {
@@ -325,13 +339,21 @@ pub fn first_collision(world: &World, vehicle: Entity, delta: (i32, i32)) -> Opt
             if riding_this {
                 continue;
             }
-            return Some(Collision::Creature {
+            found.push(Collision::Creature {
                 part: blamed_part(world, built, index),
                 target,
             });
         }
     }
-    None
+    found
+}
+
+/// The **first** thing a one-square move would touch - the port's older question, answered from [`collisions`].
+///
+/// Every caller that wants to know whether the move is blocked asks this; a caller that wants to know what the move **hits** asks for the list.
+#[must_use]
+pub fn first_collision(world: &World, vehicle: Entity, delta: (i32, i32)) -> Option<Collision> {
+    collisions(world, vehicle, delta).into_iter().next()
 }
 
 /// The part the reference blames for a hit: the part itself when it is armour, else the first **unbroken** armour part on the same mount.

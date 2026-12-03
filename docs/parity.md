@@ -12,6 +12,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Every part that touches takes the hit (round 587)
+
+`vehicle::collision` (`vehicle_move.cpp:702-826`) answers a **list** of `veh_collision` entries, and `map.cpp:1075-1200` damages each pair. The port's detection answered the **first** hit only, so a head-on crash damaged one part a side where the impact recording shows **forty-six damaged parts** across the two cars.
+
+The port now has `vehicles::collisions` - the same scan, collecting every part that meets something, in the reference's order (parts in their own order, and for each part a vehicle first, then terrain, then a creature). `first_collision` is a thin 'is the way blocked' wrapper over it, and `vehicle_move::damage_every_touching_pair` applies the share to every pair that met the same hull.
+
+**Test first:** `a_crash_damages_every_part_that_touches` - two cars meeting nose to nose, where a car is several parts wide, so more than one part of each side reaches the other hull. Red at one damaged part a side, green at more than one.
+
+**A correction the old transcribed case made immediately:** the first version divided the whole-vehicle impulse by the pair count, and `two_cars_that_meet_exchange_speed_and_damage` went to **no damage at all** - a slow meeting split among forty pairs floors to zero. The reference does not divide: each pair carries its own `imp`, computed from that part's contribution, so the total grows with the pair count. The port gives every pair the whole-vehicle share instead, which is the **named gap**: per-pair impulses are not computed, and that is why damage amounts are still not asserted against the recording - only the pair list is.
+
 ## The spawn list is placed, not just implemented (round 586)
 
 `vehicles::spawn_facing` built a vehicle's parts and stopped. The rule that fills a placed vehicle's cargo - `place_spawn_items` - had been ported and tested since the vehicle rounds, drawing listed items **and named item groups**, but **nothing called it**: every vehicle the port built carried nothing, and the impact replay's cars were nine to twenty-four kilograms under the reference's for exactly that reason.
