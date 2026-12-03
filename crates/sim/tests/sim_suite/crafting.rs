@@ -3214,3 +3214,74 @@ fn a_craft_stops_when_a_committed_component_is_gone() {
         "the craft is stopped, not finished"
     );
 }
+
+/// **A craft stops when the tool it needs is put down.** Reference: `can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the recipe's continuation requirements every
+/// turn - its tools and qualities - so a hammer that leaves the crafter hands ends the work even though no component was consumed.
+#[test]
+fn a_craft_stops_when_the_tool_it_needs_goes_missing() {
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
+    let names = names_for(&[(1, "rag"), (2, "hammer")]);
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "rag",
+                volume_ml: 250,
+                weight_g: 100,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "hammer",
+                volume_ml: 500,
+                weight_g: 400,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.tools = vec![vec![cdda_content::recipes::Tool {
+        item: "hammer".to_owned(),
+        count: -1,
+    }]];
+    let mut rags = Vec::new();
+    for _ in 0..2 {
+        let rag = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(1), 1);
+        world.entity_mut(rag).remove::<cdda_sim::Position>();
+        world
+            .entity_mut(rag)
+            .insert(cdda_sim::creature::Carried(crafter));
+        rags.push(rag);
+    }
+    let hammer = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(2), 1);
+    world.entity_mut(hammer).remove::<cdda_sim::Position>();
+    world
+        .entity_mut(hammer)
+        .insert(cdda_sim::creature::Carried(crafter));
+    cdda_sim::recipes_known::learn(&mut world, crafter, &recipe.id, false, false);
+    assert_eq!(
+        cdda_sim::crafting::begin_craft_from_carried(&mut world, crafter, &recipe, 1, &names),
+        Craft::Started
+    );
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_some(),
+        "the work goes on while the hammer is there"
+    );
+    world.despawn(hammer);
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "the lost tool ends the activity"
+    );
+}

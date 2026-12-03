@@ -630,6 +630,42 @@ pub fn commit_components(world: &mut World, crafter: Entity, recipe: &Recipe) {
         making.chosen = chosen;
     }
 }
+/// Whether the recipe's tools and qualities are still on hand, asked the way the start asks them.
+///
+/// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the craft's **continuation requirements** - `get_continue_reqs()`, the recipe's
+/// tools and qualities rather than the components it consumes - every turn, so a hammer put down mid-craft ends the work just as a lost component does.
+#[must_use]
+pub fn tools_and_qualities_still_on_hand(
+    world: &mut World,
+    crafter: Entity,
+    recipe: &Recipe,
+    batch: i32,
+) -> bool {
+    let names = crate::item_registry::snapshot(world);
+    let carried = crate::inventory::carried_by_id(world, crafter, |kind| names.name_of(kind));
+    let held = |item: &str| i32::from(carried.contains_key(item));
+    // **Presence, not charges.** The reference's `get_continue_reqs()` deducts the share the start already spent (`craft_command.cpp:491`) so that a charge-consuming craft is
+    // not asked for the same charges twice; the port does not record that share on the craft, and asking the full requirement every turn stopped every charge tool after its
+    // first turn - the `tool_charges_are_spent_a_twentieth_at_a_time` test caught it. The charge half is declared on the Crafting row.
+    let charges = |_: &str| i32::MAX;
+    if !recipe.tools_available(batch, held, charges) {
+        return false;
+    }
+    let kinds = crate::inventory::carried_kinds(world, crafter);
+    let levels: Vec<std::collections::BTreeMap<String, i32>> = kinds
+        .iter()
+        .map(|kind| crate::item_registry::qualities_of(world, *kind))
+        .collect();
+    let qualities = |quality: &str, level: i32| -> i32 {
+        levels
+            .iter()
+            .filter(|held| held.get(quality).is_some_and(|own| *own >= level))
+            .count()
+            .try_into()
+            .unwrap_or(0)
+    };
+    recipe.qualities_available(batch, qualities)
+}
 /// Whether the components a craft committed to are all still in the crafter hands.
 ///
 /// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`), reached every turn from `check_if_craft_okay` (`activity_actor.cpp:4147`): the craft carries the

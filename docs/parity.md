@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A craft stops when its tool is put down (round 575)
+
+`can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the craft's **continuation requirements** every turn - `get_continue_reqs()`, the recipe's tools and qualities rather than the components it consumes - so a hammer that leaves the crafter's hands ends the work even though nothing was consumed. `craft_can_continue` now asks that as well, after the proficiencies and the components, through `tools_and_qualities_still_on_hand`, which answers the same two questions the start asked: `recipe.tools_available` against the carried stacks and `recipe.qualities_available` against the carried kinds' qualities.
+
+One test: a two-rag craft with a hammer that must be held; the turn after the hammer is despawned ends the activity, and the turn before does not. Mutation: disabling the tools question keeps the craft alive without its hammer.
+
+**Declared:** `can_continue_craft`'s **item-presence** branch (the craft's own work item, which the port has no entity for) and its **charge accounting** - `get_continue_reqs()` deducts the share the start already spent, which the port does not record on the craft, so the continuation check asks the tools by **presence** and the qualities by level. Asking the full charge requirement every turn stopped every charge-consuming craft after its first turn, and the `tool_charges_are_spent_a_twentieth_at_a_time` test caught exactly that.
+
 ## A craft stops when its committed component goes (round 574)
 
 `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) holds the components the craft selected when it started and re-checks them every turn, counting the group's own number times the batch. The port now does the same: `Making` carries `chosen`, one id per group, committed by `begin_craft_from_carried` from the stacks the crafter actually carries (`commit_components`), and `spend_a_turn_on`'s craft branch asks `chosen_still_carried` after the proficiency check.

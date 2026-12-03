@@ -1625,7 +1625,15 @@ fn craft_can_continue(world: &mut World, creature: Entity) -> bool {
     if !crate::crafting::has_required_proficiencies(&*world, creature, &making.recipe) {
         return false;
     }
-    crate::crafting::chosen_still_carried(world, creature, &making)
+    if !crate::crafting::chosen_still_carried(world, creature, &making) {
+        return false;
+    }
+    crate::crafting::tools_and_qualities_still_on_hand(
+        world,
+        creature,
+        &making.recipe,
+        making.batch,
+    )
 }
 
 /// Spends one turn's moves on what a creature is doing, and says whether it is finished.
