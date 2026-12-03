@@ -546,11 +546,26 @@ fn fields_stage(world: &mut World) {
 /// `crate::rot::hourly_rotpoints_at_temp` gives is not applied yet.
 fn items_stage(world: &mut World) {
     note(world, TurnStage::Items);
+    // **A frozen thing does not rot.** Reference: `item::calc_rot` (`item.cpp:8205-8212`) returns before adding anything when `calc_hourly_rotpoints_at_temp` (`:8184-8203`)
+    // says zero, which it does at or below freezing. The port's age is turns at the 65 F rate, so the gate is the exact half; the slope above freezing is declared.
+    let mut frozen: Vec<bevy_ecs::entity::Entity> = Vec::new();
+    {
+        let mut squares = world.query::<(bevy_ecs::entity::Entity, &crate::Position)>();
+        for (entity, at) in squares.iter(world) {
+            if crate::weather::temperature_at_now(world, (at.x, at.y, at.z))
+                .is_some_and(|kelvin| crate::rot::hourly_rotpoints_at_temp(kelvin - 273.15) <= 0.0)
+            {
+                frozen.push(entity);
+            }
+        }
+    }
     // The borrow of the store is exclusive in the pass that ages, so the numbers are taken first and the shelf lives read afterwards.
     let mut aged: Vec<(bevy_ecs::entity::Entity, crate::ItemTypeId, i64)> = Vec::new();
     let mut query = world.query::<(bevy_ecs::entity::Entity, &mut crate::GroundItem)>();
     for (entity, mut item) in query.iter_mut(world) {
-        item.age = item.age.saturating_add(1);
+        if !frozen.contains(&entity) {
+            item.age = item.age.saturating_add(1);
+        }
         aged.push((entity, item.kind, item.age));
     }
     // **Food rots away past twice its shelf life**, and only on the map: the reference removes a rotten item only when it has no carrier (`process_temperature_rot`, `item.cpp:13622`, with

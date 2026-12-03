@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A frozen thing does not rot (round 578)
+
+`item::calc_rot` (`item.cpp:8205-8212`) returns before it adds anything when `calc_hourly_rotpoints_at_temp` (`:8184-8203`) answers zero, which it does at or below freezing. The port aged every ground thing a turn a turn, so food in a freezer spoiled on schedule. The turn's items stage now asks each square's own temperature (`weather::temperature_at_now`, in kelvin) and skips the age for a thing the rate says does not rot.
+
+One test: five turns at 268 K (below freezing) leave the age at zero, and five turns at 300 K make it five. Mutation: dropping the gate reads five on the frozen side.
+
+**Declared:** the **slope** - the rate doubles every 16 F warmer and the linear fall from 38 F to freezing - is not applied; the port advances one turn of age per turn above freezing. Applying it needs the age to carry a fraction, which is a change to the clock's own unit and is recorded on the eating row.
+
 ## A rotten thing leaves the monsters its data names (round 577)
 
 `map::rotten_item_spawn` (`map.cpp:8331-8361`) is the rule behind the food rot that round 552 measured: nothing when a creature already stands there, nothing when the data names no monster, then `rng(0, 100) < chance` decides and `rng(amount.first, amount.second)` says how many. The port now has it as `rot::spawn_from_rot`, called from the turn's items stage before the rotten thing is removed, and `RotSpawn` carries the **amount** the content's slot already read from the data.

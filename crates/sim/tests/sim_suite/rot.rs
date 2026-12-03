@@ -271,3 +271,45 @@ fn a_rotting_thing_leaves_the_monsters_its_data_names() {
         "a zero chance makes nothing"
     );
 }
+
+/// **A frozen thing does not rot.** Reference: `item::calc_rot` (`item.cpp:8205-8212`): `calc_hourly_rotpoints_at_temp` (`:8184-8203`) is zero at or below freezing, so a
+/// thing below freezing keeps its age while the world turns. The port ages a turn a turn at the 65 F rate; the gate is exact, the slope above freezing is declared.
+#[test]
+fn a_frozen_thing_does_not_rot() {
+    let mut world = World::new();
+    cold_enough(&mut world, 268.0);
+    let cold = drop_item(&mut world, (0, 0), ItemTypeId(1), 1);
+    for _ in 0..5 {
+        cdda_sim::turn::run_turn(&mut world);
+    }
+    assert_eq!(
+        world.get::<GroundItem>(cold).expect("the frozen food").age,
+        0,
+        "five turns below freezing leave the age where it was"
+    );
+    cold_enough(&mut world, 300.0);
+    let warm = drop_item(&mut world, (1, 1), ItemTypeId(1), 1);
+    for _ in 0..5 {
+        cdda_sim::turn::run_turn(&mut world);
+    }
+    assert_eq!(
+        world.get::<GroundItem>(warm).expect("the warm food").age,
+        5,
+        "and five turns above freezing are five turns of age"
+    );
+}
+
+/// Puts the weather at one temperature, in kelvin, which is what the square asks for.
+fn cold_enough(world: &mut World, kelvin: f64) {
+    let holder = cdda_sim::singletons::singleton::<
+        cdda_sim::weather::Climate,
+        cdda_sim::singletons::TheClimate,
+    >(world);
+    if let Some(mut climate) = world.get_mut::<cdda_sim::weather::Climate>(holder) {
+        climate.set_point_for_reading(cdda_content::weather::Point {
+            turn: 0,
+            temperature: kelvin,
+            ..cdda_content::weather::Point::default()
+        });
+    }
+}
