@@ -2722,7 +2722,10 @@ fn lose_var(
     name: &str,
     scope: &str,
 ) -> Applied {
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, listener, scope) else {
+    // **A write's store is the same store.** Dropping a variable is a write that happens to remove, and the reference's map exists from the start of the game, so a scope with
+    // no store has nothing to drop rather than answering nothing: the doc above says it is `Done`, and it could not be while the holder was asked for as a reader.
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, listener, scope)
+    else {
         return Applied::CannotAnswer;
     };
     crate::dialogue_values::remove(world, holder, name);

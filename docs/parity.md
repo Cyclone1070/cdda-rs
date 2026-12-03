@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Dropping a variable is a write too (round 580)
+
+The write fix left one asymmetry, and the round's own declared gap named it: `lose_var` still asked for its holder as a **reader**, so `u_lose_var` into a `global_val` nobody had written refused - though the reference drops a missing key from a map and says nothing (`f_remove_var`, `npctalk.cpp:3656`). It now asks `holder_to_write` like every other writer: the store is built if it is not there, the removal is a no-op, and the effect is `Done`.
+
+One test: a bare world with no store, `LoseVar { scope: global_val }` - `Done`, the store exists afterwards, and the name holds nothing. Mutation: asking as a reader refuses again.
+
+**The built-world census stays at 516.** The count was re-measured after this round, and the ranking is unchanged - the residual refusals are the LIXA chains (32 + 16), `u_teleport` into a variable the chain sets (14), and the seven unnamed effects. That is the census's own isolation, not rules the port lacks, and the ledger says so rather than letting the number imply more.
+
 ## A write builds the store it writes to (round 579)
 
 A program that stores into `global_val` asked the **reader** for its holder, and a reader that finds no store answers nothing - so in a world where nothing had written a global yet, every `u_location_variable` into `global_val` refused. The reference's global variables are a static map that exists from the start of the game, so the store is not something a write may be refused for want of. `dialogue_values::holder_to_write` is the write-side answer - `global_val` builds the store with `ensure_global`, `n_val`/`npc_val` is the listener, everything else the speaker - and every writer that stored or set a value goes through it; readers keep `holder_for_scope`, where "no store" is still a real answer.

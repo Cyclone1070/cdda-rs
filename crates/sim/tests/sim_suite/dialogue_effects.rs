@@ -5004,3 +5004,26 @@ fn a_program_storing_into_global_values_builds_the_store() {
         "and the square is in it"
     );
 }
+
+/// **Dropping a variable nobody set is not an error.** Reference: `f_remove_var` (`npctalk.cpp:3656`) drops a value from a map; a missing entry is a no-op, so the effect is
+/// `Done`. The port asked for the holder as a reader, found no store, and refused - which made an unset of an unset variable a program-level failure.
+#[test]
+fn dropping_a_global_variable_nobody_set_is_not_an_error() {
+    let mut world = World::new();
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "survivor", (5, 5, 0));
+    let effect = cdda_content::dialogue::Effect::LoseVar {
+        name: "never_set".to_owned(),
+        scope: "global_val".to_owned(),
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "there was nothing to drop, which is not a refusal"
+    );
+    let holder = cdda_sim::dialogue_values::global_holder(&world).expect("the store exists");
+    assert_eq!(
+        cdda_sim::dialogue_values::value_of(&world, holder, "never_set"),
+        None,
+        "and nothing was stored by the removal"
+    );
+}
