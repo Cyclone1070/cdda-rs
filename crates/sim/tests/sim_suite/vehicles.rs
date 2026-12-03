@@ -6880,11 +6880,13 @@ fn a_vehicle_impact_matches_the_reference() {
             // mass **ratio**, and both hulls are light by the same amount, so the speeds below still match. What the gap costs is the deformation energy, and so the damage -
             // which is why damage is not asserted here.
             //
-            // **The gap is not the fuel.** `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) adds a part's base item, its carried items and tools, a tied-down piece of
-            // furniture, and a boarded passenger - and no fuel at all, so "counting the fuel's weight" was a wrong name for it. The arithmetic says so: the car's parts alone
-            // are recorded at **1,146,066 g** across the vehicle recording, which is *more* than the 1,071.8 kg the reference says the whole car weighs, so what the port is
-            // missing is not a term the sum lacks but parts the reference **skips** (`removed` and `is_fake`, `vehicle.cpp:8490-8492`) and the loot a spawn carries. Naming
-            // which, exactly, needs the reference's own per-part masses in a dump; that dump is the next round's instrument work, and until it exists the tolerance stays.
+            // **The gap is the fuel after all, and the dump proved it.** `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) has no fuel *term* - it adds a part's base item,
+            // its carried items and tools, tied furniture and a boarded passenger - but a fuel tank's **base item carries the fuel as its charges**, so `base.weight()` already
+            // weighs it. The per-part recording says so to the gram: the car's `tank` part is `metal_tank` at 5,668 g empty and **50,668 g** in the reference's car, the
+            // 45,000 g being the fuel the tank holds. The port's tank weighs the empty item, which is the whole five per cent.
+            //
+            // The earlier reading of this - "the gap is not the fuel", from the parts summing to more than the total - compared the vehicle recording's **empty** tanks
+            // against the impact recording's **filled** one. That is what the per-part dump exists to stop, and it did.
             assert!(
                 (ours - recorded).abs() / recorded < 0.08,
                 "{name}: **{who} weighs close to what the reference says**, {ours} kg against {recorded} kg"

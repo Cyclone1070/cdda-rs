@@ -12,6 +12,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The per-part dump, and the fuel it found (round 583)
+
+**The instrument came first.** `--dump-vehicle-impact` now records `mover_part_masses` and `target_part_masses`: for every part index, its base item's weight, the weight of what it carries, and whether the reference counts it at all (`removed`, `is_fake`). The harness change went through `oracle/apply_harness_patches.py --regen` and `--verify` (the patch reproduces the working copy byte for byte), and the dump was rebuilt and re-recorded on the server.
+
+**What it found, and the round before it got wrong.** `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) has no fuel **term** - that much of round 582 was right - but a fuel tank's **base item carries the fuel as its charges**, so `base.weight()` weighs it. The car's `tank` part is `metal_tank` at **5,668 g** empty in the vehicle recording and **50,668 g** in the reference's car: the 45,000 g is the fuel. Round 582's "the gap is not the fuel" compared the vehicle recording's **empty** tanks against the impact recording's **filled** one - exactly the mistake a per-part dump exists to prevent, and it took one to catch it.
+
+So the port's five per cent is the fuel in the tank, and the fix is to weigh what a tank part holds. That is the next round: the port knows a part's fuel (`vehicle_drive` fills and burns it), so the mass rule can ask it.
+
+**Also measured:** the reference's car has **91 parts, 12 of them fake**; the port's prototype carries 79 - the reference's own loader drops fakes from the prototype list, so nothing is missing there, and the base terms agree to the gram for every part but the tank.
+
 ## The car is light, and it is not the fuel (round 582)
 
 The vehicle-impact gate does not assert the recorded per-part damage, and the comment that said why named the wrong cause: "counting the fuel's weight". `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) adds a part's base item, its carried items and tools, a tied-down piece of furniture and a boarded passenger, and **no fuel at all** - the count is of parts, not of what is in the tank.

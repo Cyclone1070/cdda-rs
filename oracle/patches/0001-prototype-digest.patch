@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-02 09:14:33
-@@ -0,0 +1,10102 @@
++++ oracle/src/src/harness.cpp	2026-12-04 03:57:55
+@@ -0,0 +1,10129 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -2334,7 +2334,34 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                first = false;
 +            }
 +        }
-+        std::fprintf( out, "]}" );
++        std::fprintf( out, "]," );
++
++        // **What each part weighs, and whether the reference counts it.** `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) skips a part that is
++        // `removed` or `is_fake` and adds its base item and its carried items; the port's mass rule answers the same three questions, so the recording carries
++        // them per part rather than one total that cannot say which part disagrees.
++        for( const bool mover_side : { true, false } ) {
++            vehicle *const whose = mover_side ? mover : target;
++            std::fprintf( out, "\"%s_part_masses\":[", mover_side ? "mover" : "target" );
++            bool first_mass = true;
++            for( int p = 0; p < whose->part_count(); p++ ) {
++                const vehicle_part &vp = whose->part( p );
++                const units::mass base = vp.get_base().weight();
++                units::mass carried = 0_gram;
++                for( const item &held : whose->get_items( vp ) ) {
++                    carried += held.weight();
++                }
++                std::fprintf( out,
++                              "%s{\"part\":%d,\"base_g\":%lld,\"items_g\":%lld,\"removed\":%s,\"fake\":%s}",
++                              first_mass ? "" : ",", p,
++                              static_cast<long long>( units::to_gram( base ) ),
++                              static_cast<long long>( units::to_gram( carried ) ),
++                              vp.removed ? "true" : "false", vp.is_fake ? "true" : "false" );
++                first_mass = false;
++            }
++            std::fprintf( out, mover_side ? "]," : "]" );
++        }
++
++        std::fprintf( out, "}" );
 +
 +        for( const wrapped_vehicle &left : here.get_vehicles() ) {
 +            here.destroy_vehicle( left.v );
