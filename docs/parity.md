@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A write builds the store it writes to (round 579)
+
+A program that stores into `global_val` asked the **reader** for its holder, and a reader that finds no store answers nothing - so in a world where nothing had written a global yet, every `u_location_variable` into `global_val` refused. The reference's global variables are a static map that exists from the start of the game, so the store is not something a write may be refused for want of. `dialogue_values::holder_to_write` is the write-side answer - `global_val` builds the store with `ensure_global`, `n_val`/`npc_val` is the listener, everything else the speaker - and every writer that stored or set a value goes through it; readers keep `holder_for_scope`, where "no store" is still a real answer.
+
+The census moved: **513 to 516 programs run alone in a built world**, and the LIXA family's seventeen `u_location_variable: om_terrain=...` refusals left the ranking entirely. One test: a bare world with no store, a `LocationVariable` into `global_val` - `Done`, the store now exists, and the speaker's square is in it. Mutation: answering the global scope the way the reader does refuses again.
+
+**Declared:** the removal (`u_unset`/`remove`) still reads its holder and refuses when there is none; unsetting a variable nobody set is a no-op in the reference, and the port refuses. Recorded here rather than fixed in the same round because the round's question was the write.
+
 ## A frozen thing does not rot (round 578)
 
 `item::calc_rot` (`item.cpp:8205-8212`) returns before it adds anything when `calc_hourly_rotpoints_at_temp` (`:8184-8203`) answers zero, which it does at or below freezing. The port aged every ground thing a turn a turn, so food in a freezer spoiled on schedule. The turn's items stage now asks each square's own temperature (`weather::temperature_at_now`, in kelvin) and skips the age for a thing the rate says does not rot.

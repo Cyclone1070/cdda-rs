@@ -201,10 +201,28 @@ pub fn ensure_global(world: &mut World) -> Entity {
     singletons::singleton::<DialogueValues, TheGlobalValues>(world)
 }
 
-/// The holder a variable's scope names, and nothing when the scope is one the port cannot resolve.
+/// Where a **write** goes, creating the global store when the world has none yet.
 ///
-/// `holder_for` answers for a scope with a creature in hand; this one answers when there is none.
-#[must_use]
+/// A reader can answer nothing when there is no store ([`holder_for_scope`](crate::conditions::holder_for_scope)); a writer cannot, because the reference's global variables are a
+/// static map that exists from the start of the game - so a program storing into `global_val` builds the store rather than refusing. The three scopes follow the reference's
+/// `var_info`: `global_val` is the world's, `n_val`/`npc_val` is the listener's, and everything else is the speaker's.
+pub fn holder_to_write(
+    world: &mut World,
+    speaker: Entity,
+    listener: Option<Entity>,
+    scope: &str,
+) -> Option<Entity> {
+    match scope {
+        "global_val" => Some(ensure_global(world)),
+        "n_val" | "npc_val" => listener,
+        _ => Some(speaker),
+    }
+}
+
+/// The holder a variable's scope names, with a creature in hand rather than a scope name.
+///
+/// `holder_to_write` is the same question for a write and answers from a scope; this one answers for a creature the caller already resolved, which is what a rule that has
+/// chosen who it works on needs.
 pub fn holder_for(world: &mut World, creature: Entity, global: bool) -> Entity {
     if global {
         singletons::singleton::<DialogueValues, TheGlobalValues>(world)

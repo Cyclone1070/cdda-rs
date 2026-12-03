@@ -96,9 +96,11 @@ pub const NOW: Census = Census {
     // nine more programs run and `mapgen_update`'s refusals fall 23 to 14.
     // **512 after round 277**: the same mapgen-update fallbacks that carried twenty-four programs in the fresh world carry eleven more here, where the aiming forms the
     // fresh world cannot resolve land on the player's own tile.
-    // **513 after round 452**: the same void mapgen-update effect carries one more program in a built world - the rest of that bucket's programs refuse later on the LIXA
+    // **516 after the write fix (round 59 of this session)**: a program storing into `global_val` used to refuse in a world that had not built the store yet, which is a write
+    // refusing for want of somewhere to write; the reference's global variables exist from the start. Three programs run again. 513 was round 452's measure, kept here for the
+    // record: the same void mapgen-update effect carries one more program in a built world - the rest of that bucket's programs refuse later on the LIXA
     // chain, which is isolation and not a gap.
-    ran_in_a_built_world: 513,
+    ran_in_a_built_world: 516,
     // 205 after round 1439: the program `reveal_map` unblocked reads but refuses at run, because a radius the data draws needs dice a fresh world has not got.
     // 206 after round 1484: the beggar program reads now and refuses when it runs, because the condition it filters on asks a vitamin the item's own table has not got.
     // 207 after round 1489: the `has_ammo` program reads now and refuses at run, because the item it asks about is one a fresh world has not got in hand.

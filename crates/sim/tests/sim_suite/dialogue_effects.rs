@@ -4976,3 +4976,31 @@ fn a_mapgen_update_completes_even_when_nothing_is_filed_under_its_name() {
         "**the reference's effect is void**: nothing to apply is nothing to fail"
     );
 }
+
+/// **Storing into `global_val` builds the store.** Reference: the global variables are a static map that exists from the start of the game, so a program that stores a square
+/// in a fresh world writes it; the port asked a reader for the holder and refused, which made the write fail for want of somewhere to write.
+#[test]
+fn a_program_storing_into_global_values_builds_the_store() {
+    let mut world = World::new();
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "survivor", (5, 5, 0));
+    assert!(
+        cdda_sim::dialogue_values::global_holder(&world).is_none(),
+        "the world starts with no store"
+    );
+    let effect = cdda_content::dialogue::Effect::LocationVariable {
+        scope: "global_val".to_owned(),
+        name: "spot".to_owned(),
+        listener: false,
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "a write makes the store rather than refusing"
+    );
+    let holder = cdda_sim::dialogue_values::global_holder(&world).expect("the store now exists");
+    assert_eq!(
+        cdda_sim::dialogue_values::value_of(&world, holder, "spot"),
+        Some(cdda_sim::dialogue_values::Value::Position { x: 5, y: 5, z: 0 }),
+        "and the square is in it"
+    );
+}

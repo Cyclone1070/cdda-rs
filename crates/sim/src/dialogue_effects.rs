@@ -450,7 +450,9 @@ fn search_location(
     } else {
         found
     };
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, None, scope) else {
+    // **A write needs somewhere to write.** The reference's global variables exist from the start of the game; a read may answer nothing when the world has no store yet,
+    // but a program that stores a square creates it (`dialogue_values::ensure_global`, whose doc says the same about mapgen variables).
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, None, scope) else {
         return Applied::CannotAnswer;
     };
     crate::dialogue_values::set(
@@ -514,7 +516,9 @@ fn nearby_location(world: &mut World, speaker: Entity, effect: &Effect) -> Appli
         found = Some((x, y, at.z));
         break;
     }
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, None, scope) else {
+    // **A write needs somewhere to write.** The reference's global variables exist from the start of the game; a read may answer nothing when the world has no store yet,
+    // but a program that stores a square creates it (`dialogue_values::ensure_global`, whose doc says the same about mapgen variables).
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, None, scope) else {
         return Applied::CannotAnswer;
     };
     let Some(square) = found else {
@@ -3244,7 +3248,8 @@ fn store_overmap_location(
     else {
         return Applied::CannotAnswer;
     };
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, listener, scope) else {
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, listener, scope)
+    else {
         return Applied::CannotAnswer;
     };
     crate::dialogue_values::set(
@@ -3284,7 +3289,8 @@ fn store_location(
     let Some(position) = world.get::<crate::Position>(creature).copied() else {
         return Applied::CannotAnswer;
     };
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, listener, scope) else {
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, listener, scope)
+    else {
         return Applied::CannotAnswer;
     };
     crate::dialogue_values::set(
