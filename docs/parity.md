@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The tank weighs its fuel (round 585)
+
+`vehicle_mass::part_mass` now adds `fuel_mass`: a part that holds fuel weighs its charges at the fuel type's **milligram** weight, which is the reference's own rule twice over - `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) weighs the tank's base item, whose contents are the fuel, and `item::weight` (`item.cpp:7229-7299`) multiplies a charge-counted type by its charges. The milligram table was already in the registry for the cargo and workbench rules (`item_registry::bulk_of`), so nothing new had to be loaded: the gram table rounds 750 mg to nothing, and the milligram one is exact.
+
+**Test first:** `a_tank_weighs_the_fuel_it_holds` - a car's tank filled to the reference's own 60,000 charges of gasoline must weigh **45,000 g** more than the empty one. Red at 0, green at 45,000, and the number is the recording's: the reference weighs that tank at 50,668 g and its item `metal_tank` at 5,668 g.
+
+**What it fixed in the gate.** The impact replay now fills **both** hulls the way `map::add_vehicle` does (`init_veh_fuel = 100`) - 60,000 charges of gasoline in each tank - so the mass check compares the same cars. The mover then weighs 1,061.9 kg against the reference's 1,071.8, and the tolerance went from **eight per cent to three**. The residual is entirely the loot the spawn lists place: they name item **groups** (`car_misc`, `snacks`, `car_kit`) and the port's spawn takes concrete items only, which is nine to twenty-four kilograms per car and drawn fresh on each placement. That is the next gap on this row, and it is why the recorded per-part damage is still not asserted.
+
 ## The tank's base item is the fuel (round 584)
 
 The dump now carries each part's base **item id**, which settles what the 45,000 g was. Part 78 is `metal_tank` - an item whose own weight is **5,668 g** - and the reference's car weighs it at **50,668 g**. So `get_base().weight()` includes the tank's **contents**, and `item::weight` (`item.cpp:7229-7299`) multiplies a charge-counted type's weight by its charges.

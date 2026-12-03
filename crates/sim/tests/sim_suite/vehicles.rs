@@ -3247,8 +3247,22 @@ fn install_part_weights(world: &mut World, name: &str) {
     install_weights_for(world, &[name]);
 }
 
-/// The same for several vehicles at once: the registry is replaced by each call, so a test that needs two hulls must install their weights together.
-fn install_weights_for(world: &mut World, names: &[&str]) {
+/// Installs a vehicle's part weights **and** one more kind beside them, which is what a test needs when a rule weighs a liquid the vehicle holds.
+///
+/// The registry is built in one call, so the extra kind has to arrive with the parts; its own weight stays zero here because a liquid is weighed in
+/// **milligrams** a charge and a `Kind` carries grams - [`install_fuel_weight`] is the second table that answers that.
+fn install_weights_with(world: &mut World, names: &[&str], extra: &[(&str, i64)]) {
+    let mut kinds = part_kinds_of(names);
+    for (id, grams) in extra {
+        if !kinds.iter().any(|(known, _)| known == id) {
+            kinds.push(((*id).to_owned(), *grams));
+        }
+    }
+    install_kinds(world, &kinds);
+}
+
+/// What each of these vehicles' parts weighs, by item id, from the recording the reference made.
+fn part_kinds_of(names: &[&str]) -> Vec<(String, i64)> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/vehicle_top_speed.json");
     let bytes = std::fs::read(path).expect("the top speed recording");
@@ -3282,6 +3296,11 @@ fn install_weights_for(world: &mut World, names: &[&str]) {
             }
         }
     }
+    kinds
+}
+
+/// The registry, built from `(id, grams)` pairs.
+fn install_kinds(world: &mut World, kinds: &[(String, i64)]) {
     let refs: Vec<cdda_sim::item_registry::Kind<'_>> = kinds
         .iter()
         .map(|(id, mass)| cdda_sim::item_registry::Kind {
@@ -3297,6 +3316,17 @@ fn install_weights_for(world: &mut World, names: &[&str]) {
         })
         .collect();
     cdda_sim::item_registry::set_item_types(world, &refs);
+}
+
+/// What one charge of a liquid weighs, in milligrams - the second table, because a `Kind` weighs in grams and gasoline is 750 mg a charge.
+fn install_fuel_weight(world: &mut World, fuel: &str, mg_per_charge: i64, volume_ml: i64) {
+    let id = cdda_sim::item_registry::id_of(world, fuel).expect("the fuel's kind is installed");
+    cdda_sim::item_registry::set_item_bulk(world, &[(id, mg_per_charge, volume_ml)]);
+}
+
+/// The same for several vehicles at once: the registry is replaced by each call, so a test that needs two hulls must install their weights together.
+fn install_weights_for(world: &mut World, names: &[&str]) {
+    install_kinds(world, &part_kinds_of(names));
 }
 
 #[test]
@@ -4469,6 +4499,35 @@ fn safe_power_caps_every_engine_at_its_own_ratio() {
 }
 
 /// Puts a tankful of the car's own fuel in every tank it has, so an engine that needs fuel can run. A car off the blueprint is dry, which is the rule's own default.
+/// Fills every tank with a named fuel to a named number of charges, which is what the reference's `ammo_set` does with an amount rather than a fraction.
+fn fill_tanks_to(world: &mut World, car: Entity, fuel: &str, charges: i32) {
+    let Some(count) = world
+        .get::<cdda_sim::vehicles::Vehicle>(car)
+        .map(|built| built.parts.len())
+    else {
+        return;
+    };
+    for index in 0..count {
+        let is_tank =
+            cdda_sim::vehicles::part_spec(world, car, index).is_some_and(|spec| spec.fuel_store);
+        // **Only the parts that take this fuel.** A car has two `fuel_store` parts - the tank and the battery - and filling both with gasoline would weigh a
+        // battery's charge as a millilitre of fuel, which is the double count the mass gate caught while this helper was being written.
+        // The part's own fuel type is what decides, not what an engine can burn: the tank says `gasoline` and the battery says `battery` (`veh_type.h:130`).
+        // A **fluid tank** says `null` and takes whatever the engines burn (`vehicle::fuel_type`); a battery says `battery`.
+        let takes_it = cdda_sim::vehicles::part_spec(world, car, index)
+            .is_some_and(|spec| spec.fuel_type == fuel || spec.fuel_type == "null");
+        if !is_tank || !takes_it {
+            continue;
+        }
+        if let Some(mut built) = world.get_mut::<cdda_sim::vehicles::Vehicle>(car)
+            && let Some(part) = built.parts.get_mut(index)
+        {
+            fuel.clone_into(&mut part.fuel);
+            part.charges = charges;
+        }
+    }
+}
+
 fn fill_own_tanks(world: &mut World, car: Entity) {
     let Some(count) = world
         .get::<cdda_sim::vehicles::Vehicle>(car)
@@ -4493,6 +4552,47 @@ fn fill_own_tanks(world: &mut World, car: Entity) {
             part.charges = 100;
         }
     }
+}
+
+/// **A tank weighs what it holds.** The reference's car weighs 50,668 g at its `tank` part, whose item is `metal_tank` and whose own weight is 5,668 g: the other 45,000 g is
+/// the 60 L of gasoline in it. `item::weight` (`item.cpp:7229-7299`) multiplies a charge-counted type's weight by its charges, and a liquid's charge is one millilitre, so
+/// gasoline's `"weight": "750 mg"` (its density per millilitre) gives 60,000 x 750 mg = 45,000 g.
+///
+/// Reference: `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) adds `vp.part().base.weight()`, and a filled tank's base item carries the fuel as its contents.
+#[test]
+fn a_tank_weighs_the_fuel_it_holds() {
+    let mut world = World::new();
+    install_weights_with(&mut world, &["car"], &[("gasoline", 0)]);
+    // 750 mg a charge, and a charge is a millilitre - the same two numbers the reference's item data states.
+    install_fuel_weight(&mut world, "gasoline", 750, 200);
+    cdda_sim::vehicles::set_store(&mut world, store());
+    let car = cdda_sim::vehicles::spawn(&mut world, "car", (100, 100, 0)).expect("it builds");
+
+    let empty = cdda_sim::vehicle_mass::mass(&world, car);
+    let count = world
+        .get::<cdda_sim::vehicles::Vehicle>(car)
+        .map_or(0, |built| built.parts.len());
+    let tank = (0..count)
+        .find(|index| {
+            cdda_sim::vehicles::part_spec(&world, car, *index).is_some_and(|spec| spec.fuel_store)
+        })
+        .expect("the car has a tank");
+    {
+        let mut built = world
+            .get_mut::<cdda_sim::vehicles::Vehicle>(car)
+            .expect("a car");
+        let part = built.parts.get_mut(tank).expect("the tank exists");
+        part.fuel = "gasoline".to_owned();
+        // Sixty litres, which is the tank's capacity and the reference's own amount: a liquid's charge is a millilitre.
+        part.charges = 60_000;
+    }
+    let full = cdda_sim::vehicle_mass::mass(&world, car);
+
+    assert_eq!(
+        full - empty,
+        45_000,
+        "**a full sixty-litre tank of gasoline weighs 45,000 g more than an empty one**"
+    );
 }
 
 /// **Safe mode asks for less than full power.** The store's half of `safe_power`: the car's engines carry an `m2c` ratio below 100, so the capped total is smaller than
@@ -6843,7 +6943,9 @@ fn a_vehicle_impact_matches_the_reference() {
                 cdda_sim::square::set_terrain(&mut world, (x, y, 0), FLOOR);
             }
         }
-        install_weights_for(&mut world, &[&mover_name, &target_name]);
+        // **The fuel is part of the mass**, so the kind and its milligram weight come with the parts: gasoline is 750 mg a charge and a charge is a millilitre.
+        install_weights_with(&mut world, &[&mover_name, &target_name], &[("gasoline", 0)]);
+        install_fuel_weight(&mut world, "gasoline", 750, 200);
         cdda_sim::vehicles::set_store(&mut world, store());
         let mover = cdda_sim::vehicles::spawn(&mut world, &mover_name, (110, 110, 0))
             .expect("the recorded mover builds");
@@ -6867,7 +6969,11 @@ fn a_vehicle_impact_matches_the_reference() {
             built.cruise_velocity = speed;
             built.of_turn = 20.0;
         }
-        fill_own_tanks(&mut world, mover);
+        // **The reference places both hulls with `init_veh_fuel = 100`** (`map::add_vehicle`), so both tanks are full - sixty litres of gasoline is 60,000 charges,
+        // because a liquid's charge is a millilitre. Filling them with anything else would make the mass check compare different cars.
+        for hull in [mover, target] {
+            fill_tanks_to(&mut world, hull, "gasoline", 60_000);
+        }
         // **The port's car must weigh what the reference's car weighed**, or a disagreement here is a data gap wearing the rule's clothes.
         for (entity, key, who) in [
             (mover, "mover_mass", "the mover"),
@@ -6876,9 +6982,11 @@ fn a_vehicle_impact_matches_the_reference() {
             #[allow(clippy::cast_precision_loss)]
             let ours = cdda_sim::vehicle_mass::mass(&world, entity) as f64 / 1000.0;
             let recorded = number_of(row, key);
-            // **Within eight per cent, because the port's cars weigh five to seven per cent light**: 1016.9 kg against 1071.8 for the same prototype. The exchange only depends on the
-            // mass **ratio**, and both hulls are light by the same amount, so the speeds below still match. What the gap costs is the deformation energy, and so the damage -
-            // which is why damage is not asserted here.
+            // **Within three per cent, and the fuel is why it can be that tight.** The port now weighs a car at 1,061.9 kg against the reference's 1,071.8 to 1,085.9, and the whole
+            // difference is the loot the spawn lists place: they name item **groups** (`car_misc`, `snacks`, `car_kit`) and the port's spawn takes concrete items only, so the
+            // reference's car carries nine to twenty-four kilograms the port's does not, drawn fresh per placement. Before the fuel was weighed the gap was five per cent and the
+            // exchange still matched, because it depends on the mass **ratio** and both hulls were light by the same amount; what the fuel buys is the deformation energy, and so the
+            // damage. The damage is still not asserted - the loot moves it - but it is now a three-per-cent question instead of a five.
             //
             // **The gap is the fuel after all, and the dump proved it.** `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) has no fuel *term* - it adds a part's base item,
             // its carried items and tools, tied furniture and a boarded passenger - but a fuel tank's **base item carries the fuel as its charges**, so `base.weight()` already
@@ -6888,7 +6996,7 @@ fn a_vehicle_impact_matches_the_reference() {
             // The earlier reading of this - "the gap is not the fuel", from the parts summing to more than the total - compared the vehicle recording's **empty** tanks
             // against the impact recording's **filled** one. That is what the per-part dump exists to stop, and it did.
             assert!(
-                (ours - recorded).abs() / recorded < 0.08,
+                (ours - recorded).abs() / recorded < 0.03,
                 "{name}: **{who} weighs close to what the reference says**, {ours} kg against {recorded} kg"
             );
         }

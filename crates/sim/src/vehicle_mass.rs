@@ -38,7 +38,32 @@ pub fn part_mass(world: &World, vehicle: Entity, part: usize) -> i64 {
         .sum();
     // The cargo modifier scales the **carried items only**, and the rider is not cargo: `m_part = base + m_part_items * modifier`, then the passenger is added to that
     // (`vehicle.cpp:8495-8520`).
-    base + items * spec.cargo_weight_modifier / 100 + rider
+    base + items * spec.cargo_weight_modifier / 100 + rider + fuel_mass(world, vehicle, part)
+}
+
+/// What the fuel in a part weighs, in grams.
+///
+/// Reference: `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) adds `vp.part().base.weight()`, and a filled tank's **base item carries the fuel as its contents**, so
+/// `item::weight` (`item.cpp:7229-7299`) counts it: a charge-counted type weighs its type's weight **times its charges**. A liquid's charge is one millilitre - gasoline's
+/// data is 750 mg and 200 ml, and the reference's car weighs a 60 L tank at 45,000 g more than the empty one (`corpus/vehicle_impact.json`), which is 60,000 charges of 750 mg.
+///
+/// The per-charge weight is the registry's **milligram** table (`item_registry::bulk_of`), not the gram one, because 750 mg rounds to nothing in grams and a full tank
+/// would weigh its empty hull.
+fn fuel_mass(world: &World, vehicle: Entity, part: usize) -> i64 {
+    let Some(entry) = world
+        .get::<Vehicle>(vehicle)
+        .and_then(|built| built.parts.get(part))
+    else {
+        return 0;
+    };
+    if entry.fuel.is_empty() || entry.charges <= 0 {
+        return 0;
+    }
+    let Some(kind) = crate::item_registry::id_in(world, &entry.fuel) else {
+        return 0;
+    };
+    let (milligrams_per_charge, _volume) = crate::item_registry::bulk_of(world, kind);
+    i64::from(entry.charges) * milligrams_per_charge / 1_000
 }
 
 /// Where the vehicle's weight sits, in mount coordinates - the reference's `local_center_of_mass`.
