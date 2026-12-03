@@ -1633,6 +1633,7 @@ fn craft_can_continue(world: &mut World, creature: Entity) -> bool {
         creature,
         &making.recipe,
         making.batch,
+        &making.charges_left,
     )
 }
 

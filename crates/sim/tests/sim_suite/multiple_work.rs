@@ -3117,6 +3117,7 @@ fn crafting_wants_what_its_craft_in_progress_needs() {
         batch: 1,
         next_failure_point: 100,
         chosen: Vec::new(),
+        charges_left: std::collections::BTreeMap::new(),
     });
     assert!(
         !work(&mut world),

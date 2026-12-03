@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The continuation check deducts the charges already spent (round 576)
+
+`get_continue_reqs()` (`crafting.cpp:1600-1620`) deducts what the craft has already consumed, so a charge tool that paid its start share is not asked for the same charges again. `Making` now records `charges_left` - `charges_after_start` takes the whole need (`charges * batch`, `crafting.cpp:2362-2381`) and removes the start share (`craft_command.cpp:491`: `whole / 20 + whole % 20`) - and `spend_craft_charges` brings it down by each fifth-percent step's share. The continuation check asks the whole requirement against **available plus the already-spent share**, which is the same inequality as asking the remainder: a saw with nineteen of twenty charges left satisfies a craft that owes nineteen.
+
+One test: a twenty-charge saw, one turn of work (no boundary crossed), then the stack cut to eight; the craft ends at the turn the eighth charge cannot pay the nineteen it still owes. Mutation: answering the question by presence alone keeps it alive.
+
+**Declared:** the deduction is recorded only for crafts started from the store (`begin_craft_from_carried`); a craft started from a caller's answers keeps the presence-only question, because a zero there would stop every charge tool after its first turn.
+
 ## A craft stops when its tool is put down (round 575)
 
 `can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the craft's **continuation requirements** every turn - `get_continue_reqs()`, the recipe's tools and qualities rather than the components it consumes - so a hammer that leaves the crafter's hands ends the work even though nothing was consumed. `craft_can_continue` now asks that as well, after the proficiencies and the components, through `tools_and_qualities_still_on_hand`, which answers the same two questions the start asked: `recipe.tools_available` against the carried stacks and `recipe.qualities_available` against the carried kinds' qualities.

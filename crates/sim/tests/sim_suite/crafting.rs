@@ -3285,3 +3285,84 @@ fn a_craft_stops_when_the_tool_it_needs_goes_missing() {
         "the lost tool ends the activity"
     );
 }
+
+/// **A craft stops when its tool charges run out, and the count is what is left, not the whole need.** Reference: `can_continue_craft` (`crafting.cpp:1600-1620`) asks the
+/// craft own `get_continue_reqs()`, which has already deducted the start share, so a tool that has spent its first twentieth still satisfies a craft that needs the rest.
+#[test]
+fn a_craft_stops_when_its_tool_charges_run_out() {
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
+    let names = names_for(&[(1, "rag"), (2, "chainsaw")]);
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[
+            cdda_sim::item_registry::Kind {
+                id: "rag",
+                volume_ml: 250,
+                weight_g: 100,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
+                id: "chainsaw",
+                volume_ml: 1_000,
+                weight_g: 5_000,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 0.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let mut recipe = recipe(10_000, "rag", 2);
+    recipe.tools = vec![vec![cdda_content::recipes::Tool {
+        item: "chainsaw".to_owned(),
+        count: 20,
+    }]];
+    for _ in 0..2 {
+        let rag = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(1), 1);
+        world.entity_mut(rag).remove::<cdda_sim::Position>();
+        world
+            .entity_mut(rag)
+            .insert(cdda_sim::creature::Carried(crafter));
+    }
+    let saw = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(2), 20);
+    world.entity_mut(saw).remove::<cdda_sim::Position>();
+    world
+        .entity_mut(saw)
+        .insert(cdda_sim::creature::Carried(crafter));
+    cdda_sim::recipes_known::learn(&mut world, crafter, &recipe.id, false, false);
+    assert_eq!(
+        cdda_sim::crafting::begin_craft_from_carried(&mut world, crafter, &recipe, 1, &names),
+        Craft::Started
+    );
+    assert_eq!(
+        world
+            .get::<Making>(crafter)
+            .expect("under way")
+            .charges_left
+            .get("chainsaw"),
+        Some(&19),
+        "the start share of a twenty-charge tool is one, so nineteen are still owed"
+    );
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_some(),
+        "nineteen charges in hand still satisfy the nineteen the craft owes"
+    );
+    world
+        .get_mut::<cdda_sim::GroundItem>(saw)
+        .expect("the saw")
+        .charges = 8;
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "eight charges cannot pay the nineteen the craft still needs"
+    );
+}

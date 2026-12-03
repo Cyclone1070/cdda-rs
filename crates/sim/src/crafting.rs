@@ -217,6 +217,16 @@ pub fn spend_craft_charges(
         names,
         ChargeShare::Steps(steps),
     );
+    // **The continuation requirement comes down as the steps spend** (`crafting.cpp:1600-1620`: `get_continue_reqs()` deducts what is gone), or the next turn would ask for
+    // charges this one has already taken.
+    let needs = charge_needs(recipe, batch);
+    if let Some(mut making) = world.get_mut::<Making>(crafter) {
+        for (item, left) in &mut making.charges_left {
+            if let Some(whole) = needs.get(item) {
+                *left = (*left - whole.saturating_mul(steps.max(0)) / 20).max(0);
+            }
+        }
+    }
 }
 
 /// Spends a share of the tool charges a craft needs.
@@ -562,8 +572,13 @@ pub fn begin_craft_from_carried(
     if started == Craft::Started {
         // Reference: `craft_command.cpp:491` spends the start's share **before** any work is done - a twentieth plus the remainder that would otherwise be lost.
         spend_tool_charges(world, crafter, recipe, batch, names, ChargeShare::Start);
-        // The craft now names the component it committed to, from the stacks the crafter carries (`crafting.cpp:1600-1620`).
+        // The craft now names the component it committed to, from the stacks the crafter carries (`crafting.cpp:1600-1620`), and the tool charges it still needs after the
+        // start share.
         commit_components(world, crafter, recipe);
+        let charges_left = charges_after_start(recipe, batch);
+        if let Some(mut making) = world.get_mut::<Making>(crafter) {
+            making.charges_left = charges_left;
+        }
     }
     started
 }
@@ -589,6 +604,12 @@ pub struct Making {
     /// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) is handed the craft's own `comp` list - the components chosen when it started - and refuses
     /// when one is no longer on hand. The port has no separate craft inventory, so the committed ids are recorded here and counted in the carrier's stacks.
     pub chosen: Vec<String>,
+    /// The tool charges the craft **still needs**, by tool id, after the shares already spent.
+    ///
+    /// Reference: `craft_activity_actor::get_continue_reqs()` (`crafting.cpp:1600-1620`), which deducts what the craft has already consumed so the continuation check does not
+    /// ask for the same charges twice. Empty means the craft never recorded its charges - a start from a caller's answers rather than from the store - and the continuation
+    /// check then asks its tools by presence alone.
+    pub charges_left: std::collections::BTreeMap<String, i32>,
 }
 
 /// What the crafter has, answered one question at a time.
@@ -630,6 +651,38 @@ pub fn commit_components(world: &mut World, crafter: Entity, recipe: &Recipe) {
         making.chosen = chosen;
     }
 }
+/// The tool charges a craft needs in total, by tool id: `charges * batch` for the first charge tool in each group.
+///
+/// Reference: `craft_consume_tools` (`crafting.cpp:2362-2381`), whose `charges * batch` is the whole a craft must spend across its start and its fifth-percent steps.
+#[must_use]
+pub fn charge_needs(recipe: &Recipe, batch: i32) -> std::collections::BTreeMap<String, i32> {
+    let batch = batch.max(1);
+    let mut needs = std::collections::BTreeMap::new();
+    for alternatives in recipe.tool_needs() {
+        for (item, need) in alternatives {
+            if let cdda_content::recipes::ToolNeed::Charges(count) = need {
+                needs
+                    .entry(item)
+                    .or_insert_with(|| count.saturating_mul(batch));
+            }
+        }
+    }
+    needs
+}
+
+/// The charges a craft still needs once its start share is spent.
+///
+/// Reference: `craft_activity_actor::get_continue_reqs()` (`crafting.cpp:1600-1620`) with `craft_command.cpp:491` spending `charges / 20 + charges % 20` at the start.
+#[must_use]
+pub fn charges_after_start(recipe: &Recipe, batch: i32) -> std::collections::BTreeMap<String, i32> {
+    charge_needs(recipe, batch)
+        .into_iter()
+        .map(|(item, whole)| {
+            let spent = whole / 20 + whole % 20;
+            (item, whole - spent)
+        })
+        .collect()
+}
 /// Whether the recipe's tools and qualities are still on hand, asked the way the start asks them.
 ///
 /// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the craft's **continuation requirements** - `get_continue_reqs()`, the recipe's
@@ -640,14 +693,27 @@ pub fn tools_and_qualities_still_on_hand(
     crafter: Entity,
     recipe: &Recipe,
     batch: i32,
+    charges_left: &std::collections::BTreeMap<String, i32>,
 ) -> bool {
     let names = crate::item_registry::snapshot(world);
     let carried = crate::inventory::carried_by_id(world, crafter, |kind| names.name_of(kind));
     let held = |item: &str| i32::from(carried.contains_key(item));
-    // **Presence, not charges.** The reference's `get_continue_reqs()` deducts the share the start already spent (`craft_command.cpp:491`) so that a charge-consuming craft is
-    // not asked for the same charges twice; the port does not record that share on the craft, and asking the full requirement every turn stopped every charge tool after its
-    // first turn - the `tool_charges_are_spent_a_twentieth_at_a_time` test caught it. The charge half is declared on the Crafting row.
-    let charges = |_: &str| i32::MAX;
+    // **The charges left, not the whole need**: `get_continue_reqs()` deducts what the start and the steps have already spent (`crafting.cpp:1600-1620`), and the craft records
+    // that in `Making::charges_left`. A craft with no record asked for through the store (a start from a caller's answers) keeps the presence-only question, because a zero here
+    // would stop every charge tool after its first turn.
+    let presence_only = charges_left.is_empty();
+    // The requirement is the **whole** a craft needs; what is left to pay is the whole minus what the shares have already spent. Adding the spent share back here is what makes
+    // `available >= whole` mean `available >= whole - spent`, which is the reference's deduction done on the answer side rather than the requirement side.
+    let needs = charge_needs(recipe, batch);
+    let charges = |item: &str| {
+        if presence_only {
+            return i32::MAX;
+        }
+        let available = carried.get(item).copied().unwrap_or(0);
+        let spent =
+            needs.get(item).copied().unwrap_or(0) - charges_left.get(item).copied().unwrap_or(0);
+        available + spent.max(0)
+    };
     if !recipe.tools_available(batch, held, charges) {
         return false;
     }
@@ -850,6 +916,7 @@ pub fn begin_craft(
         batch,
         next_failure_point: crate::craft_roll::next_failure_point(0, first_roll),
         chosen: Vec::new(),
+        charges_left: std::collections::BTreeMap::new(),
     });
     Craft::Started
 }
