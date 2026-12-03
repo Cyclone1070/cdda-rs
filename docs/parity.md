@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The tank's base item is the fuel (round 584)
+
+The dump now carries each part's base **item id**, which settles what the 45,000 g was. Part 78 is `metal_tank` - an item whose own weight is **5,668 g** - and the reference's car weighs it at **50,668 g**. So `get_base().weight()` includes the tank's **contents**, and `item::weight` (`item.cpp:7229-7299`) multiplies a charge-counted type's weight by its charges.
+
+The arithmetic then fixes the unit, which is the part worth writing down: **a liquid's charge is one millilitre**. Gasoline's data is `"weight": "750 mg"`, `"volume": "200ml"`, `"count": 250` (`data/json/items/fuel.json`), and the car's `metal_tank` holds 60 L. Sixty litres is **60,000 charges**, and 60,000 × 750 mg is **45,000,000 mg = 45,000 g** - exactly the difference the dump records. The port already has that rule and that unit: `ItemType::item_weight(charges)` (`crates/content/src/items.rs:808`) is the type's weight in milligrams times its charges, so the fuel's weight is `item_weight` of the fuel at the tank's charge count.
+
+**What blocks it:** the simulation's item registry keeps weights in **grams** (`item_registry::Kind::weight_g`), and gasoline's 750 mg rounds to zero there. The next round's first step is a milligram-aware answer for a fuel's weight - either a milligram field the registry carries or a lookup into the content crate's `ItemType` - then `part_mass` adds it for a `fuel_store` part, and the per-part comparison the impact test already knows how to make goes green on the tank and becomes an assertion.
+
 ## The per-part dump, and the fuel it found (round 583)
 
 **The instrument came first.** `--dump-vehicle-impact` now records `mover_part_masses` and `target_part_masses`: for every part index, its base item's weight, the weight of what it carries, and whether the reference counts it at all (`removed`, `is_fake`). The harness change went through `oracle/apply_harness_patches.py --regen` and `--verify` (the patch reproduces the working copy byte for byte), and the dump was rebuilt and re-recorded on the server.
