@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## A craft stops when its committed component goes (round 574)
+
+`activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) holds the components the craft selected when it started and re-checks them every turn, counting the group's own number times the batch. The port now does the same: `Making` carries `chosen`, one id per group, committed by `begin_craft_from_carried` from the stacks the crafter actually carries (`commit_components`), and `spend_a_turn_on`'s craft branch asks `chosen_still_carried` after the proficiency check.
+
+Both halves matter and the count is the half a presence check would miss: the test starts a two-rag craft, takes one rag away and watches the next turn end it; mutation: `> 0` instead of `>= needed` keeps the craft alive with one of two rags.
+
+The commitment is made from the **store**, never from a caller's answers: a closure-based start records nothing, so the rule can only fire where the supply question and the continuation question are the same source.
+
 ## A craft too dark to see is refused, not slowed (round 573)
 
 `crafting_allowed` (`crafting.cpp:130-151`) runs from `making_would_work` (`:444-448`) **before** the materials, and it refuses when the light factor is zero. The port had the light rule right and then let its zero reach `batch_time_moves`'s guard (`recipe.cpp:113-116`, which turns a zero multiplier into one), so a craft the reference refuses started at full speed. `begin_craft` now answers `Craft::CannotCraft` when the light or mood factor is zero, before it spends anything.

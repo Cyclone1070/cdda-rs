@@ -562,6 +562,8 @@ pub fn begin_craft_from_carried(
     if started == Craft::Started {
         // Reference: `craft_command.cpp:491` spends the start's share **before** any work is done - a twentieth plus the remainder that would otherwise be lost.
         spend_tool_charges(world, crafter, recipe, batch, names, ChargeShare::Start);
+        // The craft now names the component it committed to, from the stacks the crafter carries (`crafting.cpp:1600-1620`).
+        commit_components(world, crafter, recipe);
     }
     started
 }
@@ -582,6 +584,11 @@ pub struct Making {
     /// Reference: `item::set_next_failure_point` (`crafting.cpp:1328-1344`), which the craft sets when it starts and again after every failure. `i64::MAX` means
     /// "never", which is what a craft whose roll leaves nothing to check gets.
     pub next_failure_point: i64,
+    /// The component the crafter committed to, **one id per group**, which the continuation rule re-checks every turn.
+    ///
+    /// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) is handed the craft's own `comp` list - the components chosen when it started - and refuses
+    /// when one is no longer on hand. The port has no separate craft inventory, so the committed ids are recorded here and counted in the carrier's stacks.
+    pub chosen: Vec<String>,
 }
 
 /// What the crafter has, answered one question at a time.
@@ -602,6 +609,51 @@ pub struct Supplies<'a> {
     pub known: &'a dyn Fn(&str) -> bool,
 }
 
+/// Records which component the craft committed to, one id per group, from the stacks the crafter is carrying.
+///
+/// Reference: `crafting.cpp:1600-1620`, where the craft activity holds the components it picked from the crafting inventory and `can_continue_craft` re-checks them every turn. The
+/// choice is made from the **store** rather than from a caller answers, because the check on the next turn can only ask the store.
+pub fn commit_components(world: &mut World, crafter: Entity, recipe: &Recipe) {
+    let names = crate::item_registry::snapshot(world);
+    let carried = crate::inventory::carried_by_id(world, crafter, |kind| names.name_of(kind));
+    let chosen: Vec<String> = recipe
+        .components
+        .iter()
+        .filter_map(|group| {
+            group
+                .iter()
+                .find(|component| carried.get(&component.item).is_some_and(|count| *count > 0))
+                .map(|component| component.item.clone())
+        })
+        .collect();
+    if let Some(mut making) = world.get_mut::<Making>(crafter) {
+        making.chosen = chosen;
+    }
+}
+/// Whether the components a craft committed to are all still in the crafter hands.
+///
+/// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`), reached every turn from `check_if_craft_okay` (`activity_actor.cpp:4147`): the craft carries the
+/// components it selected when it started and asks whether they are still there - one that is gone ends the craft where it stands, rather than finishing something it cannot make.
+#[must_use]
+pub fn chosen_still_carried(world: &mut World, crafter: Entity, making: &Making) -> bool {
+    if making.chosen.is_empty() {
+        return true;
+    }
+    let names = crate::item_registry::snapshot(world);
+    let carried = crate::inventory::carried_by_id(world, crafter, |kind| names.name_of(kind));
+    // **The count matters, not just the presence**: the craft needs the component as many times as the group states, times the batch, which is what `has_components`
+    // asks of the next batch (`crafting.cpp:1600-1620`). One of two rags left is a craft that cannot finish.
+    making.chosen.iter().all(|item| {
+        let needed = making
+            .recipe
+            .components
+            .iter()
+            .flat_map(|group| group.iter())
+            .find(|component| &component.item == item)
+            .map_or(1, |component| component.count * making.batch);
+        carried.get(item).is_some_and(|count| *count >= needed)
+    })
+}
 /// Whether a crafter knows every proficiency the recipe **requires**.
 ///
 /// Reference: `recipe::character_has_required_proficiencies` (`recipe.cpp:1022-1030`): every proficiency the recipe marks `required` must be known - a helper who knows
@@ -755,10 +807,13 @@ pub fn begin_craft(
     let data =
         crate::craft_roll::success_data(recipe.difficulty, skill_for(world, crafter, recipe));
     let first_roll = crate::craft_roll::success_roll(world, data);
+    // **No component is committed to yet.** The supplies here are the caller's answers, not the store, so a commitment made from them could not be re-checked on the next turn;
+    // `begin_craft_from_carried` commits once the craft has started, from the stacks the crafter actually carries.
     world.entity_mut(crafter).insert(Making {
         recipe: recipe.clone(),
         batch,
         next_failure_point: crate::craft_roll::next_failure_point(0, first_roll),
+        chosen: Vec::new(),
     });
     Craft::Started
 }

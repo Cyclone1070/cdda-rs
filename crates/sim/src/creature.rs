@@ -1612,6 +1612,22 @@ pub struct Doing {
     pub subject: Option<Entity>,
 }
 
+/// Whether a craft in progress can still go on: its proficiencies and its committed components.
+///
+/// Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`), reached from `check_if_craft_okay` (`activity_actor.cpp:4147`) every turn. The port asks the same
+/// two questions in the same order: the recipe's required proficiencies first, then the components the craft committed to, counted against the group's number times the batch.
+#[must_use]
+fn craft_can_continue(world: &mut World, creature: Entity) -> bool {
+    let Some(making) = world.get::<crate::crafting::Making>(creature).cloned() else {
+        // An activity named `craft` with no craft behind it has nothing to check, which is the state the reference never reaches.
+        return true;
+    };
+    if !crate::crafting::has_required_proficiencies(&*world, creature, &making.recipe) {
+        return false;
+    }
+    crate::crafting::chosen_still_carried(world, creature, &making)
+}
+
 /// Spends one turn's moves on what a creature is doing, and says whether it is finished.
 ///
 /// Reference: `player_activity::do_turn` (`player_activity.cpp:276-294`), with the exertion multiplier left out because
@@ -1637,11 +1653,9 @@ pub fn spend_a_turn_on(world: &mut World, creature: Entity) -> bool {
             world.entity_mut(creature).remove::<Doing>();
             return false;
         }
-        // Reference: `check_if_craft_okay` ends with `can_continue_craft` (`activity_actor.cpp:4147`), whose first test is the recipe's own proficiencies
-        // (`crafting.cpp:1610-1613`): a crafter who loses one stops, and the craft keeps its progress rather than finishing.
-        if let Some(making) = world.get::<crate::crafting::Making>(creature)
-            && !crate::crafting::has_required_proficiencies(&*world, creature, &making.recipe)
-        {
+        // Reference: `check_if_craft_okay` ends with `can_continue_craft` (`activity_actor.cpp:4147`), which asks the proficiencies (`crafting.cpp:1610-1613`) and the craft's
+        // own components (`:1600-1620`). A crafter who loses either stops, and the craft keeps its progress rather than finishing.
+        if !craft_can_continue(world, creature) {
             world.entity_mut(creature).remove::<Doing>();
             return false;
         }

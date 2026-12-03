@@ -3116,6 +3116,7 @@ fn crafting_wants_what_its_craft_in_progress_needs() {
         recipe: recipe.clone(),
         batch: 1,
         next_failure_point: 100,
+        chosen: Vec::new(),
     });
     assert!(
         !work(&mut world),

@@ -3155,3 +3155,62 @@ fn a_lifting_tool_rescues_a_workpiece_the_bench_cannot_hold() {
         "the lifting tool carries the workpiece, so the bench keeps its own multiplier"
     );
 }
+
+/// **A craft whose committed component is gone stops where it stands.** Reference: `activity_actor::can_continue_craft` (`crafting.cpp:1600-1620`) re-checks the craft own
+/// component list every turn, so losing a stack mid-craft ends the activity rather than finishing something the crafter can no longer make.
+#[test]
+fn a_craft_stops_when_a_committed_component_is_gone() {
+    let mut world = room(true);
+    let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
+    let names = names_for(&[(1, "rag")]);
+    // The registry names the kind, because the continuation check counts the stacks the crafter carries.
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "rag",
+            volume_ml: 250,
+            weight_g: 100,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 0.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    let recipe = recipe(10_000, "rag", 2);
+    let mut rags = Vec::new();
+    for _ in 0..2 {
+        let rag = cdda_sim::drop_item(&mut world, (5, 5), cdda_sim::ItemTypeId(1), 1);
+        world.entity_mut(rag).remove::<cdda_sim::Position>();
+        world
+            .entity_mut(rag)
+            .insert(cdda_sim::creature::Carried(crafter));
+        rags.push(rag);
+    }
+    cdda_sim::recipes_known::learn(&mut world, crafter, &recipe.id, false, false);
+    assert_eq!(
+        cdda_sim::crafting::begin_craft_from_carried(&mut world, crafter, &recipe, 1, &names),
+        Craft::Started
+    );
+    assert_eq!(
+        world.get::<Making>(crafter).expect("under way").chosen,
+        vec!["rag".to_owned()],
+        "the craft names the component it committed to"
+    );
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_some(),
+        "the work goes on while both are there"
+    );
+    world.despawn(rags[1]);
+    cdda_sim::creature::spend_a_turn_on(&mut world, crafter);
+    assert!(
+        world.get::<Doing>(crafter).is_none(),
+        "the lost component ends the activity"
+    );
+    assert!(
+        world.get::<Making>(crafter).is_some(),
+        "the craft is stopped, not finished"
+    );
+}
