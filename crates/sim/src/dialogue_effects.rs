@@ -2107,7 +2107,8 @@ fn copy_var(
     else {
         return Applied::CannotAnswer;
     };
-    let Some(to) = crate::conditions::holder_for_scope(world, speaker, listener, to_scope) else {
+    let Some(to) = crate::dialogue_values::holder_to_write(world, speaker, listener, to_scope)
+    else {
         return Applied::CannotAnswer;
     };
     let Some(value) = crate::dialogue_values::value_of(world, from, from_name) else {
@@ -2136,7 +2137,8 @@ fn set_string_var(
     else {
         return Applied::CannotAnswer;
     };
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, listener, scope) else {
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, listener, scope)
+    else {
         return Applied::CannotAnswer;
     };
     let text = match value {
@@ -2667,7 +2669,8 @@ fn add_var(
     else {
         return Applied::CannotAnswer;
     };
-    let Some(holder) = crate::conditions::holder_for_scope(world, speaker, listener, scope) else {
+    let Some(holder) = crate::dialogue_values::holder_to_write(world, speaker, listener, scope)
+    else {
         return Applied::CannotAnswer;
     };
     let stored = if *timed {

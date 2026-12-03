@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## Every writer, not just the ones that set immediately (round 581)
+
+Round 579 fixed the write-side holder where `dialogue_values::set` followed it directly. Three writers store later in their own bodies and kept asking as readers: `copy_var`'s destination, `set_string_var`, and `add_var`. `set_string_var` into a `global_val` in a fresh world was refusing for want of a store, which is what three census programs did (`EOC_PORTAL_DUNGEON_REWARD_ITEM` and its siblings pick a random item name into a global and spawn it).
+
+The three now ask `holder_to_write`. One test: a bare world, `SetStringVar` drawing between two names into `global_val` - `Done`, the store exists, and the stored text is one of the two. Mutation: asking as a reader refuses.
+
+**Tried and rejected in the same round:** reading `itype::count_by_charges` into the size rules, so a tool's charges stop multiplying its volume. It is the reference's rule, but the port's own `charges` carries **two** meanings - a tool's charges and a stack's count (`drop_item( .., 2 )` is two rags in one entity) - so scaling only the counted kinds made two rags weigh five grams. The port's model is the reason the scaling is unconditional, and the parity row now says so instead of calling it a missing rule.
+
 ## Dropping a variable is a write too (round 580)
 
 The write fix left one asymmetry, and the round's own declared gap named it: `lose_var` still asked for its holder as a **reader**, so `u_lose_var` into a `global_val` nobody had written refused - though the reference drops a missing key from a map and says nothing (`f_remove_var`, `npctalk.cpp:3656`). It now asks `holder_to_write` like every other writer: the store is built if it is not there, the removal is a no-op, and the effect is `Done`.
@@ -158,7 +166,7 @@ The craft-speed assembly needs four recipe flags the dump did not carry - `CRAFT
 
 Round 559 wired the volume of a payload's contents into the pocket check and declared the weight half. `with_contents` now returns a thing's facts with **both** the volume and the weight of what it holds added recursively (`item::volume`, `item.cpp:7511-7590`, and `item::weight`, `item.cpp:7229`), and `insert_into` uses it for the payload and for each occupant's room and running weight. One test: a 100 mL / 50 g box carrying a 100 mL / 50 g rock asks for a hundred grams, refused by a pocket whose weight capacity is seventy-five (`TooHeavy { capacity_grams: 75, wanted_grams: 100 }`); mutation: dropping the weight sum lets it in.
 
-**Declared:** the reference's per-charge volume (`item::volume`'s `charges` term) and the collapsed-volume terms beyond the plain sum.
+**Ported, by a different model:** the reference's per-charge volume (`item::volume`'s `charges` term, `item.cpp:7546-7548`) scales only a kind that counts by charges. The port's `GroundItem::charges` carries **both** a tool's charges and a stack's count - `drop_item( .., 2 )` is two rags in one entity - so the size rules scale every kind by the count, and reading `count_by_charges` in would make two rags weigh five grams. **Declared:** the collapsed-volume terms beyond the plain sum.
 
 ## A box that holds a rock takes the rock's room (round 559)
 

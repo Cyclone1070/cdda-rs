@@ -5027,3 +5027,35 @@ fn dropping_a_global_variable_nobody_set_is_not_an_error() {
         "and nothing was stored by the removal"
     );
 }
+
+/// **`set_string_var` into a global writes, and a write builds the store.** Reference: `f_set_string_var` (`npctalk.cpp:5809-5866`) stores into `target_var`; the port asked
+/// for the holder as a reader, so a program setting a global in a fresh world refused - which is what three census programs did.
+#[test]
+fn setting_a_global_string_builds_the_store() {
+    let mut world = World::new();
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
+    let speaker = cdda_sim::creature::spawn_creature(&mut world, "survivor", (5, 5, 0));
+    let effect = cdda_content::dialogue::Effect::SetStringVar {
+        parse_tags: false,
+        value: cdda_content::dialogue::VarValue::Many(vec![
+            cdda_content::dialogue::StringSource::Literal("a".to_owned()),
+            cdda_content::dialogue::StringSource::Literal("b".to_owned()),
+        ]),
+        scope: "global_val".to_owned(),
+        name: "item_type".to_owned(),
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, speaker, None, &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "a write into a global makes the store rather than refusing"
+    );
+    let holder = cdda_sim::dialogue_values::global_holder(&world).expect("the store exists");
+    let stored = cdda_sim::dialogue_values::value_of(&world, holder, "item_type");
+    assert!(
+        matches!(
+            stored,
+            Some(cdda_sim::dialogue_values::Value::Text(ref text)) if text == "a" || text == "b"
+        ),
+        "the stored value is one of the two the data offers"
+    );
+}
