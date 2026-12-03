@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The car is light, and it is not the fuel (round 582)
+
+The vehicle-impact gate does not assert the recorded per-part damage, and the comment that said why named the wrong cause: "counting the fuel's weight". `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) adds a part's base item, its carried items and tools, a tied-down piece of furniture and a boarded passenger, and **no fuel at all** - the count is of parts, not of what is in the tank.
+
+The arithmetic that replaces the guess: the car's parts alone are recorded at **1,146,066 g** in `corpus/vehicle_top_speed.json`, while `corpus/vehicle_impact.json` says the whole car weighs **1,071.8 kg** and the port builds it at **1,016.9 kg**. Parts alone exceed the reference's total, so the port is not short of a term - it carries parts the reference **skips** (`removed` and `is_fake`, `vehicle.cpp:8490-8492`) and loot the spawn list adds. Which of the two, and by how much, cannot be read off a total; it needs the reference's own **per-part masses** in the recording, which the impact dump does not carry yet.
+
+The comment now says that instead of the fuel, and the tolerance stays until the dump can say more. **Next round's instrument work:** add `part_masses` to `--dump-vehicle-impact` (harness change, patch regen, rebuild, dump), which turns the mass question and the damage question into the same comparison.
+
 ## Every writer, not just the ones that set immediately (round 581)
 
 Round 579 fixed the write-side holder where `dialogue_values::set` followed it directly. Three writers store later in their own bodies and kept asking as readers: `copy_var`'s destination, `set_string_var`, and `add_var`. `set_string_var` into a `global_val` in a fresh world was refusing for want of a store, which is what three census programs did (`EOC_PORTAL_DUNGEON_REWARD_ITEM` and its siblings pick a random item name into a global and spawn it).
