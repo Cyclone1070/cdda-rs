@@ -902,15 +902,15 @@ pub fn lighting_speed_of(world: &World, crafter: Entity, recipe: &Recipe) -> f32
         // A creature with no square is a world that was never loaded - a test world, not a rule - and it has no darkness to read.
         return 1.0;
     };
-    // **A world with no light system answers the neutral factor, for the same reason.** The reference always has a map; a test world that never cast lights would otherwise
-    // read as pitch black and refuse every craft, which is a fact about the fixture rather than about the rule. The singleton is read, never created - creating it here would
-    // make the second craft of a bare test world "dark" because the first one made an empty light map.
-    let Some(light) = crate::singletons::holder::<crate::TheLight>(world)
-        .and_then(|holder| world.get::<crate::Light>(holder))
-    else {
+    // **A craft with no map under it answers the neutral factor.** The reference always has a map; a test world that never loaded a level has no darkness to read, and a
+    // turn loop that casts an empty light map must not turn every later craft into a refusal. The square's terrain is the map's own witness, and a loaded level always has it.
+    if crate::square::terrain_at(world, (position.x, position.y, position.z)).is_none() {
         return 1.0;
-    };
-    let ambient = light.max_at(position.x, position.y);
+    }
+    // Read, never created: a read must not give a bare world a light map.
+    let ambient = crate::singletons::holder::<crate::TheLight>(world)
+        .and_then(|holder| world.get::<crate::Light>(holder))
+        .map_or(0.0, |light| light.max_at(position.x, position.y));
     let vision = crate::sight::fine_detail_vision_mod(false, 0.0, ambient);
     let skill_level = if recipe.skill.is_empty() {
         None

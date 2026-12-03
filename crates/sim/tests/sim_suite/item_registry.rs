@@ -208,6 +208,7 @@ fn a_pickup_reads_the_size_of_what_it_is_lifting() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -215,6 +216,7 @@ fn a_pickup_reads_the_size_of_what_it_is_lifting() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
     // A four-litre thing: 100 + 200 moves, the most the volume term can be.
     let kinds = [
@@ -313,6 +315,7 @@ fn too_heavy_is_refused_and_costs_nothing() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -320,6 +323,7 @@ fn too_heavy_is_refused_and_costs_nothing() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
     // An anvil: fifty kilos, and a survivor can carry forty-five.
     let kinds = [bag("anvil", 20_000, 50_000, 0)];
@@ -368,6 +372,7 @@ fn the_turn_loop_finishes_what_it_started() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -375,6 +380,7 @@ fn the_turn_loop_finishes_what_it_started() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
     let kinds = [bag("rag", 250, 100, 0), bag("rope", 500, 200, 0)];
     item_registry::set_item_types(&mut world, &kinds_as(&kinds));
@@ -462,6 +468,7 @@ fn you_can_only_carry_what_you_have_room_for() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -469,6 +476,7 @@ fn you_can_only_carry_what_you_have_room_for() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
     let kinds = [
         bag("jerrycan", 3_000, 1_000, 0),
@@ -528,6 +536,7 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -535,6 +544,7 @@ fn a_thing_needs_one_pocket_that_takes_it_and_not_a_total() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
 
     // A vest of twenty small pockets, a hundred millilitres each: two litres of room in total, and no single pocket
@@ -623,6 +633,7 @@ fn a_pocket_fills_up() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -630,6 +641,7 @@ fn a_pocket_fills_up() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
 
     let one_litre = Pocket {

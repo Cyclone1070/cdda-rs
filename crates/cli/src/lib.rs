@@ -703,7 +703,9 @@ pub fn survivor(world: &mut World) -> Option<bevy_ecs::entity::Entity> {
 pub fn build_world(world: &mut World, side: i32, flammable: bool) {
     // A world without a clock is not a world: the reference's calendar always exists, and every rule that reads a turn - a timed event, a scheduled effect, the sleepiness
     // clock - asks it. Scenarios used to start with none, so a step that scheduled something found no clock and quietly scheduled nothing.
-    cdda_sim::calendar::set_turn(world, 0);
+    // **A scenario starts at eight in the morning, in daylight.** The reference's scenarios begin at eight; a world left at midnight is pitch black, and a craft with no
+    // blindness flag is refused in the dark (`crafting.cpp:130-151`) - the port's own scenarios were crafting at midnight and the new refusal read them correctly.
+    cdda_sim::calendar::set_turn(world, 12 * 3_600);
     let mut level = cdda_core_types::level::Level::new();
     for y in 0..side {
         for x in 0..side {
@@ -727,6 +729,8 @@ pub fn build_world(world: &mut World, side: i32, flammable: bool) {
         },
     );
     cdda_sim::terrain_types::set_types(world, [("t_floor".to_owned(), 1u32)]);
+    // **And the sun is up**, for the clock above: a scenario in daylight is the reference's own start, and a craft in the dark is refused.
+    cdda_sim::cast_sunlight_with(world, 12.0 * 3_600.0);
     for y in 0..side {
         for x in 0..side {
             cdda_sim::fire_facts::set_fire_facts(
@@ -4214,15 +4218,15 @@ mod field_data_tests {
         super::build_world(&mut world, 4, false);
         assert_eq!(
             cdda_sim::calendar::of(&world).map(|calendar| calendar.turn),
-            Some(0),
-            "a fresh world starts at turn zero"
+            Some(43_200),
+            "a fresh scenario world starts at noon, in daylight: the reference starts its scenarios at dawn and a craft in the dark is refused"
         );
         for _ in 0..5 {
             super::take_turn(&mut world, false);
         }
         assert_eq!(
             cdda_sim::calendar::of(&world).map(|calendar| calendar.turn),
-            Some(5),
+            Some(43_205),
             "and five turns are five seconds"
         );
     }

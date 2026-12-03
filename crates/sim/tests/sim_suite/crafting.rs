@@ -226,6 +226,8 @@ fn the_craft_takes_the_turns_it_said_it_would() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    // Bright, because a craft with no blindness flag is refused in the dark (`crafting.cpp:130-151`).
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -233,6 +235,7 @@ fn the_craft_takes_the_turns_it_said_it_would() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
 
     let crafter = spawn_creature(&mut world, "the survivor", (0, 0, 0));
@@ -499,6 +502,8 @@ fn what_fits_no_pocket_lands_at_your_feet() {
     let mut terrain = TerrainTable::new();
     terrain.insert(1, true);
     terrain.insert_move_cost(1, 2);
+    // Bright, because a craft with no blindness flag is refused in the dark (`crafting.cpp:130-151`).
+    terrain.insert_light(1, 120.0);
     cdda_sim::set_prototypes(
         &mut world,
         Prototypes {
@@ -506,6 +511,7 @@ fn what_fits_no_pocket_lands_at_your_feet() {
             furniture: TerrainTable::new(),
         },
     );
+    cdda_sim::cast_lights_with(&mut world);
     singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
 
     let names = cdda_sim::item_registry::ItemNames {

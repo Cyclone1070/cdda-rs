@@ -97,8 +97,11 @@ pub fn mend_everyone(world: &mut World) -> i32 {
                 .get::<crate::Position>(entity)
                 .map(|at| (at.x, at.y, at.z))
         {
-            let light = crate::singletons::light(world)
-                .at(x, y)
+            // **Read, never created**: a system that reads light must not give a bare world a light map, or the next system that looks at the map sees an empty one
+            // and calls it darkness. A world with no light answers zero, which is what this rule already did with an empty map.
+            let light = crate::singletons::holder::<crate::TheLight>(world)
+                .and_then(|holder| world.get::<crate::Light>(holder))
+                .and_then(|light| light.at(x, y))
                 .map_or(0.0, |quarters| quarters.max());
             amount += crate::creature::dark_regeneration(light);
         }
