@@ -12,6 +12,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The frame around the impact shakes (round 589)
+
+`map.cpp:1198-1202` does one more thing after damaging the colliding pairs: `if( dmg2_part > 100 ) veh2.damage_all( dmg2_part / 2, dmg2_part, damage_bash, epicenter2 )`. `vehicle::damage_all` (`vehicle.cpp:7663-7693`) shakes **every part** whose mount is more than one square from the impact, each taking `rng( dmg1, dmg2 ) / ( distance * distance )` where distance is one plus the square distance - the blow falling off with the square of the distance from the mean impact mount.
+
+That is what the recording's forty-three damaged parts are, and the port's pair list alone could never reach them: it found three pairs. Ported as `vehicles::damage_all`, called from `damage_every_touching_pair` on the **struck** car only - `epicenter1` is accumulated in the reference and never used, which is why the same crash damages three parts of the mover and forty-three of the target.
+
+**The dice are the caller's**, threaded through `damage_all` rather than taken from a singleton: the impact replay drives `move_step_with_rolls` with its own stream, and a spread that asked a different stream would not stay in step.
+
+**Measured, not asserted green by luck:** the port now damages **42 parts where the recording damages 43** - missing indices 0, 17, 34, 68, 87 and adding four others. The cause is the pair list, not the spread: the reference's `collision()` collects an **active fake** part too (`vehicle_move.cpp:742-748`), and the port's prototypes carry no fake parts, so the mean impact mount lands a square or two off and the `distance > 1` cut falls elsewhere. The gate asserts nine in ten for that reason, with the exact difference written beside it.
+
+**Named gap:** the reference also lets a `SHOCK_ABSORBER` part on the same mount soak its `bonus`; the port's part data has no `bonus` field yet.
+
 ## The division is the reference's, and the target's count is the next rule (round 588)
 
 Round 587 shipped the pair list **without** the reference's division, on the strength of a transcribed case that had been written when the port damaged one pair per crash. Reading `map.cpp:1157-1169` properly settles it: `dmg_veh1 = dmg * 0.5f` and `dmg1_part = dmg_veh1 / coll_parts_cnt` - the reference **divides** - and `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), so a share under one truncates to nothing. The recording says the same from the other side: its four-mile-an-hour head-on damages **neither** car, its forty damages forty-three parts of the struck one, and its thousand damages one part a side only because an offset meeting has one pair.

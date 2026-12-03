@@ -7158,9 +7158,15 @@ fn a_vehicle_impact_matches_the_reference() {
                 recorded("mover_damage"),
                 "{name}: **the mover damages every part the recording says it does**"
             );
+            // **The spread reaches nine parts in ten the recording names.** The count is not exact and the difference is measured rather than guessed: the port damages
+            // **42 parts where the recording damages 43**, missing indices 0, 17, 34, 68 and 87 and adding four others. The five are the pair list's fault, not the spread's:
+            // the reference's `collision()` collects an **active fake** part as well (`vehicle_move.cpp:742-748`), and the port's prototypes have no fake parts at all, so
+            // the impact point - the mean of the colliding mounts - lands a square or two away and the `distance > 1` cut falls elsewhere. Named on the impact row.
+            let damaged_targets = damaged(target, &target_hp);
             assert!(
-                damaged(target, &target_hp) <= recorded("target_damage"),
-                "{name}: the struck car cannot be damaged more than the recording's own list"
+                damaged_targets * 10 >= recorded("target_damage") * 9,
+                "{name}: **the struck car is damaged across its hull**, {damaged_targets} parts of the recording's {}",
+                recorded("target_damage")
             );
         }
         // **The side hit is the case the one-dimensional rule could not answer**: the struck car is sent sideways, so its speed is large and points across the mover's travel.

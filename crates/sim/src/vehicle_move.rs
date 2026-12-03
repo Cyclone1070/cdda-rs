@@ -618,7 +618,7 @@ pub fn move_step_with_rolls(
         // **Two hulls meeting, on the line between their centres of mass.** Reference: `map.cpp:1075-1146` - the port used to exchange the *speeds* in one dimension, which
         // could not tell a head-on hit from a side hit and left a glancing blow's sideways motion out entirely. This is the reference's rule; the pair count is the one part
         // each the port's collision finds, not the reference's whole list (`map.cpp:1157-1169`), which is its own named gap.
-        damage_every_touching_pair(world, vehicle, &touches, target);
+        damage_every_touching_pair(world, vehicle, &touches, target, rolls);
         // **And the mover stops for this turn**, which is the reference's `return nullptr` "to let the hit vehicle move away" (`map.cpp:898-901`) rather than a destroyed
         // vehicle - round 172 looked for the cause of that null for a whole round.
         return true;
@@ -1137,6 +1137,7 @@ fn damage_every_touching_pair(
     vehicle: Entity,
     touches: &[crate::vehicles::Collision],
     target: Entity,
+    rolls: &mut cdda_core_types::rng::Rolls,
 ) {
     let pairs: Vec<(usize, usize)> = touches
         .iter()
@@ -1154,9 +1155,36 @@ fn damage_every_touching_pair(
     // with that hull. The division is the reference's, and its **truncation** is too: `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), so a per-part share under one is
     // nothing at all - which is why the recording's four-mile-an-hour head-on damages neither car while its forty damages forty-three parts of the struck one.
     let share = collision_share(damage, i32::try_from(pairs.len()).unwrap_or(1));
-    for (part, target_part) in pairs {
-        crate::vehicles::damage(world, vehicle, part, share, "bash", false);
-        crate::vehicles::damage(world, target, target_part, share, "bash", false);
+    // **Where the blow lands on the struck car**: the mean of the mounts the pairs name, which the reference accumulates as `epicenter2` (`map.cpp:1189-1196`).
+    let mut sum = (0_i64, 0_i64);
+    for (_, target_part) in &pairs {
+        if let Some(mount) = world
+            .get::<crate::vehicles::Vehicle>(target)
+            .and_then(|built| built.parts.get(*target_part))
+            .map(|part| (part.x, part.y))
+        {
+            sum = (sum.0 + i64::from(mount.0), sum.1 + i64::from(mount.1));
+        }
+    }
+    for (part, target_part) in &pairs {
+        crate::vehicles::damage(world, vehicle, *part, share, "bash", false);
+        crate::vehicles::damage(world, target, *target_part, share, "bash", false);
+    }
+    // **And the frame around it shakes too.** Reference: `map.cpp:1198-1202` - `if( dmg2_part > 100 ) veh2.damage_all( dmg2_part / 2, dmg2_part, ... )` with the mean epicentre. Only
+    // the **struck** car gets the spread: `epicenter1` is accumulated and never used, which is why the recording shows three damaged parts on the mover and forty-three on the
+    // target of the same crash.
+    if share > 100 && !pairs.is_empty() {
+        #[allow(
+            clippy::cast_possible_wrap,
+            reason = "a part count that fits in a pointer is far below 2^31"
+        )]
+        let count = pairs.len() as i64;
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "a mount coordinate is small"
+        )]
+        let epicentre = ((sum.0 / count) as i32, (sum.1 / count) as i32);
+        crate::vehicles::damage_all(world, target, share / 2, share, "bash", epicentre, rolls);
     }
 }
 

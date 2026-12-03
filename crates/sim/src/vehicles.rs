@@ -356,6 +356,55 @@ pub fn first_collision(world: &World, vehicle: Entity, delta: (i32, i32)) -> Opt
     collisions(world, vehicle, delta).into_iter().next()
 }
 
+/// **The shock of a crash, spread over the hull around the impact point.**
+///
+/// Reference: `vehicle::damage_all` (`vehicle.cpp:7663-7693`). Every part whose mount is more than one square from the impact takes `rng( dmg1, dmg2 ) / ( distance * distance )`,
+/// where `distance` is one plus the **square** distance (`line.h:182-186`) - so the part the crash lands on is not hit twice, and the blow falls off with the square of the distance.
+/// The reference also lets a `SHOCK_ABSORBER` part on the same mount soak its `bonus`; the port's part data carries no bonus yet, and that is the named gap.
+///
+/// The dice are the world's own, taken once per part, in part order - which is what keeps a replay in step.
+pub fn damage_all(
+    world: &mut World,
+    vehicle: Entity,
+    dmg1: i32,
+    dmg2: i32,
+    kind: &str,
+    impact: (i32, i32),
+    rolls: &mut cdda_core_types::rng::Rolls,
+) {
+    // `if( dmg2 < dmg1 ) std::swap`, then `if( dmg1 < 1 ) return`.
+    let (low, high) = if dmg2 < dmg1 {
+        (dmg2, dmg1)
+    } else {
+        (dmg1, dmg2)
+    };
+    if low < 1 {
+        return;
+    }
+    let count = world
+        .get::<Vehicle>(vehicle)
+        .map_or(0, |built| built.parts.len());
+    for index in 0..count {
+        let Some(mount) = world
+            .get::<Vehicle>(vehicle)
+            .and_then(|built| built.parts.get(index))
+            .map(|part| (part.x, part.y))
+        else {
+            continue;
+        };
+        let distance = 1 + (mount.0 - impact.0).abs().max((mount.1 - impact.1).abs());
+        if distance <= 1 {
+            continue;
+        }
+        let rolled = rolls.rng(low, high);
+        let net = rolled / (distance * distance);
+        if net <= 0 {
+            continue;
+        }
+        damage(world, vehicle, index, net, kind, false);
+    }
+}
+
 /// The part the reference blames for a hit: the part itself when it is armour, else the first **unbroken** armour part on the same mount.
 ///
 /// Reference: `vehicle::part_with_feature( part, VPFLAG_ARMOR, /* unbroken */ true )` (`vehicle.cpp:3030-3048`), called from `part_collision` before it works
