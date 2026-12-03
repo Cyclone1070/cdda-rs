@@ -1114,23 +1114,29 @@ interaction, turrets, vehicle groups, appliance forms.
 
 **Exit gate (M4b).** Replay equality on driving, collision, boarding and turret sessions.
 
-#### P8 status at round 196
+#### P8 status at round 590
+
+**This table was last written at round 196 and had drifted badly**, in both directions: it called towing "not started" when `vehicle_tow` has held the link, the cut, the drag and the
+pull since the towing rounds, and it did not mention smashing or falling at all, both of which are ported and wired. A status row that is wrong is worse than a missing one: it sends
+the next round to re-port something that exists.
 
 | Area | State | Witness |
 |---|---|---|
 | Prototypes and parts | **ported** | `corpus/vehicles.json`, 249 prototypes, parts and spawn lists |
-| Mass and centre of mass | **ported** | 1,029,567 g for a spawned car, loot included |
+| Mass and centre of mass | **ported, fuel included** (round 585) | `a_tank_weighs_the_fuel_it_holds`: a 60 L tank at the reference's own 60,000 charges weighs 45,000 g more than the empty one. The impact replay weighs a car within **3%** of the reference's, and the residual is the loot its world does not install. **Named:** the port's prototypes carry no **fake parts**, so part indices are the reference's only while the fakes sit at the end |
 | Rolling drag, power, top speed | **ported** | `corpus/vehicle_rolling.json`, `vehicle_top_speed.json` |
 | Acceleration and braking | **ported** | `corpus/vehicle_acceleration.json` |
-| Impact along centres of mass | **ported** | `corpus/vehicle_impact.json` |
+| Impact: the speeds along the centres of mass | **ported** | `corpus/vehicle_impact.json`, all six cases, one per cent at speed |
+| Impact: the part list, its division and the shock spread | **ported** (rounds 587-589) | `a_vehicle_impact_matches_the_reference` asserts the mover's damaged-part count against the recording's own list **exactly** (3 of 3) and the struck car's at nine in ten. **Named:** the per-pair impulse (every pair takes the whole-vehicle share), the fake parts that move the impact point, and `SHOCK_ABSORBER`'s `bonus`, which the part data does not carry |
 | Boarding, the driver's exit skid | **ported** | `corpus/vehicle_boarding.json` |
 | A step taken from a vehicle | **ported** | `sim_suite/vehicles.rs`, `walk::a_walk_step...` |
-| Spawn list and loot placement | **ported** (rounds 192-195) | `vehicle_spawn`, `corpus/vehicles.json`'s spawns |
-| Turrets | **not started** | nothing aims; the part data carries `TURRET` |
-| Towing | **not started** | no link between two vehicles |
+| Spawn list and loot placement | **ported and wired** (round 586) | `a_placed_vehicle_carries_its_spawn_list`; the rule existed from the vehicle rounds and nothing called it until then. **Named:** `ITEM_SPAWNRATE` is not modelled, so the rate is the reference's default of one |
+| Smashing a whole vehicle | **ported** | `vehicle_smash` (`vehicle::smash`), wired from mapgen's placements |
+| Falling and floating | **ported** | `vehicle_falling` (`check_falling_or_floating`), asked after every move |
+| Towing | **ported** | `vehicle_tow`: the link as an entity id, `set_tow_directions`, the cut (both ends, other end first), the cable's twenty-five-square limit, the slack test, the pull and the side hitch, all applied per turn from `tow_vehicles`. **Named:** the reference drops the cable's **item** when the link cuts; the port's cable is a link, not an item |
+| Turrets | **not started** | nothing aims; the part data carries `TURRET`, and the port's items have no ammunition model, which `turret_data` needs |
 | z-movement, ramps, rails | **not started** | one z level |
-| Perpendicular damage per part pair | **not started** | impact is along the centres of mass |
-| Pivot displacement | **not started** | parts do not shift while turning |
+| Pivot displacement | **not started** | the port's pivot never moves: no part is ever removed from under it |
 | `engine_fuel_left`'s `removed` clause | **not needed** | the port deletes a removed part; there is no slot left to filter |
 
 The walk that happens on a vehicle is ported with its price: `combined_movecost` → `run_cost` with the limb blend, flat ground, the diagonal's √2 round trip and stamina, and the

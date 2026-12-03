@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-04 04:33:54
-@@ -0,0 +1,10130 @@
++++ oracle/src/src/harness.cpp	2026-12-04 06:50:34
+@@ -0,0 +1,10208 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -2201,6 +2201,84 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        you.setpos( here, origin );
 +        here.destroy_vehicle( veh );
 +    }
++    std::fprintf( out, "]}\n" );
++    std::fclose( out );
++}
++
++/// **What every turret a placed vehicle carries would fire**, and how much of it. `--dump-vehicle-turrets`.
++///
++/// Reference: `turret_data` (`vehicle.h:599-680`, `turret.cpp:96-250`). The port has no ammunition model yet, so the recording carries the three numbers that decide it - the
++/// part's own ammunition, the count, and the ammunition the turret would select - plus whether it draws from the vehicle's tanks, the capacity and the range.
++void dump_vehicle_turrets( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++
++    map &here = get_map();
++    const tripoint_bub_ms origin = get_player_character().pos_bub( here );
++    for( int dy = -20; dy <= 20; dy++ ) {
++        for( int dx = -20; dx <= 20; dx++ ) {
++            const tripoint_bub_ms square = origin + tripoint_rel_ms( dx, dy, 0 );
++            here.ter_set( square, ter_id( "t_floor" ) );
++            here.furn_set( square, furn_str_id::NULL_ID() );
++        }
++    }
++
++    std::fprintf( out, "{\"harness\":\"vehicle_turrets\",\"version\":1,\"origin\":[%d,%d,%d],\"cases\":[",
++                  origin.x(), origin.y(), origin.z() );
++    bool first_case = true;
++
++    // **The prototypes that carry a turret**, in the data's own order, so the recording is a sample of the real list rather than a hand-picked one.
++    for( const vehicle_prototype &prototype : vehicles::get_all_prototypes() ) {
++        const vproto_id &type = prototype.id;
++        std::unique_ptr<vehicle> probe = std::make_unique<vehicle>( type );
++        bool has_turret = false;
++        for( int p = 0; p < probe->part_count(); p++ ) {
++            const vehicle_part &vp = probe->part( p );
++            if( vp.info().has_flag( "TURRET" ) ) {
++                has_turret = true;
++                break;
++            }
++        }
++        if( !has_turret ) {
++            continue;
++        }
++        const tripoint_bub_ms start = origin + tripoint_rel_ms( 0, 10, 0 );
++        vehicle *veh = here.add_vehicle( type, start, 0_degrees, 100, 0, false, true );
++        if( veh == nullptr ) {
++            continue;
++        }
++        std::fprintf( out, "%s{\"vehicle\":\"%s\",\"parts\":[", first_case ? "" : ",", type.str().c_str() );
++        first_case = false;
++        bool first_part = true;
++        for( int p = 0; p < veh->part_count(); p++ ) {
++            vehicle_part &vp = veh->part( p );
++            if( !vp.info().has_flag( "TURRET" ) ) {
++                continue;
++            }
++            turret_data turret = veh->turret_query( vp );
++            const int remaining = turret.ammo_remaining();
++            const itype_id current = turret.ammo_current();
++            const itype *const rounds = turret.ammo_data();
++            const int capacity = rounds == nullptr ? 0 : turret.ammo_capacity( rounds->ammo->type );
++            std::fprintf( out,
++                          "%s{\"part\":%d,\"item\":\"%s\",\"base\":\"%s\",\"remaining\":%d,"
++                          "\"current\":\"%s\",\"capacity\":%d,\"uses_tanks\":%s,\"can_reload\":%s,"
++                          "\"can_unload\":%s,\"range\":%d,\"default_ammo\":\"%s\"}",
++                          first_part ? "" : ",", p, vp.info().id.str().c_str(),
++                          vp.get_base().typeId().str().c_str(), remaining, current.str().c_str(), capacity,
++                          turret.uses_vehicle_tanks_or_batteries() ? "true" : "false",
++                          turret.can_reload() ? "true" : "false", turret.can_unload() ? "true" : "false",
++                          turret.range(), vp.info().default_ammo.str().c_str() );
++            first_part = false;
++        }
++        std::fprintf( out, "]}" );
++        here.destroy_vehicle( veh );
++    }
++
 +    std::fprintf( out, "]}\n" );
 +    std::fclose( out );
 +}
@@ -10492,8 +10570,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-02 09:13:57
-@@ -0,0 +1,456 @@
++++ oracle/src/src/harness.h	2026-12-04 06:37:53
+@@ -0,0 +1,459 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10654,6 +10732,9 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +void dump_vehicle_move( const std::string &path );
 +void dump_vehicle_impact( const std::string &path );
 +void dump_vehicle_boarding( const std::string &path );
++
++/// Every turret the placed vehicles carry: its part, its ammunition and what it would fire.
++void dump_vehicle_turrets( const std::string &path );
 +void dump_run_cost( const std::string &path );
 +void dump_walk( const std::string &path );
 +void dump_limb_scores( const std::string &path );
@@ -11237,7 +11318,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-02 09:14:04
++++ oracle/src/src/main.cpp	2026-12-04 06:37:53
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11248,7 +11329,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,193 @@
+@@ -272,6 +275,194 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11424,6 +11505,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_vehicle_slowdown;
 +    std::string dump_vehicle_move;
 +    std::string dump_vehicle_impact;
++    std::string dump_vehicle_turrets;
 +    std::string dump_vehicle_boarding;
 +    std::string dump_run_cost;
 +    std::string dump_walk;
@@ -11442,7 +11524,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +490,1700 @@
+@@ -300,6 +491,1710 @@
                  }
              },
              {
@@ -11732,6 +11814,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_vehicle_boarding = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-vehicle-turrets", "<file>",
++                "Writes every turret the placed vehicles carry: its part, its ammunition and what it would fire",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_vehicle_turrets = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13143,7 +13235,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2670,1065 @@
+@@ -786,6 +2681,1077 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13520,6 +13612,18 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                exit_handler( 2 );
 +            }
 +            harness::dump_vehicle_boarding( cli.dump_vehicle_boarding );
++            exit_handler( 0 );
++        }
++
++        if( !cli.dump_vehicle_turrets.empty() ) {
++            std::string error;
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            if( !harness::start_headless_game( "harness-fixed", "", error ) ) {
++                std::fprintf( stderr, "harness: %s\n", error.c_str() );
++                exit_handler( 2 );
++            }
++            harness::dump_vehicle_turrets( cli.dump_vehicle_turrets );
 +            exit_handler( 0 );
 +        }
 +

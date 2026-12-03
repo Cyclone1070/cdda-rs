@@ -75,6 +75,8 @@ one to write - a single call to that builder with the same id - before any dump 
 | `--dump-vehicle-armour <file>` | Which part a wall would hit on an armoured quad bike and an unarmoured bicycle, before and after the plate is ruined | P8's armour gate |
 | `--dump-vehicle-collision <file>` | A placed bicycle's one-square moves, detect-only: the hitting part, what it hits, the target part, and the projection used | P8's collision gate |
 | `--dump-vehicle-mass <file>` | A placed bicycle with fifty rocks in its basket: each part's base and cargo mass, and the vehicle's total | P8's mass gate |
+| `--dump-vehicle-impact <file>` | Two placed hulls meeting at six speeds and facings: both speeds and masses before and after, both centres of mass, every part's own mass terms, and every part that loses hit points | P8's impact gate and the fuel and damage rounds |
+| `--dump-vehicle-turrets <file>` | Every prototype that carries a `TURRET` part, its turret parts with the ammunition each holds, the round it would fire, its capacity, its range and whether it draws on the vehicle's tanks | P8's turret gate |
 
 Plus one build-level addition: **coverage instrumentation** (clang source-based
 coverage, the project already builds with clang in CI) so the harness can report

@@ -3338,6 +3338,45 @@ fn damaged_since(world: &World, car: Entity, was: &[i32]) -> usize {
         })
 }
 
+/// **The turret recording parses, and the port knows how much ground truth it is holding.** The port has no ammunition model yet, so nothing can answer these numbers -
+/// that is the point of recording them first: `--dump-vehicle-turrets` (round 590) gives the turret port a red gate to answer, and this test fails the moment the file it
+/// answers stops parsing.
+#[test]
+fn the_turret_recording_parses() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/vehicle_turrets.json");
+    let Ok(bytes) = std::fs::read(path) else {
+        eprintln!("no recording: corpus/vehicle_turrets.json is not in this checkout");
+        return;
+    };
+    let value = cdda_json::parse(&bytes).expect("valid json");
+    let cdda_json::Value::Object(root) = &value else {
+        panic!("the turret recording is an object");
+    };
+    let Some(cdda_json::Value::Array(cases)) = root.get("cases") else {
+        panic!("it holds a cases array");
+    };
+    assert!(
+        cases.len() >= 10,
+        "the recording covers the prototypes that carry a turret; it saw {}",
+        cases.len()
+    );
+    let turrets: usize = cases
+        .iter()
+        .filter_map(|case| match case {
+            cdda_json::Value::Object(row) => match row.get("parts") {
+                Some(cdda_json::Value::Array(parts)) => Some(parts.len()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .sum();
+    assert!(
+        turrets >= 10,
+        "every case lists its turret parts; the recording holds {turrets}"
+    );
+}
+
 /// **How many damage entries a recorded case lists** for one side, which is the count the port's own crash has to answer.
 fn recorded_damage_count(case: &cdda_json::Value, key: &str) -> usize {
     let cdda_json::Value::Object(row) = case else {

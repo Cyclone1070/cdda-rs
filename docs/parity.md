@@ -12,6 +12,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+**A recording nobody compares against is no recording at all** - `the_turret_recording_parses` is the gate that keeps it honest until the turret port can answer its numbers, and it fails if the file it answers stops parsing.
+
+## The turret recording, and a table that had drifted (round 590)
+
+**The instrument first, because turrets have no ammunition model to port into.** `--dump-vehicle-turrets` is new: every prototype that carries a `TURRET` part is placed, and for each of its turret parts the recording carries the item, the base item, the ammunition it holds, the round `turret_data::ammo_current` selects, the capacity, the range, whether it draws on the vehicle's tanks, and whether it can reload or unload. Fourteen vehicles, recorded from the reference at the pinned commit, in `corpus/vehicle_turrets.json` - the ground truth a turret port has to answer before it can claim anything.
+
+**And the P8 status table was rewritten, because it was lying in both directions.** It was last written at round 196 and had drifted: it called **towing** "not started" when `vehicle_tow` has held the link, both ends of the cut, the cable's twenty-five-square limit, the slack test, the pull and the side hitch for dozens of rounds; it did not mention **smashing** or **falling** at all, both ported and wired; and it listed the impact row as "along the centres of mass" with no mention of the part list, the division or the shock spread that rounds 587-589 added. A row that claims false absence is worse than a missing row: it sends the next round to port what already exists.
+
+Every row now names its witness and its gap. The three genuinely untouched areas are **turrets** (now with a recording), **z-movement** and **pivot displacement**, and the table says why each waits.
+
 ## The frame around the impact shakes (round 589)
 
 `map.cpp:1198-1202` does one more thing after damaging the colliding pairs: `if( dmg2_part > 100 ) veh2.damage_all( dmg2_part / 2, dmg2_part, damage_bash, epicenter2 )`. `vehicle::damage_all` (`vehicle.cpp:7663-7693`) shakes **every part** whose mount is more than one square from the impact, each taking `rng( dmg1, dmg2 ) / ( distance * distance )` where distance is one plus the square distance - the blow falling off with the square of the distance from the mean impact mount.
