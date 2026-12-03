@@ -1150,9 +1150,10 @@ fn damage_every_touching_pair(
         })
         .collect();
     let damage = vehicle_impact(world, vehicle, target);
-    // **Each pair takes the whole-vehicle share, not a divided one**: dividing one total by the pair count made a slow crash damage nothing at all, which the transcribed
-    // two-car case caught when the pair list arrived.
-    let share = collision_share(damage, 1);
+    // **Half the blow, shared across the pairs.** Reference: `map.cpp:1157-1169` - `dmg_veh1 = dmg * 0.5f`, then `dmg1_part = dmg_veh1 / coll_parts_cnt` for every pair
+    // with that hull. The division is the reference's, and its **truncation** is too: `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), so a per-part share under one is
+    // nothing at all - which is why the recording's four-mile-an-hour head-on damages neither car while its forty damages forty-three parts of the struck one.
+    let share = collision_share(damage, i32::try_from(pairs.len()).unwrap_or(1));
     for (part, target_part) in pairs {
         crate::vehicles::damage(world, vehicle, part, share, "bash", false);
         crate::vehicles::damage(world, target, target_part, share, "bash", false);

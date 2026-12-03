@@ -12,6 +12,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The division is the reference's, and the target's count is the next rule (round 588)
+
+Round 587 shipped the pair list **without** the reference's division, on the strength of a transcribed case that had been written when the port damaged one pair per crash. Reading `map.cpp:1157-1169` properly settles it: `dmg_veh1 = dmg * 0.5f` and `dmg1_part = dmg_veh1 / coll_parts_cnt` - the reference **divides** - and `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), so a share under one truncates to nothing. The recording says the same from the other side: its four-mile-an-hour head-on damages **neither** car, its forty damages forty-three parts of the struck one, and its thousand damages one part a side only because an offset meeting has one pair.
+
+So the division is back, and the transcribed case now asserts what the reference would: the speeds exchange and **no hit point moves** at a thousand vmiph across that many pairs.
+
+**And the count gate now reads the recording's own damage lists.** The fast head-on damages **3 mover parts, 3 of 3, exactly the recording's count** - which is the pair list proving itself. The struck car is 3 of **43**, and the reason is the next rule, not this one: `vehicle::collision`'s own comment says "find the first obstacle, then ram it over and over until either the obstacle is removed or the vehicle stops" (`vehicle_move.cpp:702-780`), so one `act_on_map` call walks the mover's hull **through** the other and damages far more of it. The port's step crashes once and stops. That repeat is the named next gap on the impact row.
+
 ## Every part that touches takes the hit (round 587)
 
 `vehicle::collision` (`vehicle_move.cpp:702-826`) answers a **list** of `veh_collision` entries, and `map.cpp:1075-1200` damages each pair. The port's detection answered the **first** hit only, so a head-on crash damaged one part a side where the impact recording shows **forty-six damaged parts** across the two cars.

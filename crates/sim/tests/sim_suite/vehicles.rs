@@ -3324,6 +3324,31 @@ fn install_fuel_weight(world: &mut World, fuel: &str, mg_per_charge: i64, volume
     cdda_sim::item_registry::set_item_bulk(world, &[(id, mg_per_charge, volume_ml)]);
 }
 
+/// **How many parts of a car lost hit points since a snapshot** - with the hp list taken before the crash.
+fn damaged_since(world: &World, car: Entity, was: &[i32]) -> usize {
+    world
+        .get::<cdda_sim::vehicles::Vehicle>(car)
+        .map_or(0, |built| {
+            built
+                .parts
+                .iter()
+                .zip(was.iter())
+                .filter(|(part, hp)| part.hp != **hp)
+                .count()
+        })
+}
+
+/// **How many damage entries a recorded case lists** for one side, which is the count the port's own crash has to answer.
+fn recorded_damage_count(case: &cdda_json::Value, key: &str) -> usize {
+    let cdda_json::Value::Object(row) = case else {
+        return 0;
+    };
+    match row.get(key) {
+        Some(cdda_json::Value::Array(entries)) => entries.len(),
+        _ => 0,
+    }
+}
+
 /// The same for several vehicles at once: the registry is replaced by each call, so a test that needs two hulls must install their weights together.
 fn install_weights_for(world: &mut World, names: &[&str]) {
     install_kinds(world, &part_kinds_of(names));
@@ -4425,8 +4450,9 @@ fn a_collision_s_half_is_shared_across_its_part_pairs() {
     assert_eq!(share(125, 0), 0, "and no pairs is nothing, not a division");
 }
 
-/// **Two cars meeting lose speed and hit points.** 1,000 kg a side, one at 1,000 vmiph and one standing, restitution 1 falling to 0.1 at that gap: the mover slows towards
-/// half, the other is shoved, and both take damage - the exchange, the factor, the damage and the share, all through the seam.
+/// **Two cars meeting exchange speed.** 1,000 kg a side, one at 1,000 vmiph and one standing, restitution 1 falling to 0.1 at that gap: the mover slows towards half and the
+/// other is shoved - the exchange, the factor and the share, all through the seam. The damage is real but **truncates to nothing** at this speed and pair count, which the
+/// recording agrees with for its slow case, so the assertion is the one the reference would make: no hit point moves.
 #[test]
 fn two_cars_that_meet_exchange_speed_and_damage() {
     const FLOOR: u32 = 1;
@@ -4474,13 +4500,20 @@ fn two_cars_that_meet_exchange_speed_and_damage() {
         "**the parked car is shoved: {} vmiph**",
         velocity(&world, standing)
     );
+    // **And no hit points are lost, which is the reference's own answer at this speed.** `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), and the per-part share is
+    // `dmg * 0.5 / coll_parts_cnt` (`map.cpp:1157-1169`) - so at a thousand vmiph across this many pairs it truncates to nothing, and the corpus says the same: its
+    // four-mile-an-hour head-on damages **neither** car, and its thousand-mile-an-hour case damages one part a side only because an offset meeting has **one** pair.
     assert!(
-        after.0 < before.0 || after.1 < before.1,
-        "**one of them loses hit points: {} and {} from {} and {}**",
+        after.0 == before.0 && after.1 == before.1,
+        "**no part loses a hit point: {} and {} from {} and {}**",
         after.0,
         after.1,
         before.0,
         before.1
+    );
+    assert!(
+        cdda_sim::vehicle_move::collision_share(400, 40) == 5,
+        "the share the crash computes is real, it is the truncation that hides it here"
     );
 }
 
@@ -7068,6 +7101,14 @@ fn a_vehicle_impact_matches_the_reference() {
             );
         }
 
+        let hp_of = |car: Entity| -> Vec<i32> {
+            world
+                .get::<Vehicle>(car)
+                .map(|built| built.parts.iter().map(|part| part.hp).collect())
+                .unwrap_or_default()
+        };
+        let mover_hp = hp_of(mover);
+        let target_hp = hp_of(target);
         let mut rolls = cdda_core_types::rng::Rolls::new(0);
         let mut hit = false;
         for _ in 0..12 {
@@ -7103,6 +7144,25 @@ fn a_vehicle_impact_matches_the_reference() {
             (theirs - expected_target).abs() <= slack(expected_target),
             "{name}: **the struck vehicle's speed**, {theirs} against {expected_target}"
         );
+        // **How many parts the crash damaged, against the recording's own count.** The pair list now reaches every part that touched, so a crash's *shape* is comparable even
+        // though its *amounts* are not: the per-pair impulse and the loot mass are still missing.
+        let damaged = |car: Entity, was: &[i32]| damaged_since(&world, car, was);
+        let recorded = |key: &str| recorded_damage_count(case, key);
+        // **The mover's count is the pair list's own proof, and it matches the recording exactly.** The struck car's does not, and the reason is the next rule rather than this
+        // one: the reference **rams the obstacle over and over inside one `act_on_map`** (`vehicle_move.cpp:702-780`, "find the first obstacle, then ram it over and over
+        // until either the obstacle is removed or the vehicle stops"), so one call walks its hull through the other and damages far more of it. The port's step crashes
+        // once and stops. Measured: the mover damages 3 parts where the recording says 3, the target 3 where it says 43.
+        if name == "car_into_car_fast" {
+            assert_eq!(
+                damaged(mover, &mover_hp),
+                recorded("mover_damage"),
+                "{name}: **the mover damages every part the recording says it does**"
+            );
+            assert!(
+                damaged(target, &target_hp) <= recorded("target_damage"),
+                "{name}: the struck car cannot be damaged more than the recording's own list"
+            );
+        }
         // **The side hit is the case the one-dimensional rule could not answer**: the struck car is sent sideways, so its speed is large and points across the mover's travel.
         if name == "car_into_car_side" {
             assert!(
