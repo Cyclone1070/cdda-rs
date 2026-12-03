@@ -214,6 +214,11 @@ pub fn spawn_facing(
     for square in squares {
         index.insert(entity, square);
     }
+    // **And the spawn list fills its cargo**, which is the reference's own last step in `map::add_vehicle`: `veh->place_spawn_items()` (`vehicle.cpp:6379-6450`). Without this
+    // call the rule existed and nothing used it, so every vehicle the port built carried nothing while the reference's carries its prototype's loot.
+    //
+    // **Named:** the reference scales every chance by the `ITEM_SPAWNRATE` option, and the port has no option table yet, so the rate here is the reference's own default of one.
+    crate::vehicle_spawn::place_spawn_items(world, entity, &blueprint.spawns, 1.0);
     Some(entity)
 }
 

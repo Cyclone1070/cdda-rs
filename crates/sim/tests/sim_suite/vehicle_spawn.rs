@@ -307,6 +307,95 @@ fn one_trunk_with_one_group() -> (World, Entity) {
     (world, vehicle)
 }
 
+/// **Placing a vehicle fills its cargo.** The rule in `vehicle_spawn` was ported and tested, but nothing **called** it: `vehicles::spawn_facing` built the parts and stopped, so
+/// every vehicle in the port - and every car in the impact replay - carried nothing while the reference's car carries nine to twenty-four kilograms of loot.
+///
+/// Reference: `map::add_vehicle` (`mapgen.cpp:7523-7560`) ends with `veh->place_spawn_items()` (`vehicle.cpp:6379-6450`), over the prototype's own spawn list.
+#[test]
+fn a_placed_vehicle_carries_its_spawn_list() {
+    use cdda_content::item_group_draw::{Definition, Entry};
+    use cdda_content::vehicles::{PartSpec, Placement, Prototype, Spawn, Vehicles};
+
+    let mut world = World::new();
+    let cargo_spec = PartSpec {
+        id: "trunk".to_owned(),
+        flags: std::iter::once("CARGO".to_owned()).collect(),
+        cargo_weight_modifier: 100,
+        durability: 100,
+        ..PartSpec::default()
+    };
+    cdda_sim::vehicles::set_store(
+        &mut world,
+        Vehicles {
+            parts: vec![cargo_spec],
+            prototypes: vec![Prototype {
+                id: "van".to_owned(),
+                name: "van".to_owned(),
+                parts: vec![Placement {
+                    part: "trunk".to_owned(),
+                    x: 0,
+                    y: 0,
+                    variant: String::new(),
+                    with_ammo: 0,
+                }],
+                // **One guaranteed draw**, so the test says the call happened rather than what the dice did.
+                spawns: vec![Spawn {
+                    x: 0,
+                    y: 0,
+                    chance: 100,
+                    items: Vec::new(),
+                    variants: Vec::new(),
+                    groups: vec!["junk".to_owned()],
+                }],
+            }],
+        },
+    );
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "rock",
+            volume_ml: 0,
+            weight_g: 657,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 0.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: -1,
+        }],
+    );
+    let mut definitions = std::collections::BTreeMap::new();
+    definitions.insert(
+        "junk".to_owned(),
+        Definition {
+            id: "junk".to_owned(),
+            distribution: false,
+            entries: vec![Entry::Item {
+                id: "rock".to_owned(),
+                probability: 100,
+                count: (1, 1),
+                event: None,
+            }],
+        },
+    );
+    cdda_sim::item_groups::set_groups(&mut world, definitions);
+    // A die at zero is inside every probability, so the batch happens and the group draws its one entry.
+    cdda_sim::singletons::put_rolls(&mut world, Rolls::fixed(0.0));
+
+    let van = cdda_sim::vehicles::spawn(&mut world, "van", (10, 10, 0)).expect("the van builds");
+    let carried = cdda_sim::vehicle_cargo::items_in_part(&world, van, 0);
+    assert_eq!(
+        carried.len(),
+        1,
+        "**the spawn list was placed**: one rock in the trunk, which the vehicle never put there before"
+    );
+    assert_eq!(
+        cdda_sim::vehicle_mass::mass(&world, van),
+        657,
+        "and the car weighs it, which is the mass the impact gate was missing"
+    );
+}
+
 /// **A broken part damages what it lets through, and destroys what it ruins.** Reference: `vehicle.cpp:6430-6434` - `if( broken && e.mod_damage( rng( 1, e.max_damage() ) ) ) continue;`
 /// - so the item is lost when its damage **passes** its maximum, which is `item::mod_damage`'s own test.
 ///

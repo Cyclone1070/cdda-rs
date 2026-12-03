@@ -12,6 +12,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 ---
 
+## The spawn list is placed, not just implemented (round 586)
+
+`vehicles::spawn_facing` built a vehicle's parts and stopped. The rule that fills a placed vehicle's cargo - `place_spawn_items` - had been ported and tested since the vehicle rounds, drawing listed items **and named item groups**, but **nothing called it**: every vehicle the port built carried nothing, and the impact replay's cars were nine to twenty-four kilograms under the reference's for exactly that reason.
+
+Reference: `map::add_vehicle` (`mapgen.cpp:7523-7560`) ends with `veh->place_spawn_items()` (`vehicle.cpp:6379-6450`) over the prototype's own list. The port's `spawn_facing` now does the same, as its last step, after the index holds the hull.
+
+**Test first:** `a_placed_vehicle_carries_its_spawn_list` - a prototype with one cargo part and one guaranteed group spawn must carry the drawn item after `vehicles::spawn`, and weigh it. Red at zero items, green at one rock and 657 g.
+
+**Named, not guessed:** the reference scales every spawn chance by the `ITEM_SPAWNRATE` option, and the port has no option table yet, so the call passes the reference's own default of one.
+
+**What this means for the impact gate:** its world installs no item groups, so `draw_at_rate` answers `None` and no dice are spent - the cars there still weigh 1,061.9 kg and the three-per-cent tolerance stands. A replay that wanted the loot's mass would have to install the five groups the car names, which is a data decision for the corpus, not a rule.
+
 ## The tank weighs its fuel (round 585)
 
 `vehicle_mass::part_mass` now adds `fuel_mass`: a part that holds fuel weighs its charges at the fuel type's **milligram** weight, which is the reference's own rule twice over - `vehicle::calc_mass_center` (`vehicle.cpp:8484-8547`) weighs the tank's base item, whose contents are the fuel, and `item::weight` (`item.cpp:7229-7299`) multiplies a charge-counted type by its charges. The milligram table was already in the registry for the cargo and workbench rules (`item_registry::bulk_of`), so nothing new had to be loaded: the gram table rounds 750 mg to nothing, and the milligram one is exact.
@@ -19,6 +31,8 @@ Nothing is `gated` without a link to the run that proved it.
 **Test first:** `a_tank_weighs_the_fuel_it_holds` - a car's tank filled to the reference's own 60,000 charges of gasoline must weigh **45,000 g** more than the empty one. Red at 0, green at 45,000, and the number is the recording's: the reference weighs that tank at 50,668 g and its item `metal_tank` at 5,668 g.
 
 **What it fixed in the gate.** The impact replay now fills **both** hulls the way `map::add_vehicle` does (`init_veh_fuel = 100`) - 60,000 charges of gasoline in each tank - so the mass check compares the same cars. The mover then weighs 1,061.9 kg against the reference's 1,071.8, and the tolerance went from **eight per cent to three**. The residual is entirely the loot the spawn lists place: they name item **groups** (`car_misc`, `snacks`, `car_kit`) and the port's spawn takes concrete items only, which is nine to twenty-four kilograms per car and drawn fresh on each placement. That is the next gap on this row, and it is why the recorded per-part damage is still not asserted.
+
+The loot sentence was wrong in the next way: the port's spawn does draw from item **groups** - `place_spawn_items` (`vehicle_spawn.rs`) handles both listed items and groups, with tests - but nothing **called** it from `vehicles::spawn_facing`. It does now (round 586), which makes the residual above a statement about the replay's own world, which installs no item groups, and not about a missing rule.
 
 ## The tank's base item is the fuel (round 584)
 
