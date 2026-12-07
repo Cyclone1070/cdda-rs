@@ -1,15 +1,18 @@
-//! **The end of a forest chunk**: its terrain goes down, and then the biome's items go on top.
+//! **A forest chunk, generated and finished**: every square's terrain, and then the biome's items.
 //!
-//! Reference: `mapgen_forest` sets every square's terrain, and **after the whole loop** places the biome's items once per
-//! `item_spawn_iterations` (`src/mapgen_functions.cpp:1175-1183` then `1202-1205`). The order is the rule: the item placement
-//! chooses squares that must already carry their final terrain, and it spends dice that belong after every square's own.
+//! Reference: `mapgen_forest` (`src/mapgen_functions.cpp:1120-1183` for the squares, `1202-1205` for the items). The order is the
+//! rule: the item placement chooses squares that must already carry their final terrain, and it spends dice that belong after every
+//! square's own.
 //!
-//! This module exists so that order has one name in the port instead of being two calls at a call site: a forest chunk is not
-//! finished until its items are on it.
+//! The square rules are the content crate's (`forest_ground_pass`); this module is the join, because the `cdda-content` crate cannot depend on
+//! the store: it draws with the world's dice, writes the terrain through the same `set_terrain` every other generator uses - which is
+//! what places a liquid tile's item - and then places the biome's items.
 
 use bevy_ecs::prelude::World;
 
 use crate::map_items::Placed;
+use cdda_content::overmap_special::ForestComponent;
+use cdda_content::overmap_special::ForestMapgen;
 
 /// What a finished chunk holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,20 +23,61 @@ pub struct Finished {
     pub items: Vec<Placed>,
 }
 
-/// Writes a drawn forest chunk and then places its items, in that order.
+/// Everything a forest chunk needs, read from the region's data.
 ///
-/// `drawn` is the chunk as the generator drew it - rows of terrain ids, `None` where it says nothing - and `origin` is the
-/// chunk's corner. The item placement covers the chunk's own rectangle and happens **once**, which is what
-/// `mapgen_forest` does after its square loop.
+/// One value, so a caller cannot pass the ground cover of one biome with the item group of another: the reference reads them from the
+/// same `forest_biome` object, and a chunk generated from a mixture is a chunk no data defines.
+pub struct Chunk<'a> {
+    /// The chunk's side in squares, `SEEX * 2` in the reference.
+    pub side: i32,
+    /// The feathering weights along the border, which the raffle reads for every square.
+    pub perimeter: &'a [i32],
+    /// The biome's ground cover, as weighted palette names.
+    pub groundcover: &'a [(String, i32)],
+    /// The region's default ground cover, for squares the biome's own palette does not answer for.
+    pub default_groundcover: &'a [(String, i32)],
+    /// The layers after the ground cover, in `sequence` order.
+    pub components: &'a [ForestComponent],
+    /// The palettes those layers name.
+    pub palettes: &'a std::collections::BTreeMap<String, Vec<(String, i32)>>,
+    /// The largest feathering factor a neighbour can contribute.
+    pub max_factor: f32,
+    /// The factor the checklist multiplies each weight by.
+    pub factor: f32,
+    /// The four neighbours' biomes, in the reference's order.
+    pub neighbours: [Option<&'a ForestMapgen>; 4],
+    /// The item group the biome scatters.
+    pub item_group: &'a str,
+    /// A percentage chance per iteration.
+    pub item_chance: i32,
+    /// How many times to place from the group.
+    pub item_iterations: i32,
+}
+
+/// The biome's placement, as the reference's loop reads it (`src/mapgen_functions.cpp:1202-1205`).
+#[derive(Debug, Clone, Copy)]
+pub struct ItemPlacement<'a> {
+    /// The item group scattered through the chunk.
+    pub group: &'a str,
+    /// A percentage chance per iteration.
+    pub chance: i32,
+    /// How many times to place from the group.
+    pub iterations: i32,
+    /// The `ITEM_SPAWNRATE` multiplier, which the reference floors at one.
+    pub spawn_rate: f64,
+}
+
+/// Writes a drawn chunk and then places its items, in that order.
+///
+/// `drawn` is the chunk as the generator drew it - rows of terrain ids, `None` where it says nothing - and `origin` is its corner. The
+/// placement covers the chunk's own rectangle and runs once per iteration, which is what `mapgen_forest` does after its square loop.
 #[must_use]
 pub fn finish(
     world: &mut World,
     drawn: &[Vec<Option<String>>],
     origin: (i32, i32, i32),
     code_of: &dyn Fn(&str) -> Option<u32>,
-    item_group: &str,
-    item_chance: i32,
-    spawn_rate: f64,
+    placement: ItemPlacement<'_>,
 ) -> Finished {
     let squares = crate::mapgen_place::place_drawn(world, drawn, origin, code_of);
     let (width, height) = crate::mapgen_place::drawn_extent(drawn);
@@ -43,21 +87,80 @@ pub fn finish(
             items: Vec::new(),
         };
     };
-    // The rectangle is inclusive of both corners, which is the reference's `point_bub_ms( SEEX * 2 - 1, SEEY * 2 - 1 )`.
-    let corner = (origin.0 + width - 1, origin.1 + height - 1);
-    // **On grass**: `mapgen_forest` passes `true`, and that is what makes the reference's square-validity test irrelevant.
-    let items = if width > 0 && height > 0 {
-        crate::map_items::place_items(
-            world,
-            item_group,
-            item_chance,
-            (origin.0, origin.1),
-            corner,
-            true,
-            spawn_rate,
-        )
-    } else {
-        Vec::new()
-    };
+    let mut items = Vec::new();
+    if width > 0 && height > 0 {
+        // The rectangle is inclusive of both corners, which is the reference's `point_bub_ms( SEEX * 2 - 1, SEEY * 2 - 1 )`.
+        let corner = (origin.0 + width - 1, origin.1 + height - 1);
+        for _ in 0..placement.iterations.max(0) {
+            items.extend(crate::map_items::place_items(
+                world,
+                placement.group,
+                placement.chance,
+                (origin.0, origin.1),
+                corner,
+                // **On grass**: `mapgen_forest` passes `true`, which is what makes the reference's square-validity test irrelevant.
+                true,
+                placement.spawn_rate,
+            ));
+        }
+    }
     Finished { squares, items }
+}
+
+/// **Generates a forest chunk**: the ground pass draws every square, the terrain goes into the store, then the items.
+///
+/// A world with no dice draws nothing, which is the port's standing rule for a rule that rolls.
+#[must_use]
+pub fn generate(
+    world: &mut World,
+    chunk: &Chunk<'_>,
+    origin: (i32, i32, i32),
+    code_of: &dyn Fn(&str) -> Option<u32>,
+    spawn_rate: f64,
+) -> Finished {
+    let flat = {
+        let Some(mut dice) = crate::singletons::take_rolls(world) else {
+            return Finished::default();
+        };
+        let drawn = cdda_content::overmap_build::forest_ground_pass(
+            chunk.side,
+            chunk.perimeter,
+            chunk.groundcover,
+            chunk.default_groundcover,
+            chunk.components,
+            chunk.palettes,
+            chunk.max_factor,
+            chunk.factor,
+            chunk.neighbours,
+            &mut dice,
+        );
+        crate::singletons::put_rolls(world, dice);
+        drawn
+    };
+    let Ok(side) = usize::try_from(chunk.side.max(0)) else {
+        return Finished::default();
+    };
+    // **Columns, not rows**: the pass walks `x` outside and `y` inside (`mapgen_functions.cpp:1120-1121`), so its flat list is
+    // column-major and the rows are read out of it one column at a time.
+    let mut drawn = vec![vec![None; side]; side];
+    for (index, terrain) in flat.into_iter().enumerate() {
+        let (x, y) = (index / side.max(1), index % side.max(1));
+        if let Some(row) = drawn.get_mut(y)
+            && let Some(cell) = row.get_mut(x)
+        {
+            *cell = Some(terrain);
+        }
+    }
+    finish(
+        world,
+        &drawn,
+        origin,
+        code_of,
+        ItemPlacement {
+            group: chunk.item_group,
+            chance: chunk.item_chance,
+            iterations: chunk.item_iterations,
+            spawn_rate,
+        },
+    )
 }

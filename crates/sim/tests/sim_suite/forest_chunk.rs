@@ -96,9 +96,12 @@ fn a_finished_chunk_holds_its_liquid_and_its_biome_items() {
         &drawn,
         (0, 0, 0),
         &code_of,
-        "forest_test",
-        60,
-        1.0,
+        cdda_sim::forest_chunk::ItemPlacement {
+            group: "forest_test",
+            chance: 60,
+            iterations: 1,
+            spawn_rate: 1.0,
+        },
     );
     assert_eq!(finished.squares, 4, "every square of the chunk");
     assert_eq!(
@@ -111,6 +114,61 @@ fn a_finished_chunk_holds_its_liquid_and_its_biome_items() {
     assert_eq!(finished.items[0].item, "stick");
     let water = cdda_sim::items_at(&mut world, (1, 0));
     assert_eq!(water.len(), 2, "the water and the stick: {water:?}");
+    let left = cdda_sim::singletons::take_rolls(&mut world).expect("the dice came back");
+    assert_eq!(left.recording_remaining(), Some(0), "every die in order");
+}
+
+/// **The production join**: a chunk whose ground pass and item placement run through one call.
+///
+/// The biome's ground cover is a single certain palette, so every square is `t_dirt` whatever the raffle decides - which is what
+/// makes this test about the join rather than about content's raffle (that one has its own suite).
+#[test]
+fn a_generated_chunk_writes_its_ground_and_places_its_items() {
+    let mut world = world();
+    let ground = vec![("t_dirt".to_string(), 100)];
+    let palettes = BTreeMap::new();
+    let chunk = cdda_sim::forest_chunk::Chunk {
+        side: 2,
+        // Four edges of `side` squares each, which is what the raffle indexes.
+        perimeter: &[1; 8],
+        groundcover: &ground,
+        default_groundcover: &ground,
+        components: &[],
+        palettes: &palettes,
+        max_factor: 4.0,
+        factor: 4.0,
+        neighbours: [None; 4],
+        item_group: "forest_test",
+        item_chance: 60,
+        item_iterations: 1,
+    };
+    let mut lines = String::new();
+    // Every square's raffles and palette picks, all landing on ticket zero of a one-entry pool.
+    for _ in 0..12 {
+        lines.push_str("bits 0\n");
+    }
+    // The placement: remainder, x, y, entry probability, spawn-rate die, item seed, item variant.
+    lines.push_str("real 0 1 0.1\nint 0 1 1\nint 0 1 0\nint 0 99 10\nreal 0 1 0.0\n");
+    lines.push_str("int 0 2147483647 9002\nbits 12\n");
+    cdda_sim::singletons::put_rolls(
+        &mut world,
+        Rolls::replaying(Recording::parse(&lines).expect("a recording")),
+    );
+    let finished = cdda_sim::forest_chunk::generate(&mut world, &chunk, (0, 0, 0), &code_of, 1.0);
+    assert_eq!(finished.squares, 4, "every square of the chunk");
+    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        assert_eq!(
+            cdda_sim::square::terrain_at(&world, (x, y, 0)),
+            Some(DIRT),
+            "square ({x},{y}) is dirt"
+        );
+    }
+    assert_eq!(
+        finished.items.len(),
+        1,
+        "one placement: {:?}",
+        finished.items
+    );
     let left = cdda_sim::singletons::take_rolls(&mut world).expect("the dice came back");
     assert_eq!(left.recording_remaining(), Some(0), "every die in order");
 }

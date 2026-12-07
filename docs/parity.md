@@ -16,6 +16,26 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The forest chunk has a generator, and it is the join (round 608)
+
+`sim::forest_chunk::generate` is the first production path that joins the content crate's square rules to the store: it takes a
+`Chunk` (the biome's palettes, layers, neighbours, item group, chance and iteration count) and a world, runs `forest_ground_pass`
+with the world's dice, writes the drawn terrain through `set_terrain` - so a liquid square places its item - and then calls
+`finish`, which places the biome's items once per iteration.
+
+**The draw order and the shape of the join are both pinned by a test**: a 2x2 chunk with a one-entry ground palette, twelve bits for
+the raffles and palette picks, then the placement's seven dice, ending with the recording fully consumed and every square `t_dirt`.
+**Column-major, not row-major**: the ground pass walks `x` outside and `y` inside (`src/mapgen_functions.cpp:1120-1121`), so `generate`
+reads its flat list into rows one column at a time - the same ordering mistake that took a round to find in the replay is now a
+comment where the conversion happens.
+
+**Two gates caught real mistakes this round**, both of them mine: the architecture ledger refused a second `Placement` type (renamed
+`ItemPlacement`), and clippy refused eight arguments (folded into that struct). The `Chunk` struct exists for the same reason: a
+caller cannot pass one biome's ground with another's item group.
+
+**Still missing from the chunk**: `terrain_furniture` is not applied by `generate` (its pass exists in content and has its own tests),
+and nothing in the game yet asks for a forest chunk - the caller is the overmap-to-map step.
+
 ## A forest chunk is finished by its items, and that is one function (round 607)
 
 `sim::forest_chunk::finish` writes a drawn chunk's terrain and **then** places the biome's items, in that order, because that is the
