@@ -22,6 +22,8 @@ pub struct Finished {
     pub squares: usize,
     /// How many pieces of furniture it set.
     pub furniture: usize,
+    /// How many squares the regional sweep had to resolve to a real terrain.
+    pub resolved: usize,
     /// What the biome's placement put on the chunk, in the order it was placed.
     pub items: Vec<Placed>,
 }
@@ -91,6 +93,7 @@ pub fn finish(
             squares,
             furniture: 0,
             items: Vec::new(),
+            resolved: 0,
         };
     };
     let mut items = Vec::new();
@@ -114,6 +117,7 @@ pub fn finish(
         squares,
         furniture: 0,
         items,
+        resolved: 0,
     }
 }
 
@@ -132,7 +136,7 @@ pub fn generate(
         let Some(mut dice) = crate::singletons::take_rolls(world) else {
             return Finished::default();
         };
-        let drawn = cdda_content::overmap_build::forest_ground_pass(
+        let drawn = cdda_content::overmap_build::forest_ground_pass_placeholders(
             chunk.side,
             chunk.perimeter,
             chunk.groundcover,
@@ -183,9 +187,55 @@ pub fn generate(
         },
     );
     let written = crate::mapgen_place::place_furniture(world, &furniture, origin, code_of);
+    // **The regional sweep comes last**, which is where the reference puts it: `mapgen_forest` draws pseudo terrains like
+    // `t_region_groundcover_forest` and `mapgen::load_and_generate` resolves them afterwards in one pass over the whole chunk
+    // (`src/mapgen.cpp:6020`). Its dice therefore belong after every square's, and after the items.
+    let resolved = resolve_pseudo_terrains(world, chunk.palettes, origin, side, code_of);
     Finished {
         squares: finished.squares,
         furniture: written,
         items: finished.items,
+        resolved,
     }
+}
+
+/// **Resolves the chunk's pseudo terrains**, square by square, in the map's own order.
+///
+/// Reference: `resolve_regional_terrain_and_furniture` (`src/mapgen_functions.cpp:2243-2261`), called once over every square after the
+/// chunk is drawn (`src/mapgen.cpp:6020`). A square's terrain is looked up in the region's palette table and replaced by a weighted pick,
+/// repeatedly while the answer is itself a palette name: `t_region_groundcover_forest` becomes `t_grass`, and a palette that names another
+/// palette follows the chain. The dice are the chunk's own and are spent **in square order**, which is what makes the sweep reproducible.
+fn resolve_pseudo_terrains(
+    world: &mut World,
+    palettes: &std::collections::BTreeMap<String, Vec<(String, i32)>>,
+    origin: (i32, i32, i32),
+    side: usize,
+    code_of: &dyn Fn(&str) -> Option<u32>,
+) -> usize {
+    let Ok(side_i32) = i32::try_from(side) else {
+        return 0;
+    };
+    let mut names = Vec::with_capacity(side * side);
+    for y in 0..side_i32 {
+        for x in 0..side_i32 {
+            names.push(
+                crate::square::terrain_id_at(world, (origin.0 + x, origin.1 + y, origin.2))
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    let Some(mut dice) = crate::singletons::take_rolls(world) else {
+        return 0;
+    };
+    let resolved =
+        cdda_content::overmap_build::resolve_chunk_placeholders(&mut names, palettes, &mut dice);
+    crate::singletons::put_rolls(world, dice);
+    for (index, name) in names.iter().enumerate() {
+        let index = i32::try_from(index).unwrap_or(0);
+        let (x, y) = (index % side_i32, index / side_i32);
+        if let Some(code) = code_of(name) {
+            crate::square::set_terrain(world, (origin.0 + x, origin.1 + y, origin.2), code);
+        }
+    }
+    resolved
 }

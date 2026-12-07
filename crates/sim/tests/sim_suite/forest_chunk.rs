@@ -173,3 +173,63 @@ fn a_generated_chunk_writes_its_ground_and_places_its_items() {
     let left = cdda_sim::singletons::take_rolls(&mut world).expect("the dice came back");
     assert_eq!(left.recording_remaining(), Some(0), "every die in order");
 }
+
+/// **The pseudo terrain a biome names is resolved after the whole chunk** - `mapgen::load_and_generate` calls
+/// `resolve_regional_terrain_and_furniture` once over every square after the generator returns (`src/mapgen.cpp:6020`), so a square is
+/// drawn as `t_region_test` and becomes `t_dirt` only at the end.
+#[test]
+fn the_chunk_resolves_its_pseudo_terrains_after_the_squares() {
+    let mut world = world();
+    // **The sweep reads names back out of the codes**, so the table has to be installed: a square holds a number, and resolving a number
+    // needs the name it was given.
+    cdda_sim::mapgen_update::set_terrain_codes(
+        &mut world,
+        BTreeMap::from([
+            ("t_dirt".to_string(), DIRT),
+            ("t_region_test".to_string(), 9),
+        ]),
+    );
+    // A palette whose name is what the biome's ground cover says, resolved to real ground afterwards.
+    let mut palettes = BTreeMap::new();
+    palettes.insert(
+        "t_region_test".to_string(),
+        vec![("t_dirt".to_string(), 100)],
+    );
+    let ground = vec![("t_region_test".to_string(), 100)];
+    let chunk = cdda_sim::forest_chunk::Chunk {
+        side: 2,
+        perimeter: &[1; 8],
+        groundcover: &ground,
+        default_groundcover: &ground,
+        components: &[],
+        palettes: &palettes,
+        max_factor: 4.0,
+        factor: 4.0,
+        neighbours: [None; 4],
+        terrain_furniture: &std::collections::BTreeMap::new(),
+        item_group: "forest_test",
+        item_chance: 0,
+        item_iterations: 0,
+    };
+    cdda_sim::singletons::put_rolls(&mut world, Rolls::new(7));
+    let finished =
+        cdda_sim::forest_chunk::generate(&mut world, &chunk, (0, 0, 0), &pseudo_codes, 1.0);
+    assert_eq!(finished.squares, 4, "every square is drawn");
+    assert_eq!(finished.resolved, 4, "and every square is a pseudo name");
+    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        assert_eq!(
+            cdda_sim::square::terrain_at(&world, (x, y, 0)),
+            Some(DIRT),
+            "square ({x},{y}) resolved to real ground"
+        );
+    }
+}
+
+/// The codes for the sweep test: the pseudo name and the terrain it becomes.
+fn pseudo_codes(name: &str) -> Option<u32> {
+    match name {
+        "t_dirt" => Some(DIRT),
+        "t_region_test" => Some(9),
+        _ => None,
+    }
+}

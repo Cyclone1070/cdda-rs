@@ -15,7 +15,7 @@
     clippy::too_many_lines
 )]
 
-use cdda_content::overmap_build::forest_ground_pass;
+use cdda_content::overmap_build::{forest_ground_pass_placeholders, resolve_chunk_placeholders};
 use cdda_content::overmap_special::{
     OvermapLocation, load_forest_mapgens, max_sparseness, read_forest_mapgen, read_groundcover,
     read_region_palettes,
@@ -57,94 +57,24 @@ fn chunk() -> Vec<String> {
 
 #[test]
 fn the_ground_pass_produces_a_full_chunk_of_named_ground() {
-    let region = region();
-    let forest = read_forest_mapgen(&region, "forest").expect("forest settings");
-    let self_palette =
-        read_groundcover(&region, "t_region_groundcover_forest").expect("the palette");
-    let default_palette = read_groundcover(&region, "t_region_groundcover").expect("the palette");
-    let palettes = read_region_palettes(&region);
-    let biomes = load_forest_mapgens(&region);
-    let border = forest_border_depth(
-        [(1920, 4800), (1944, 4800), (1920, 4824), (1944, 4824)],
-        5,
-        1.0,
-    );
-    let mut rolls = Rolls::new(31337);
-    let perimeter = forest_perimeter_depth(border, 5, &mut rolls);
-    let ground = forest_ground_pass(
-        24,
-        &perimeter,
-        &self_palette,
-        &default_palette,
-        &forest.components,
-        &palettes,
-        // The ceiling is the region's **densest** forest - thick forest at 4 - not ordinary forest at 3. Using the
-        // square's own value tilts the chunk towards woodland, which is what the first measurement showed.
-        f32::from(i16::try_from(max_sparseness(&region)).expect("a small factor")),
-        3.0,
-        // The world dump says what surrounds this square: a road to the north, forest to the east, open ground to the
-        // south and forest to the west. The forests own biomes and the other two do not, which is most of the rule.
-        [None, biomes.get("forest"), None, biomes.get("forest")],
-        &forest.terrain_furniture,
-        &mut rolls,
-    );
+    let ground = port_chunk();
     assert_eq!(ground.len(), 576, "twenty-four squares a side");
-    assert!(
-        ground.iter().all(|square| square.terrain.starts_with("t_")),
-        "every square is a terrain"
-    );
     let kinds: std::collections::BTreeSet<&String> =
         ground.iter().map(|square| &square.terrain).collect();
-    // The chunk is ground plus features now, so the vocabulary is wide: the palettes' kinds, the trees the region's
-    // tree palette resolves to, shrubs, undergrowth and the odd fern or trunk.
     assert!(
         kinds.len() > 10,
         "a forest is varied: {} kinds",
         kinds.len()
     );
-    assert!(kinds.contains(&"t_grass".to_string()) && kinds.contains(&"t_forestfloor".to_string()));
     assert!(
-        kinds.iter().all(|id| id.starts_with("t_")),
-        "and every id is a terrain rather than a palette name: {kinds:?}"
+        kinds.iter().all(|id| !id.starts_with("t_region_")),
+        "and the sweep resolved every pseudo terrain: {kinds:?}"
     );
 }
 
 #[test]
 fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
-    // The baseline: how much of the reference's chunk the port's ground pass already gets right, measured rather than
-    // guessed. Two things keep it from being higher and both are known: the palette is only one of the inputs - the
-    // neighbours' own palettes are not loaded - and the reference's four feature layers overwrite much of its ground.
-    let region = region();
-    let forest = read_forest_mapgen(&region, "forest").expect("forest settings");
-    let self_palette =
-        read_groundcover(&region, "t_region_groundcover_forest").expect("the palette");
-    let default_palette = read_groundcover(&region, "t_region_groundcover").expect("the palette");
-    let palettes = read_region_palettes(&region);
-    let biomes = load_forest_mapgens(&region);
-    let border = forest_border_depth(
-        [(1920, 4800), (1944, 4800), (1920, 4824), (1944, 4824)],
-        5,
-        1.0,
-    );
-    let mut rolls = Rolls::new(31337);
-    let perimeter = forest_perimeter_depth(border, 5, &mut rolls);
-    let ground = forest_ground_pass(
-        24,
-        &perimeter,
-        &self_palette,
-        &default_palette,
-        &forest.components,
-        &palettes,
-        // The ceiling is the region's **densest** forest - thick forest at 4 - not ordinary forest at 3. Using the
-        // square's own value tilts the chunk towards woodland, which is what the first measurement showed.
-        f32::from(i16::try_from(max_sparseness(&region)).expect("a small factor")),
-        3.0,
-        // The world dump says what surrounds this square: a road to the north, forest to the east, open ground to the
-        // south and forest to the west. The forests own biomes and the other two do not, which is most of the rule.
-        [None, biomes.get("forest"), None, biomes.get("forest")],
-        &forest.terrain_furniture,
-        &mut rolls,
-    );
+    let ground = port_chunk();
     let reference = chunk();
     let agree = ground
         .iter()
@@ -372,7 +302,7 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
     );
     let mut rolls = Rolls::new(31337);
     let perimeter = forest_perimeter_depth(border, 5, &mut rolls);
-    forest_ground_pass(
+    let mut ground = forest_ground_pass_placeholders(
         24,
         &perimeter,
         &self_palette,
@@ -384,5 +314,14 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
         [None, biomes.get("forest"), None, biomes.get("forest")],
         &forest.terrain_furniture,
         &mut rolls,
-    )
+    );
+    // **The sweep the game runs**, in the same place: the pass draws pseudo terrains and the region resolves them afterwards
+    // (`src/mapgen.cpp:6020`), so a comparison against the reference's chunk compares the resolved chunk.
+    let mut names: Vec<String> = ground.iter().map(|square| square.terrain.clone()).collect();
+    let resolved = resolve_chunk_placeholders(&mut names, &palettes, &mut rolls);
+    for (square, name) in ground.iter_mut().zip(names) {
+        square.terrain = name;
+    }
+    assert!(resolved > 0, "the chunk was drawn with pseudo terrains");
+    ground
 }

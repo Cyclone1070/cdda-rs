@@ -16,6 +16,29 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Pseudo terrains are resolved in a sweep after the chunk, as the reference does (round 616)
+
+The port resolved a region palette name **inline**, at the moment a square picked it. The reference does not: `mapgen_forest` writes
+pseudo terrains (`t_region_groundcover_forest`, `t_region_tree_forest`, `f_region_forest`) onto the chunk, and
+`mapgen::load_and_generate` resolves them afterwards in **one sweep over every square** (`resolve_regional_terrain_and_furniture`,
+`src/mapgen_functions.cpp:2243-2261`, called at `src/mapgen.cpp:6020`). The sweep draws dice too, so resolving inline put every later
+square on a die that belonged to a different rule.
+
+`forest_chunk::generate` now runs the reference's order end to end: **576 squares as pseudo terrains, then the items, then the sweep** -
+`resolve_pseudo_terrains` walks the chunk in the map's own order, resolving each square through the palette chain until it reaches a real
+terrain, then writes it. `Finished` answers how many squares the sweep touched.
+
+**The measured effect**: the chunk's agreement with the reference went from 302 to **308 of 576**, and the composition changed shape - the
+CLI's seed-nine chunk now draws a rose, a beech and a mulberry among 432 grass, where before it drew mature conifers. Both are the same
+data; the dice are now spent in the order the reference spends them.
+
+**Tests**: a 2x2 chunk whose biome names a pseudo terrain reports `resolved == 4` and every square ends as the terrain it resolves to;
+and the content-level chunk diff now drives the **same pipeline the game drives** (placeholder pass, then sweep) instead of a resolved
+shortcut, so there is one truth for how a forest chunk is made.
+
+**Next**: square zero already disagrees (`t_grass` against `t_forestfloor`), which points at how the ground pick itself draws -
+`weighted_int_list::pick` against the port's `WeightedList::pick` - rather than at the sweep.
+
 ## The forest's composition is compared against the reference's own chunk (round 615)
 
 The chunk diff has a score (302 of 576 squares agree) and a mirror-image check, but no answer to the question a player asks: what is
