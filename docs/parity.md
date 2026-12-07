@@ -16,6 +16,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A red gate that was committed anyway (round 604 correction)
+
+`4a894d0c`'s message says the gate was green with clippy clean. **It was not.** The full gate printed `FAILED: clippy` on that
+working tree - the liquid-source loader used two nested `if let`s and clippy's `collapsible_if` refused it - and the commit
+went through because the shell command chained `git add`/`git commit` after the gate with `;` instead of gating on its exit
+status. The push followed. CI on `4a894d0c` failed on clippy, as it should have.
+
+The fix is `fa5acf72`: a let chain, clippy clean, focused gate green. The lesson is the one AGENTS.md already states and I
+did not apply - **read the exit status; a piped gate is not a gate** - and it now has a cost recorded next to it: a red main
+and a corrected commit.
+
+**What `4a894d0c` did get right, and `fa5acf72` keeps:** the chunk replay runs, 576 squares match, and the stream position after
+the last square is pinned at 19,993 of 23,322 draws.
+
 ## The chunk replay runs, and every square is accounted for (round 603)
 
 **`forest_pool_real_pipeline` is no longer ignored.** It replays the reference's own dice over the whole chunk: 576 squares, each one's raffle, its biome's layer pick, its ground-cover fallback, and - new this round - **the item a liquid tile builds**. All 576 terrains match what the reference produced, and the stream position after the last square is pinned at **19,993 of 23,322 draws**, which is exactly the post-loop item placement `mapgen_forest` runs once after all squares (`src/mapgen_functions.cpp:1202-1205`) and which the replay does not model yet.
