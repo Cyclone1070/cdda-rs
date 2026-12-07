@@ -16,6 +16,25 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A forest chunk is finished by its items, and that is one function (round 607)
+
+`sim::forest_chunk::finish` writes a drawn chunk's terrain and **then** places the biome's items, in that order, because that is the
+reference's order: `mapgen_forest` sets every square, and only after the whole loop places items (`src/mapgen_functions.cpp:1175-1183`,
+`1202-1205`). Naming the pair makes the order a rule rather than a habit at a call site.
+
+**The test found a real hole in `place_items`**: it decided *what* was drawn and never put it on the map. The reference's
+`add_item_or_charges` (`src/mapgen.cpp:7416-7421`) is what follows the group draw, so `place_items` now spawns the item, attaches its
+construction seed, and answers what it placed. Without the chunk test, the rule would have looked correct in isolation and placed
+nothing in a game.
+
+**The test is a full stream**: a 2x2 chunk with one `t_puddle`, and a recording that spends the puddle's three dice (seed, variant,
+charge), then the placement's seven (remainder, x, y, entry probability, spawn-rate die, item seed, item variant), asserting the
+water is on the puddle, the stick is on the axis-drawn square, and the recording ends exactly. **Mutation:** never placing the items
+fails it (`left: 0`, `right: 1`).
+
+**Still not wired:** the forest biome's own generation (the ground pass) is not yet called by a production chunk path, so this
+function has one test caller and no game caller. That is the next piece: the generator that calls `finish`.
+
 ## Putting a group on the map is a rule, not a loop (round 606)
 
 `sim::map_items::place_items` is `map::place_items` (`src/mapgen.cpp:7376-7440`):

@@ -79,9 +79,15 @@ pub fn place_items(
             let Some(kind) = crate::item_registry::id_of(world, &item) else {
                 continue;
             };
-            if crate::item_construction::construct(world, kind).is_none() {
+            let Some(built) = crate::item_construction::construct(world, kind) else {
                 return placed;
-            }
+            };
+            // **The item goes on the map**, which is what `add_item_or_charges` does after the group has produced it
+            // (`src/mapgen.cpp:7416-7421`): the group decided *what*, the construction spent its dice, and this puts it down.
+            let entity = crate::drop_item_aged(world, square, kind, charges, 0);
+            world
+                .entity_mut(entity)
+                .insert(crate::item_construction::ItemSeed(built.seed));
             placed.push(Placed {
                 square,
                 item,

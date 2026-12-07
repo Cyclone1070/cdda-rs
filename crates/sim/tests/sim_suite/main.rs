@@ -105,6 +105,7 @@ mod flags;
 mod focus;
 mod food_summary;
 mod foreach;
+mod forest_chunk;
 mod frame;
 mod frame_memory;
 mod frame_oracle;
