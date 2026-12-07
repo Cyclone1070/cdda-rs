@@ -16,6 +16,21 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Every item construction is two dice, and both are unconditional (round 601)
+
+The three missing draws in the chunk replay were an item being built for a puddle. This round measured **what building an item costs**, so that rule is not guessed.
+
+`--dump-item-measures` now records, per type, `first_draw` and `draws`: with `CDDA_RNG_TRACE` armed in the same run, the trace's draws from `first_draw` are that type's construction, in order. The distribution over **9,912 types** is `{2: 9688, 3: 114, 4: 74, 6: 14, ...}` - the plain case is **two dice**, and the heavier cases are the ones whose types nest (guns with built-in mods, magazines with ammunition).
+
+Resolved with the stack window, the two draws are:
+
+1. **`int 0 2147483647`** - `item::seed`, a default member initialiser (`src/item.h:3346`: `int seed = rng( 0, INT_MAX );  // A random seed for layering and other options`). It runs before the constructor body, so it is **first**, and no item type can skip it.
+2. **`bits`** - `select_itype_variant()` (`src/item.cpp:9872-9886`) builds a `weighted_int_list` and calls `pick()`, and `weighted_list::pick()` draws `rng_bits()` **before** looking at whether the list is empty (`src/weighted_list.h:127-129`). So even an item with no variants - which is almost all of them - spends a full 32-bit draw.
+
+That is the whole of the puddle square's extra cost: seed, variant pick, then the charge roll `rng(40,240)` from round 600. **Three dice**, exactly the drift measured in round 598.
+
+**Corpus:** `corpus/items/measures.json` carries the new fields for all 9,912 types. **Not yet ported:** the port has no item construction at all - `drop_item` spawns a `GroundItem` without drawing - and its item model has neither a seed field nor variants. The rule is now measured and attributed; the port is the next cycle's work.
+
 ## The water a tile holds is an item, and the replay asks for it (round 600)
 
 Round 599 found the drift with a stack: `map::ter_set` builds an item for a terrain with a **liquid source** (`src/map.cpp:2277-2282`). This round ports it, from the dump up.

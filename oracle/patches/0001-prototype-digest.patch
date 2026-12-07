@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-07 16:55:20
-@@ -0,0 +1,10232 @@
++++ oracle/src/src/harness.cpp	2026-12-07 21:32:35
+@@ -0,0 +1,10243 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -518,6 +518,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +
 +// **The collision list the reference's last `vehicle::collision` call found.** Defined in `vehicle_move.cpp`, filled there for the harness's eyes only, and read by
 +// `--dump-vehicle-impact`; declared at global scope because that is where the definition lives.
++// The dice trace's stack window (`src/rng.cpp`): opened around a piece of work so only the draws it makes carry a stack.
++extern bool rng_stack_window;
 +extern std::vector<int> harness_hit_parts;
 +extern std::vector<int> harness_hit_targets;
 +extern std::vector<int> harness_hit_imps;
@@ -7590,13 +7592,22 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +    bool first = true;
 +    for( const itype *proto : item_controller->all() ) {
 +        // A real item, so every rule that reads a live object applies - contents, charges, damage, flags.
++        // **How many dice its construction spends, and where in the stream they start.** With `CDDA_RNG_TRACE` armed, the trace's draws
++        // `first_draw` onward are this item's construction, in order - which is what a port of `item::item` has to reproduce, and the only way to
++        // learn the count without reading forty inlined call sites.
++        const unsigned long long first_draw = rng_draws_so_far();
++        // **Stack capture over construction only**, so the draws an item's construction makes can be attributed to the call that made them: the window
++        // keeps the tens of thousands of draws in data loading out of the trace (`src/rng.cpp`, `CDDA_RNG_TRACE_STACKS`).
++        rng_stack_window = true;
 +        item made( proto->get_id() );
++        rng_stack_window = false;
++        const unsigned long long draws = rng_draws_so_far() - first_draw;
 +        std::fprintf( out,
-+                      "%s{\"id\":\"%s\",\"charges\":%d,\"weight\":%lld,\"integral_weight\":%lld,"
++                      "%s{\"id\":\"%s\",\"first_draw\":%llu,\"draws\":%llu,\"charges\":%d,\"weight\":%lld,\"integral_weight\":%lld,"
 +                      "\"weight_mg\":%lld,\"integral_weight_mg\":%lld,"
 +                      "\"volume\":%lld,\"integral_volume\":%lld,\"volume_no_contents\":%lld,"
 +                      "\"length\":%lld}",
-+                      first ? "" : ",\n", harness_escape( proto->id.str() ).c_str(), made.charges,
++                      first ? "" : ",\n", harness_escape( proto->id.str() ).c_str(), first_draw, draws, made.charges,
 +                      static_cast<long long>( units::to_gram( made.weight() ) ),
 +                      static_cast<long long>( units::to_gram( made.weight( true, true ) ) ),
 +                      static_cast<long long>( units::to_milligram( made.weight() ) ),
