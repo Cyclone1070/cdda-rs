@@ -42,7 +42,16 @@ pub fn draw_at_rate(world: &mut World, id: &str, spawn_rate: f64) -> Option<Vec<
     let definitions = world.get::<ItemGroups>(entity)?.0.clone();
     let mut dice = crate::singletons::take_rolls(world);
     let drawn = dice.as_mut().map(|rolls| {
-        cdda_content::item_group_draw::draw_at_rate(&definitions, id, rolls, spawn_rate)
+        // **The container's capacity is measured, not assumed**: the reference bounds the charge die by the container's
+        // `get_total_capacity` (`item_group.cpp:575-596`), and `capacity_charges` answers it from the same pocket table the rest of
+        // the port reads. An unknown container answers -1, the reference's "not measured".
+        cdda_content::item_group_draw::draw_at_rate_in_container(
+            &definitions,
+            id,
+            rolls,
+            spawn_rate,
+            &|container, item| crate::item_registry::capacity_charges(world, container, item),
+        )
     });
     if let Some(dice) = dice.take() {
         crate::singletons::put_rolls(world, dice);

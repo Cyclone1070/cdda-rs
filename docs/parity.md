@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The capacity is measured, and the full-range die is asked for (round 597)
+
+`sim::item_groups::draw_at_rate` now supplies a **real** capacity: `item_registry::capacity_charges( world, container, item )` resolves both names in the registry, takes the container's total pocket volume (`item::get_total_capacity`) and divides it by the item's own volume (`item::charges_per_volume`, `item.cpp:1391-1416`). A **zero-volume** item answers the reference's `INFINITE_CHARGES`, and an unknown name answers **-1**, the reference's "not measured" - not zero, which would claim the container holds nothing.
+
+The test that matters is the one the chunk replay needed: a group entry `{"item":"water","charges":[0,-1],"container-item":"bottle"}` drawn at a spawn rate through the **production** path asks for `rng( 0, 2147483647 )`, and the recording's die is spent (`recording_remaining` falls from 1 to 0). Mutation check: replacing the measured capacity with `-1` fails it at **one die unplayed against none**.
+
+**A record error this round caught, and it is mine.** The last round's entry said `sim::item_groups::draw_at_rate` was already the production caller passing `-1`. It was not: the edit never landed (a tool-call parse error aborted the whole program, and only the test half was re-applied), the gate was green because the function's only caller was a test, and the record then described a wiring that did not exist. The claim is corrected here: the caller exists from **this** round, and it passes a measured capacity.
+
+**Declared:** the capacity is measured from pockets and volume only. The reference also takes the **minimum** of the volume it holds and the weight it takes (`charges_per_weight`, `item.cpp:1417-1440`), and skips both when a container names an ammunition restriction; neither is modelled.
+
 ## The container's capacity reaches the charge die (round 596)
 
 The charge clamp always had a capacity parameter and every caller passed **-1**, the reference's "no container". The data names containers (`container-item`), so the draw now reads that field into `Entry::Item.container`, and a new entry point carries a capacity lookup: `draw_at_rate_in_container( definitions, id, rolls, rate, capacity )`, where `capacity( container, item )` answers how many charges fit and **-1 means "not measured"**.
@@ -24,7 +34,7 @@ The expansion moved behind a small `Context` (definitions, holiday, rate, capaci
 
 **The order is now pinned by a test**, and it is the reference's, not mine: chance die, then the spawn-rate die, then the charge die. The charge sits in `put_into_container`, which the reference calls **after** the count loop (`item_group.cpp:318-325`), so a port that rolled the charge first would be one die early on every container entry. My first version of the test said otherwise and the recording said no - the port was right and the test was wrong, which is the reason the recording is the gate and not my reading.
 
-**Declared:** `sim::item_groups::draw_at_rate` is the first production caller and passes `-1` for the capacity, because nothing in the draw path reads the pocket table yet. The instrument is complete - a zero-volume item with a measured container now rolls `rng( 0, 2147483647 )` - but the measurement itself is the next step, and it is what stands between the port and square 32 of the chunk replay.
+**Declared, and corrected in the next round:** `sim::item_groups::draw_at_rate` was described here as the production caller passing `-1`. It was not wired at all - see round 597, where the caller was added with a measured capacity.
 
 ### Wired, and the mutant (round 595)
 

@@ -135,6 +135,7 @@ mod item_burn;
 mod item_damage;
 mod item_damage_state;
 mod item_data;
+mod item_group_containers;
 mod item_measures;
 mod item_registry;
 mod item_stacking;

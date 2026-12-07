@@ -110,6 +110,15 @@ impl ItemTypes {
             .map_or(0, |volume| i64::from(*volume))
     }
 
+    /// How much room a kind's own pockets have, in millilitres - the reference's `item::get_total_capacity`.
+    ///
+    /// Reference: `item::get_total_capacity` (`item.cpp:9700-9720`), the sum of the item's pockets. It is what a container can hold, and therefore the
+    /// upper bound of the charge die an item group's `container-item` entry rolls.
+    #[must_use]
+    pub fn capacity_ml_of(&self, kind: ItemTypeId) -> i32 {
+        self.holds_ml.get(kind.0 as usize).copied().unwrap_or(0)
+    }
+
     /// What a kind fetches when sold, in cents.
     ///
     /// Reference: `itype::price_post`, read by `item::price( true )` (`item.cpp:7187`). Zero means the content never said, which is the same answer the reference gives for a
@@ -612,6 +621,31 @@ pub fn set_charge_stacks(world: &mut World, stacks: &std::collections::BTreeMap<
             *slot = (*stack).max(1);
         }
     }
+}
+
+/// **How many charges of one kind fit in another's pockets** - the capacity an item group's `container-item` entry bounds its charge
+/// die with (`item_group.cpp:575-596`).
+///
+/// The reference asks `item::charges_per_volume` (`item.cpp:1391-1416`) against the container's `get_total_capacity`, which is the
+/// sum of its pockets. A **zero-volume** kind answers the reference's `INFINITE_CHARGES` (`i32::MAX`), and that is the full-range die
+/// the chunk replay stopped on.
+///
+/// Answers **-1** when either name is unknown, which is the reference's "not measured": a caller that cannot find the container must
+/// not claim it holds nothing.
+#[must_use]
+pub fn capacity_charges(world: &World, container: &str, item: &str) -> i32 {
+    let Some(registry) = world
+        .try_query_filtered::<&ItemTypes, With<TheItemTypes>>()
+        .and_then(|mut query| query.iter(world).next().cloned())
+    else {
+        return -1;
+    };
+    let (Some(container_kind), Some(item_kind)) = (registry.id_of(container), registry.id_of(item))
+    else {
+        return -1;
+    };
+    let capacity_ml = i64::from(registry.capacity_ml_of(container_kind));
+    i32::try_from(charges_per_volume(world, item_kind, capacity_ml)).unwrap_or(i32::MAX)
 }
 
 /// How many charges of a kind fit in a volume - the reference's `item::charges_per_volume` (`item.cpp:1391-1416`).
