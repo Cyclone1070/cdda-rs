@@ -296,3 +296,93 @@ fn a_chunk_is_generated_in_columns() {
     );
     assert_eq!(order.last(), Some(&(23, 23)), "and the far corner is last");
 }
+
+/// **The chunk's composition against the reference's own**, which is the question a picture cannot answer: how many trees, how much
+/// forest floor, how much bare dirt. The reference chunk is the dump of one forest tile the oracle generated; this chunk is the port's
+/// pass with the same dice, the same border and the same neighbours.
+///
+/// The tolerances are **measured, not guessed**: the reference draws two young trees and six shrubs in 576 squares, and a port that drew
+/// a forest of trunks would be wrong in a way a count shows and a score does not.
+#[test]
+fn the_forest_draws_the_features_the_reference_draws() {
+    let ground = port_chunk();
+    let reference = chunk();
+    let ours = composition(
+        &ground
+            .iter()
+            .map(|square| square.terrain.clone())
+            .collect::<Vec<_>>(),
+    );
+    let theirs = composition(&reference);
+    // A feature is anything that is not the ground: trees, shrubs, undergrowth, ferns and moss.
+    let feature = |name: &str| {
+        name.starts_with("t_tree")
+            || name.starts_with("t_shrub")
+            || name.starts_with("t_underbrush")
+            || name.starts_with("t_fern")
+            || name.starts_with("t_moss")
+    };
+    let our_features: usize = ours
+        .iter()
+        .filter(|(name, _)| feature(name))
+        .map(|(_, count)| count)
+        .sum();
+    let their_features: usize = theirs
+        .iter()
+        .filter(|(name, _)| feature(name))
+        .map(|(_, count)| count)
+        .sum();
+    assert!(
+        our_features > 0 && their_features > 0,
+        "both chunks grow something: ours {ours:?}, theirs {theirs:?}"
+    );
+    // **Within a factor of three**, which is a rate, not a cell: a feature pass that fires on the wrong rolls lands here even when the
+    // ground is close, because every feature square is a square the ground cannot occupy.
+    let (low, high) = (their_features / 3, their_features * 3);
+    assert!(
+        our_features >= low && our_features <= high,
+        "the feature rate is the reference's, within three: ours {our_features}, theirs {their_features}\n ours: {ours:?}\n theirs: {theirs:?}"
+    );
+}
+
+/// How many squares each terrain holds, most common first.
+fn composition(cells: &[String]) -> Vec<(String, usize)> {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for cell in cells {
+        *counts.entry(cell.clone()).or_insert(0) += 1;
+    }
+    let mut sorted: Vec<(String, usize)> = counts.into_iter().collect();
+    sorted.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    sorted
+}
+
+/// The port's own chunk: the same dice, border and neighbours the reference chunk was dumped with.
+fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
+    let region = region();
+    let forest = read_forest_mapgen(&region, "forest").expect("forest settings");
+    let self_palette =
+        read_groundcover(&region, "t_region_groundcover_forest").expect("the palette");
+    let default_palette = read_groundcover(&region, "t_region_groundcover").expect("the palette");
+    let palettes = read_region_palettes(&region);
+    let biomes = load_forest_mapgens(&region);
+    let border = forest_border_depth(
+        [(1920, 4800), (1944, 4800), (1920, 4824), (1944, 4824)],
+        5,
+        1.0,
+    );
+    let mut rolls = Rolls::new(31337);
+    let perimeter = forest_perimeter_depth(border, 5, &mut rolls);
+    forest_ground_pass(
+        24,
+        &perimeter,
+        &self_palette,
+        &default_palette,
+        &forest.components,
+        &palettes,
+        f32::from(i16::try_from(max_sparseness(&region)).expect("a small factor")),
+        3.0,
+        [None, biomes.get("forest"), None, biomes.get("forest")],
+        &forest.terrain_furniture,
+        &mut rolls,
+    )
+}

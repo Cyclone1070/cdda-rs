@@ -16,6 +16,29 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The forest's composition is compared against the reference's own chunk (round 615)
+
+The chunk diff has a score (302 of 576 squares agree) and a mirror-image check, but no answer to the question a player asks: what is
+the chunk made of? A new test compares the two compositions, both measured on the same dice, border and neighbours:
+
+| terrain | port | reference |
+|---|---|---|
+| `t_grass` | 413 | 404 |
+| `t_grass_dead` | 63 | 76 |
+| `t_forestfloor` | 57 | 50 |
+| `t_dirt` | 29 | 26 |
+| `t_moss` | 4 | 5 |
+| `t_grass_long` | 4 | 4 |
+| features (trees, shrubs, undergrowth, ferns) | 10 | 15 |
+
+**The ground cover is right to within a few squares per kind** - the palettes resolve to the same terrains at nearly the same rates - and
+the feature rate is in the same band. What differs is **which** features: the port draws mature species (`t_tree_chestnut`, `t_tree_birch`,
+`t_tree_pine`) where the reference draws young growth and shrubs (`t_tree_young`, `t_shrub`, `t_underbrush`). That is a palette-resolution
+or layer-selection difference, not a rate one, and it is the next question for the feature pass.
+
+**The test asserts the rate within a factor of three** and names both compositions on failure, so a feature pass that stops firing or
+triples fails it, while ordinary per-cell disagreement does not.
+
 ## A forest chunk says what it is made of (round 614)
 
 `cdda-cli forest` now prints the chunk's composition under its picture, by the loader's own terrain names. Seed nine, twenty-four
