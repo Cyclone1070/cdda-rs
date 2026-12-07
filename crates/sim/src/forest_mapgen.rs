@@ -42,28 +42,47 @@ pub fn forest_region(world: &World) -> Option<ForestRegion> {
     world.get::<ForestRegion>(holder).cloned()
 }
 
+/// **The forest's border depths for a tile**, from the corner hash of its absolute position.
+///
+/// Reference: the `border_depth` loop at the top of `mapgen_forest` (`mapgen_functions.cpp:1197-1216`). The four corners of the tile are
+/// hashed, and each contributes a horizontal and a vertical depth; the curve between them is what makes a forest edge bend instead of
+/// stepping. The corners are the tile's own, so the same tile always gets the same depths.
+#[must_use]
+pub fn border_for(origin: (i32, i32), average_depth: i32) -> [i32; 8] {
+    const SIDE: i32 = 24;
+    let corners = [
+        (i64::from(origin.0), i64::from(origin.1)),
+        (i64::from(origin.0) + i64::from(SIDE), i64::from(origin.1)),
+        (i64::from(origin.0), i64::from(origin.1) + i64::from(SIDE)),
+        (
+            i64::from(origin.0) + i64::from(SIDE),
+            i64::from(origin.1) + i64::from(SIDE),
+        ),
+    ];
+    cdda_core_types::overmap::forest_border_depth(corners, average_depth, 1.0)
+}
+
 /// **Draws a forest tile**, answering how many squares it wrote, or nothing when the world has no forest settings or no biome for
 /// this terrain.
 ///
-/// `corners` are the eight border depths the tile's four corners contribute and `average_depth` is what the curves fall back to, both
-/// of which the caller reads from the world around the tile - the generator does not look at its neighbours itself, because the
-/// overmap is the caller's business.
+/// The border depths come from **the tile's own corners**: the reference hashes each corner's absolute position
+/// (`mapgen_functions.cpp:1197-1216`), so the generator reads them from where the chunk is being drawn.
 #[must_use]
 pub fn draw_forest_tile(
     world: &mut World,
     terrain: &str,
     origin: (i32, i32, i32),
-    corners: [i32; 8],
     average_depth: i32,
     spawn_rate: f64,
     code_of: &dyn Fn(&str) -> Option<u32>,
 ) -> Option<usize> {
     let region = forest_region(world)?;
     let biome = region.biomes.get(terrain)?;
+    let border = border_for((origin.0, origin.1), average_depth);
     let perimeter = {
         let mut dice = crate::singletons::take_rolls(world)?;
         let perimeter =
-            cdda_core_types::overmap::forest_perimeter_depth(corners, average_depth, &mut dice);
+            cdda_core_types::overmap::forest_perimeter_depth(border, average_depth, &mut dice);
         crate::singletons::put_rolls(world, dice);
         perimeter
     };

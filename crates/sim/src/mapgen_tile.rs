@@ -28,7 +28,7 @@ pub fn generate(world: &mut World, terrain: &str, origin: (i32, i32, i32)) -> Op
         let codes = crate::mapgen_update::codes(world);
         let code_of = |name: &str| codes.get(name).copied();
         if let Some(written) =
-            crate::forest_mapgen::draw_forest_tile(world, terrain, origin, [6; 8], 6, 1.0, &code_of)
+            crate::forest_mapgen::draw_forest_tile(world, terrain, origin, 6, 1.0, &code_of)
         {
             return Some(written);
         }

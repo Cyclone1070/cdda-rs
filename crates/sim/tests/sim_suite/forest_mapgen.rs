@@ -68,3 +68,26 @@ fn without_forest_settings_a_forest_tile_draws_nothing() {
     assert_eq!(generate(&mut world, "forest", (0, 0, 0)), None);
     assert_eq!(cdda_sim::square::terrain_at(&world, (0, 0, 0)), None);
 }
+
+/// **The border comes from the tile's own corners**, not from a constant: the reference hashes each corner's absolute
+/// position (`mapgen_functions.cpp:1197-1216`), so a chunk at a given place always feathers the same way.
+#[test]
+fn the_border_depths_are_hashed_from_the_tile_s_corners() {
+    use cdda_sim::forest_mapgen::border_for;
+    let depths = border_for((240, 168), 6);
+    let expected = cdda_core_types::overmap::forest_border_depth(
+        [(240, 168), (264, 168), (240, 192), (264, 192)],
+        6,
+        1.0,
+    );
+    assert_eq!(
+        depths, expected,
+        "the tile's four corners, in the reference's order"
+    );
+    assert_ne!(depths, [6; 8], "a constant is not a hash: {depths:?}");
+    // **One corner of a near-origin tile hashes to zero** - (48, 24) is `48 ^ 48` - and that corner is the reference's own
+    // degenerate case: the cosine half is infinite and clamps to the largest integer. The port reproduces it rather than guarding
+    // it (`crates/core-types/tests/core_types_suite/forest_border.rs`).
+    let near_origin = border_for((24, 24), 6);
+    assert_eq!(near_origin[1], i32::MAX, "the zero-hash corner saturates");
+}

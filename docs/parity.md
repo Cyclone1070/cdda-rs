@@ -16,6 +16,24 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The forest chunk's border is hashed from its own corners (round 611)
+
+`draw_forest_tile` used a constant border - eight depths at six - while it waited for the caller to say what surrounded the tile. That
+was wrong, and the reference never needed neighbours for it: `mapgen_forest` hashes **the tile's own four corners**
+(`src/mapgen_functions.cpp:1197-1216`) and gets eight depths from them, four horizontal and four vertical. The port already had that
+arithmetic (`core_types::overmap::forest_border_depth`, tested); the generator simply did not call it.
+
+`forest_mapgen::border_for(origin, average_depth)` is now the one place a chunk's border comes from, and `draw_forest_tile` uses it.
+**The test pins the wiring, not just the formula**: `border_for((240, 168), 6)` must equal `forest_border_depth` of the four corners
+`(240,168)`, `(264,168)`, `(240,192)`, `(264,192)` in the reference's order, and must not be the old constant. A mutation that puts the
+constant back fails it.
+
+**What the arithmetic actually gives, measured**: for any realistic corner the unit draw is a corner square over `u32::MAX`, so the
+border is `[12, 12, 12, 12, 6, 6, 6, 6]` - the hash is flat across a world, and the variation in a chunk's edge comes from the
+critical points `forest_perimeter_depth` rolls, not from position. One corner of a near-origin tile, `(48, 24)`, hashes to zero and
+is the reference's own degenerate case (the cosine half clamps to `i32::MAX`); the port reproduces it deliberately, with the rationale
+in `core-types/tests/core_types_suite/forest_border.rs` - a guard there would change worlds generated near the origin.
+
 ## A forest tile is drawn by the builtin generator, and the region's settings load (round 610)
 
 `mapgen_tile::generate` now asks the world's forest settings first - the reference's dispatch: `mapgen::load_and_generate` checks
