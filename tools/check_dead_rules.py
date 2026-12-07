@@ -25,7 +25,6 @@ ALLOWED = {
     "monster_spawn_attempts": "the spawn counter, waiting for the spawn schedule stage",
     "sunlight_through": "`lightmap`'s through-transmission, waiting for a single-square light query",
     "load_species_paths": "the species loader, waiting for the content table that reads it",
-    "charges_to_roll": "the item group's charge range, waiting for the container model: an entry with an unset maximum takes the container's capacity, and without containers the port cannot know the die's bounds",
 }
 
 DECLARATION = re.compile(r"^pub fn ([a-z_][a-z0-9_]*)", re.M)

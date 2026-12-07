@@ -16,6 +16,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+### Wired, and the mutant (round 595)
+
+The charge die is now **made**: `charge_die` is called in both entry arms of the group draw, after the count die and before the spawn-rate dice, which is the reference's order - the count is drawn in `Single_item_creator::create`, the items are built, and `put_into_container` rolls the charge once per entry after the whole count loop (`item_group.cpp:318-325`, `593-596`). A range of one value still draws nothing.
+
+Mutation check: replacing the call with `let _ = charges;` fails the new test at **1 die against 2**. Restored by hand afterwards - `git checkout` after a mutation also reverts the change under test, which is how the wiring had to be re-applied; the ledger entry in `tools/check_dead_rules.py` is gone because the function has a caller.
+
+**Declared:** the capacity is passed as -1, the reference's "no container". The container path - where a zero-volume item answers `INFINITE_CHARGES` and the die becomes `rng( 0, 2147483647 )` - is the one that still has no caller.
+
 ## The charges an item group rolls (round 594)
 
 A picked entry may set the charges its item carries, and the reference rolls for them (`Single_item_creator::create`, `item_group.cpp:575-596`). The port drew the item and its count and **never made that die**, which is one of the ways its stream slides past the reference's.

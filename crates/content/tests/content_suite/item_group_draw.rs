@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use cdda_content::item_group_draw::{Definition, Entry, draw, load_definitions};
-use cdda_core_types::rng::Rolls;
+use cdda_core_types::rng::{Recording, Rolls};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -342,5 +342,24 @@ fn the_charge_range_is_clamped_in_the_reference_order() {
         charges_to_roll((0, -1), i32::MAX),
         Some((0, i32::MAX)),
         "the die that desynchronised the chunk replay"
+    );
+}
+
+/// **A charge range costs one die, in its own bounds** (`Single_item_creator::create`, `item_group.cpp:575-596`): a group with one entry that sets a charge range spends the
+/// collection's chance die and then exactly one die between the two bounds - not a die per item, and not none.
+#[test]
+fn a_charge_range_costs_one_die_in_its_own_bounds() {
+    let groups = from_json(
+        r#"[{"type":"item_group","id":"g","entries":[{"item":"meat","charges":[2,5]}]}]"#,
+    );
+    let mut rolls =
+        Rolls::replaying(Recording::parse("int 0 99 0\nint 2 5 4\n").expect("a recording"));
+    let before = rolls.recording_position();
+    let drawn = draw(&groups, "g", &mut rolls);
+    assert_eq!(drawn, vec![("meat".to_owned(), 1)]);
+    assert_eq!(
+        rolls.recording_position() - before,
+        2,
+        "the collection's chance and the charge, and nothing else"
     );
 }

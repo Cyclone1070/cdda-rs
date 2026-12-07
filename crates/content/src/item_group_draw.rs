@@ -368,6 +368,23 @@ pub fn draw_with_holiday(
     out
 }
 
+/// **The charge die a picked entry spends**, when it sets one.
+///
+/// Reference: `Single_item_creator::create` calls `put_into_container` **once per entry**, after the whole count loop (`item_group.cpp:318-325`), and the charge is
+/// rolled there (`item_group.cpp:593-596`): `ch = charges_min == charges_max ? charges_min : rng( charges_min, charges_max )`. A range of one value draws nothing, which is
+/// the same rule the count follows and the reason this is not simply `rng`.
+///
+/// The capacity a container would give the range is passed as -1 here, the reference's "no container": every caller in the port draws into the map, not into a container, and
+/// **declared** is the container path that would pass a real capacity - it is the one that makes a zero-volume item roll `rng( 0, 2147483647 )`.
+fn charge_die(charges: (i32, i32), rolls: &mut Rolls) {
+    let Some((low, high)) = charges_to_roll(charges, -1) else {
+        return;
+    };
+    if low != high {
+        rolls.rng(low, high);
+    }
+}
+
 /// How many of an entry to make, drawing a die only when the range can vary.
 ///
 /// Reference: `Single_item_creator::create` (`src/item_group.cpp:277-284`): `cnt = ( modifier_count.first == modifier_count.second ) ? modifier_count.first : rng(
@@ -457,9 +474,12 @@ fn expand(
                 continue;
             }
             match entry {
-                Entry::Item { id, count, .. } => {
+                Entry::Item {
+                    id, count, charges, ..
+                } => {
                     let made = kept_at_rate(count_to_make(*count, rolls), spawn_rate, rolls);
                     if made > 0 {
+                        charge_die(*charges, rolls);
                         out.push((id.clone(), i32::try_from(made).unwrap_or(i32::MAX)));
                     }
                 }
@@ -478,9 +498,12 @@ fn expand(
             continue;
         }
         match entry {
-            Entry::Item { id, count, .. } => {
+            Entry::Item {
+                id, count, charges, ..
+            } => {
                 let made = kept_at_rate(count_to_make(*count, rolls), spawn_rate, rolls);
                 if made > 0 {
+                    charge_die(*charges, rolls);
                     out.push((id.clone(), i32::try_from(made).unwrap_or(i32::MAX)));
                 }
             }
