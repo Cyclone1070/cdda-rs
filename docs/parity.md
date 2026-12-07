@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Why the chunk replay stops at square 31, answered with a stack (round 593)
+
+The P9 pipeline test stops after **31 squares**, on a draw the port cannot make: a **full-range `rng(0, INT_MAX)`** inside an item construction, from `item_group`'s placement of a forest square's loot. The port places no items at all, so it never rolls there and its stream slides.
+
+That conclusion was reached by reading; this round made the reference say it. `rng()` now writes a **backtrace** for a full-range draw, armed by `CDDA_RNG_TRACE_STACKS` and capped at eight stacks: a wide trace is seventeen million lines and the question is answered by the first stack that shows a caller. Resolved with `addr2line` against the reference binary, the frame above `rng(int,int)` is **`item::item()`** (`item.cpp:311`).
+
+**So the next chunk is item construction, and it is P3's surface rather than a stray die.** To replay a chunk square by square the port needs `item_group::item_from` and `item::item`'s own draws in the reference's order - the charge count, the variant pick, the snippet - because a single missing die shifts every later square. That is the work the 31-square wall names.
+
+**Named gap in the instrument itself:** the first eight stacks are the ones taken, and the first of them come from **static initialisation** (`__static_initialization_and_destruction_0` above `item::item()`), so a run needs a filter - draw count or a mark - before the stacks land on map generation rather than on startup.
+
 ## The collision list, and the damage list that lied (round 592)
 
 **The pair list was right all along, and the recording was measuring the wrong thing.** The impact dump now carries two new lists: `collisions` - what `vehicle::collision` found, entry by entry, with the part and target part - and `resolved` - what `vehicle_vehicle_collision` did with each entry, captured where the damage is applied, with the part the armour lookup started from, the part it resolved to, and the share.

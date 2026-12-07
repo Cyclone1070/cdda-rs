@@ -15112,8 +15112,8 @@ diff -ruN references/Cataclysm-DDA/src/requirements.h oracle/src/src/requirement
  struct component {
 diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
 --- references/Cataclysm-DDA/src/rng.cpp	2026-10-19 18:15:05
-+++ oracle/src/src/rng.cpp	2026-11-18 16:40:50
-@@ -1,8 +1,12 @@
++++ oracle/src/src/rng.cpp	2026-12-07 17:57:16
+@@ -1,20 +1,86 @@
  #include "rng.h"
  
  #include <algorithm>
@@ -15123,10 +15123,13 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
 +#include <cstdio>
 +#include <cstdlib>
 +#include <fstream>
++#include <limits>
  
++#include <execinfo.h>
++
  #include "calendar.h"
  #include "cata_assert.h"
-@@ -10,11 +14,70 @@
+ #include "cata_utility.h"
  #include "debug.h"
  #include "units.h"
  
@@ -15198,7 +15201,7 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
  }
  
  int rng( int lo, int hi )
-@@ -23,7 +86,13 @@
+@@ -23,7 +89,28 @@
      if( lo > hi ) {
          std::swap( lo, hi );
      }
@@ -15208,12 +15211,27 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
 +    // Who asked for a full-range int? Nothing in forest generation should, so this prints a stack the one time it happens.
 +    if( recording() ) {
 +        rng_trace() << "int " << lo << ' ' << hi << ' ' << drawn << '\n' << std::flush;
++        // A stack for a full-range draw, on request only, and only the first few: a wide trace writes millions of lines and the question
++        // "who asked for this" is answered by the first stack that shows it. `CDDA_RNG_TRACE_STACKS` arms it.
++        static int stacks_written = 0;
++        static const bool want_stacks = std::getenv( "CDDA_RNG_TRACE_STACKS" ) != nullptr;
++        if( want_stacks && stacks_written < 8 && lo == 0 && hi == std::numeric_limits<int>::max() ) {
++            stacks_written++;
++            void *frames[24];
++            const int count = ::backtrace( frames, 24 );
++            char **symbols = ::backtrace_symbols( frames, count );
++            for( int i = 0; i < count; i++ ) {
++                rng_trace() << "stack " << symbols[i] << '\n';
++            }
++            std::free( symbols );
++            rng_trace() << std::flush;
++        }
 +    }
 +    return drawn;
  }
  
  double rng_float( double lo, double hi )
-@@ -33,7 +102,24 @@
+@@ -33,7 +120,24 @@
          std::swap( lo, hi );
      }
      if( std::isfinite( lo ) && std::isfinite( hi ) ) {
