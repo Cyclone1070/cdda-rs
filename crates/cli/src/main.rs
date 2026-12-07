@@ -41,6 +41,7 @@ fn main() {
         "worldgen" => worldgen(&rest[..]),
         "worldmap" => worldmap(&rest[..]),
         "chunk" => chunk(&rest[..]),
+        "forest" => forest(&rest[..]),
         "look" => look(&rest[..]),
         other => {
             eprintln!("unknown command `{other}`");
@@ -417,6 +418,20 @@ fn chunk(args: &[String]) {
             }
         }
         None => println!("seed {seed} has no building to draw"),
+    }
+}
+
+/// **Draws a forest chunk from the real data**, one row of terrain codes per line.
+fn forest(args: &[String]) {
+    let seed = number(args, "--seed").unwrap_or(9);
+    match cdda_cli::forest_picture(seed) {
+        Some((terrain, rows)) => {
+            println!("a `{terrain}` at 24 by 24, seed {seed}:");
+            for row in &rows {
+                println!("{row}");
+            }
+        }
+        None => println!("seed {seed} has no forest tile to draw"),
     }
 }
 

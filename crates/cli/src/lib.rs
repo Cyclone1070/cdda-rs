@@ -5680,6 +5680,24 @@ pub fn terrain_codes() -> std::collections::BTreeMap<String, u32> {
             }
         }
     }
+    // **And every terrain the forest can draw**, which no mapgen names: the builtin generator's ground cover, its palettes and the
+    // furniture that follows them are data of their own, and a square whose id has no number is a square left blank. The picture
+    // showed exactly that before this: a hole in the middle of a chunk.
+    if let Ok(region) = region_data()
+        && let Some(forest) = &region.forest
+    {
+        for entries in forest.palettes.values() {
+            names.extend(entries.iter().map(|(id, _)| id.clone()));
+        }
+        names.extend(forest.default_groundcover.iter().map(|(id, _)| id.clone()));
+        for biome in forest.biomes.values() {
+            names.extend(biome.groundcover.iter().map(|(id, _)| id.clone()));
+            for layer in &biome.components {
+                names.extend(layer.types.iter().map(|(id, _)| id.clone()));
+            }
+            names.extend(biome.terrain_furniture.keys().cloned());
+        }
+    }
     names
         .into_iter()
         .enumerate()
@@ -6088,7 +6106,6 @@ mod forest_region_tests {
             "plain woodland is a biome: {:?}",
             forest.biomes.keys().collect::<Vec<_>>()
         );
-        // The region defines **three**: plain woodland, thick forest and water forest.
         assert_eq!(
             forest.biomes.len(),
             3,
@@ -6106,4 +6123,62 @@ mod forest_region_tests {
             "the region has a default ground cover"
         );
     }
+
+    /// **Every square of a drawn forest chunk has a terrain**, which is what the codes table is for: the picture showed a hole in
+    /// the middle of a chunk while the table only knew the terrains a JSON mapgen names, and a forest names none of its own.
+    #[test]
+    fn a_forest_chunk_has_no_blank_square() {
+        let (terrain, rows) = super::forest_picture(9).expect("seed nine has a forest tile");
+        assert!(
+            terrain.starts_with("forest"),
+            "the tile is a forest: {terrain}"
+        );
+        assert_eq!(rows.len(), 24, "twenty-four rows");
+        assert!(
+            rows.iter().all(|row| row.chars().count() == 24),
+            "twenty-four squares a row"
+        );
+        assert!(
+            !rows.iter().any(|row| row.contains(' ')),
+            "a square the terrain codes do not name: {rows:?}"
+        );
+        let kinds: std::collections::BTreeSet<char> =
+            rows.iter().flat_map(|row| row.chars()).collect();
+        assert!(
+            kinds.len() >= 3,
+            "a forest is more than one terrain: {kinds:?}"
+        );
+    }
+}
+
+/// **A forest chunk from a generated world, drawn as a picture**: one line per row, one character per square.
+///
+/// This is the builtin generator at its own scale rather than an assertion's: twenty-four rows of terrain codes, the ground cover with its
+/// trees standing in it. A chunk of one character is a generator that resolved no palette; a chunk of many is the forest the data describes.
+#[must_use]
+pub fn forest_picture(seed: u32) -> Option<(String, Vec<String>)> {
+    let mut made = generate_world(seed);
+    let tile = made
+        .tiles()
+        .into_iter()
+        .find(|((_, _), terrain)| terrain.starts_with("forest"))
+        .map(|(at, _)| at)?;
+    let (terrain, written) = build_chunk(&mut made, tile);
+    let terrain = terrain?;
+    if written.unwrap_or(0) == 0 {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(24);
+    for y in 0..24 {
+        let mut line = String::with_capacity(24);
+        for x in 0..24 {
+            let drawn = match cdda_sim::square::terrain_at(&made.world, (x, y, 0)) {
+                Some(code) => char::from(b'a' + u8::try_from(code % 26).unwrap_or(0)),
+                None => ' ',
+            };
+            line.push(drawn);
+        }
+        rows.push(line);
+    }
+    Some((terrain, rows))
 }

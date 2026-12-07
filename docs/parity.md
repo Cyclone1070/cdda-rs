@@ -16,6 +16,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A forest chunk can be looked at, and the picture found a hole (round 613)
+
+`cdda-cli forest --seed N` prints a 24 by 24 chunk of the builtin generator from the real data, one character per square - the mapgen
+layer as a picture rather than a count, which is what the objective's QA surface is for. The first picture had a **blank square** in the
+middle of the chunk.
+
+The hole was real: `terrain_codes` built its name-to-number table from the terrains **JSON mapgens name**, and a forest names none of
+its own - its ground cover, its palette entries and its layer types are the region's data. A forest terrain with no number is a square
+`place_drawn` silently skips. The table now also carries the region's forest palettes, its default ground cover, every biome's ground
+cover, its components' types and its furniture keys, and the picture has no blanks.
+
+**Test**: seed nine's chunk has 24 rows of 24 squares, no blank, and at least three distinct terrains. That is the assertion the picture
+earned - a chunk of one character is a generator that resolved no palette.
+
 ## A forest chunk feathers against what surrounds it (round 612)
 
 The reference's forest generator reads `dat.dir()`: each of the tile's four neighbours either owns a forest biome - and then feathers
