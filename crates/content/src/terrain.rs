@@ -35,6 +35,21 @@ pub struct Terrain {
     /// `unset_flags`, which clears it (`mapdata.cpp:1112-1122`). Recovering it from the final flag list is therefore impossible, which is why the
     /// oracle dumps it.
     pub transparent: bool,
+    /// **The liquid this tile provides**, when it provides one.
+    ///
+    /// Reference: `ter_t::liquid_source_item_id` and `liquid_source_count` (`src/mapdata.h:556-557`, read at `mapdata.cpp:1255-1264`). Setting a
+    /// square's terrain to a tile with a source also **places an item** with charges rolled from this range (`src/map.cpp:2277-2282`), which is why a
+    /// puddle is not merely a wet look: the water it holds is an item on the square.
+    pub liquid_source: Option<LiquidSource>,
+}
+
+/// The liquid a tile provides, and how many charges of it a square gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiquidSource {
+    /// The liquid's id, e.g. `water`.
+    pub id: String,
+    /// How few and how many charges the square is given, rolled when the terrain is set.
+    pub count: (i32, i32),
 }
 
 impl Terrain {
@@ -144,6 +159,7 @@ pub fn from_dump_by_kind(value: &Value, kind: &str) -> Result<Vec<Terrain>, Stri
             symbol,
             deconstruct: deconstruct_of(object),
             transparent,
+            liquid_source: liquid_source_of(object),
         });
     }
     Ok(terrains)
@@ -156,6 +172,38 @@ pub fn find<'a>(terrains: &'a [Terrain], id: &str) -> Option<&'a Terrain> {
 }
 
 /// **What deconstructing a tile leaves behind**, read from the dump's `deconstruct` block.
+/// Reads a tile's liquid source, as the dump writes it.
+///
+/// Reference: `mapdata.cpp:1255-1264` - `id` is mandatory, `count` may be one number (the same for both ends) or a pair, and a source with no count
+/// keeps the reference's default of zero, which `map::ter_set` treats as "provides nothing" (`src/map.cpp:2278`).
+fn liquid_source_of(object: &cdda_json::Object) -> Option<LiquidSource> {
+    let cdda_json::Value::Object(source) = object.get("liquid_source")? else {
+        return None;
+    };
+    let cdda_json::Value::Str(id) = source.get("id")? else {
+        return None;
+    };
+    let number = |value: Option<&cdda_json::Value>| match value {
+        Some(cdda_json::Value::Int(one)) => i32::try_from(*one).unwrap_or(0),
+        _ => 0,
+    };
+    let count = match source.get("count") {
+        Some(cdda_json::Value::Int(one)) => {
+            let one = i32::try_from(*one).unwrap_or(0);
+            (one, one)
+        }
+        Some(cdda_json::Value::Array(pair)) => {
+            let low = number(pair.first());
+            (low, number(pair.get(1)))
+        }
+        _ => (0, 0),
+    };
+    Some(LiquidSource {
+        id: id.clone(),
+        count,
+    })
+}
+
 fn deconstruct_of(object: &cdda_json::Object) -> Option<Deconstruct> {
     let Some(Value::Object(block)) = object.get("deconstruct") else {
         return None;

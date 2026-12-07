@@ -14651,7 +14651,7 @@ diff -ruN references/Cataclysm-DDA/src/map_memory.h oracle/src/src/map_memory.h
          bool save( const tripoint_abs_ms &pos );
 diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 --- references/Cataclysm-DDA/src/mapdata.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/mapdata.cpp	2026-11-29 08:56:24
++++ oracle/src/src/mapdata.cpp	2026-12-07 20:23:26
 @@ -1,4 +1,8 @@
  #include "mapdata.h"
 +#ifdef CATA_HARNESS
@@ -14661,7 +14661,7 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
  
  #include <algorithm>
  #include <exception>
-@@ -45,7 +49,155 @@
+@@ -45,7 +49,176 @@
  generic_factory<ter_t> terrain_data( "terrain" );
  generic_factory<furn_t> furniture_data( "furniture" );
  
@@ -14747,6 +14747,25 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 +    return deconstruct_of( proto.deconstruct, "furn_set" );
 +}
 +
++// **The liquid a tile provides**, which is what makes a puddle square hold water: `map::ter_set` builds an item for a terrain with a
++// liquid source and rolls its charges (`src/map.cpp:2277-2282`). Furniture has no such field, so the fragment is empty for it.
++std::string liquid_source_fragment( const ter_t &proto )
++{
++    if( proto.liquid_source_item_id.is_null() ) {
++        return std::string();
++    }
++    char text[128];
++    std::snprintf( text, sizeof( text ), ",\"liquid_source\":{\"id\":\"%s\",\"count\":[%d,%d]}",
++                   proto.liquid_source_item_id.str().c_str(),
++                   proto.liquid_source_count.first, proto.liquid_source_count.second );
++    return std::string( text );
++}
++
++std::string liquid_source_fragment( const furn_t & )
++{
++    return std::string();
++}
++
 +template<typename T>
 +void write_one_prototype( std::FILE *out, const T &proto, const char *kind, bool &first )
 +{
@@ -14773,7 +14792,9 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.cpp oracle/src/src/mapdata.cpp
 +    std::fprintf( out, "]" );
 +    // **What it deconstructs into**, which is what taking it apart leaves: the tile it becomes, the item group it drops, whether the roof above comes down, and the skill practised.
 +    const std::string deconstruct = deconstruct_fragment( proto );
-+    std::fprintf( out, "%s}", deconstruct.c_str() );
++    // **The liquid the tile provides** (`ter_t::liquid_source_item_id`/`liquid_source_count`), which decides whether setting the terrain also
++    // places an item (`src/map.cpp:2277-2282`).
++    std::fprintf( out, "%s%s}", deconstruct.c_str(), liquid_source_fragment( proto ).c_str() );
 +    first = false;
 +}
 +

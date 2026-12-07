@@ -259,6 +259,7 @@ pub fn set_terrain(world: &mut World, square: (i32, i32, i32), code: u32) {
         if let Some(mut terrain) = world.get_mut::<Terrain>(entity) {
             terrain.code = code;
         }
+        place_liquid_source(world, square, code);
         return;
     }
     let entity = world
@@ -291,6 +292,28 @@ pub fn set_terrain(world: &mut World, square: (i32, i32, i32), code: u32) {
             .id();
         crate::singletons::index_mut(world).insert(marker, square);
     }
+    place_liquid_source(world, square, code);
+}
+
+/// **The item a tile puts on a square when it is set there** - `map::ter_set`'s liquid source (`src/map.cpp:2277-2282`).
+///
+/// A terrain that provides a liquid builds the item and rolls how many charges it holds. A range of one value draws **no die**, which is the same rule
+/// every other ranged draw follows; a source with a range of zero provides nothing and is never filed (`liquid_source::source_at`).
+fn place_liquid_source(world: &mut World, square: (i32, i32, i32), code: u32) {
+    let Some((kind, (low, high))) = crate::liquid_source::source_at(world, code) else {
+        return;
+    };
+    let charges = if low == high {
+        low
+    } else {
+        let mut dice = crate::singletons::take_rolls(world);
+        let drawn = dice.as_mut().map_or(low, |rolls| rolls.rng(low, high));
+        if let Some(dice) = dice {
+            crate::singletons::put_rolls(world, dice);
+        }
+        drawn
+    };
+    crate::drop_item_aged(world, (square.0, square.1), kind, charges, 0);
 }
 
 /// Writes a square's furniture code onto its furniture, making furniture if the square has none.

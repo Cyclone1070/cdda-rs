@@ -16,6 +16,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The water a tile holds is an item, and the replay asks for it (round 600)
+
+Round 599 found the drift with a stack: `map::ter_set` builds an item for a terrain with a **liquid source** (`src/map.cpp:2277-2282`). This round ports it, from the dump up.
+
+**The oracle first.** The terrain dump had no `liquid_source`, so the reference now writes it (`mapdata.cpp:133-160`): `"liquid_source":{"id":"water","count":[40,240]}`, and nothing when the tile provides none. `corpus/terrain.json` is regenerated - **37 of the 1,109 terrains provide a liquid** - and the furniture half writes no such field, because `furn_t` has none.
+
+**The port.** `Terrain::liquid_source` reads it with the reference's two count shapes (`mapdata.cpp:1259-1264`: one number means both ends of the range), a source with a `(0,0)` count is the reference's "provides nothing" and is not filed, and `square::set_terrain` now calls `place_liquid_source` on **both** of its routes - the square that already has ground and the one that gets ground made for it. The charge die follows the same rule as every other ranged draw: a range of one value draws nothing.
+
+**Tests and the mutation that caught my own test.** Three cases in `sim_suite::liquid_source` (the water appears with the recorded charge; a dry tile places nothing and draws no die; a one-value range draws no die), plus a parse case from the real dump and one from a literal with the single-number count. The first mutation **survived**: removing only the existing-ground call left the tests green, because every test set terrain on an **empty** square and took the other route. That is a gap in the tests, not in the port - a fourth case now changes existing ground to water, and the mutation that removes **both** calls fails all four.
+
+**Not yet wired:** the chunk generator still does not set terrain through `set_terrain` for a puddle square - the forest replay replays dice, not squares - so the three-dice drift will not close until the generator path uses this rule. What is closed is the rule itself, from the dump to the item.
+
 ## The three missing draws are a liquid source, found with a stack (round 599)
 
 Round 598 measured a drift of **three draws in 250 squares** and could not name them. This round named them, by making the reference's own dice trace print a **stack for a full-range draw inside map generation only**: a window flag is opened around `mapgen_forest`'s square loop, so the eight-thousand-draw noise of data loading and the sixty thousand startup draws stop burying the answer. `CDDA_RNG_TRACE_STACKS=<n>` is the cap.

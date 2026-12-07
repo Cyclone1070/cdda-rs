@@ -166,3 +166,45 @@ fn a_tile_says_what_it_comes_apart_into() {
         wall.deconstruct
     );
 }
+
+/// **The liquid a tile provides** (`ter_t::liquid_source_item_id`/`liquid_source_count`, `src/mapdata.h:556-557`, read at
+/// `mapdata.cpp:1255-1264`): the dump carries it now, and a tile that provides water is the reason `map::ter_set` places an item
+/// (`src/map.cpp:2277-2282`).
+#[test]
+fn a_tiles_liquid_source_is_read_with_its_charge_range() {
+    let all = dump();
+    let water = all
+        .iter()
+        .find(|terrain| terrain.id == "t_water_sh")
+        .expect("shallow water");
+    let source = water
+        .liquid_source
+        .as_ref()
+        .expect("shallow water provides water");
+    assert_eq!(source.id, "water");
+    assert!(
+        source.count.1 >= source.count.0,
+        "a range that reads backwards: {source:?}"
+    );
+    let counted = all
+        .iter()
+        .filter_map(|terrain| terrain.liquid_source.as_ref())
+        .count();
+    assert!(counted > 5, "only {counted} terrains provide a liquid");
+    // A dry tile provides nothing, and that is not the same as providing zero of something.
+    let dry = terrain::find(&all, "t_dirt").expect("dirt");
+    assert_eq!(dry.liquid_source, None);
+}
+
+/// The count may be written as one number, which the reference reads as both ends of the range (`mapdata.cpp:1259-1261`).
+#[test]
+fn a_single_number_count_is_a_range_of_one_value() {
+    let dump_text = r#"{"prototypes":[{"kind":"terrain","id":"t_test","liquid_source":{"id":"water","count":24}}]}"#;
+    let value = parse(dump_text.as_bytes()).expect("valid json");
+    let loaded = terrain::from_dump(&value).expect("it loads");
+    let source = loaded
+        .first()
+        .and_then(|terrain| terrain.liquid_source.as_ref())
+        .expect("a source");
+    assert_eq!(source.count, (24, 24));
+}

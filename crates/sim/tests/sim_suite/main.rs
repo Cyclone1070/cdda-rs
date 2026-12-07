@@ -151,6 +151,7 @@ mod light_session;
 mod light_system;
 mod limbs;
 mod line_rules;
+mod liquid_source;
 mod map_facts;
 mod mapgen_chunks;
 mod mapgen_real;
