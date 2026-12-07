@@ -87,26 +87,26 @@ fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced()
     .expect("valid json");
     let mut liquid_sources: std::collections::BTreeMap<String, (i32, i32)> =
         std::collections::BTreeMap::new();
-    if let cdda_json::Value::Object(root) = &terrain_dump {
-        if let Some(cdda_json::Value::Array(entries)) = root.get("prototypes") {
-            for entry in entries {
-                let cdda_json::Value::Object(proto) = entry else {
-                    continue;
-                };
-                let (Some(cdda_json::Value::Str(id)), Some(cdda_json::Value::Object(source))) =
-                    (proto.get("id"), proto.get("liquid_source"))
-                else {
-                    continue;
-                };
-                let Some(cdda_json::Value::Array(count)) = source.get("count") else {
-                    continue;
-                };
-                let bound = |value: Option<&cdda_json::Value>| match value {
-                    Some(cdda_json::Value::Int(number)) => i32::try_from(*number).unwrap_or(0),
-                    _ => 0,
-                };
-                liquid_sources.insert(id.clone(), (bound(count.first()), bound(count.get(1))));
-            }
+    if let cdda_json::Value::Object(root) = &terrain_dump
+        && let Some(cdda_json::Value::Array(entries)) = root.get("prototypes")
+    {
+        for entry in entries {
+            let cdda_json::Value::Object(proto) = entry else {
+                continue;
+            };
+            let (Some(cdda_json::Value::Str(id)), Some(cdda_json::Value::Object(source))) =
+                (proto.get("id"), proto.get("liquid_source"))
+            else {
+                continue;
+            };
+            let Some(cdda_json::Value::Array(count)) = source.get("count") else {
+                continue;
+            };
+            let bound = |value: Option<&cdda_json::Value>| match value {
+                Some(cdda_json::Value::Int(number)) => i32::try_from(*number).unwrap_or(0),
+                _ => 0,
+            };
+            liquid_sources.insert(id.clone(), (bound(count.first()), bound(count.get(1))));
         }
     }
     assert_eq!(liquid_sources.len(), 37, "terrains that provide a liquid");
