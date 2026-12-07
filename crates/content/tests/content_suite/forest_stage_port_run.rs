@@ -61,13 +61,14 @@ fn the_port_produces_a_chunk_of_placeholders_from_the_reference_s_own_perimeter(
         4.0,
         f32::from(i16::try_from(forest.sparseness_adjacency_factor).unwrap_or(3)),
         [None; 4],
+        &std::collections::BTreeMap::new(),
         &mut Rolls::new(2024),
     );
     assert_eq!(cells.len(), 576);
     // The shape rather than the squares: the port must leave placeholders, because resolution is a later sweep.
     let placeholders = cells
         .iter()
-        .filter(|cell| cell.starts_with("t_region_"))
+        .filter(|cell| cell.terrain.starts_with("t_region_"))
         .count();
     assert!(
         placeholders > 400,
@@ -75,12 +76,12 @@ fn the_port_produces_a_chunk_of_placeholders_from_the_reference_s_own_perimeter(
     );
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for cell in &cells {
-        *counts.entry(cell.as_str()).or_insert(0) += 1;
+        *counts.entry(cell.terrain.as_str()).or_insert(0) += 1;
     }
     // Ground cover of some kind dominates a woodland chunk, whether it came from this biome's own layer or the region's.
     let ground_like = cells
         .iter()
-        .filter(|cell| cell.starts_with("t_region_groundcover"))
+        .filter(|cell| cell.terrain.starts_with("t_region_groundcover"))
         .count();
     assert!(
         ground_like > 300,

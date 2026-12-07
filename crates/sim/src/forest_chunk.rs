@@ -13,12 +13,15 @@ use bevy_ecs::prelude::World;
 use crate::map_items::Placed;
 use cdda_content::overmap_special::ForestComponent;
 use cdda_content::overmap_special::ForestMapgen;
+use cdda_content::overmap_special::TerrainDependentFurniture;
 
 /// What a finished chunk holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Finished {
     /// How many squares the chunk wrote terrain on.
     pub squares: usize,
+    /// How many pieces of furniture it set.
+    pub furniture: usize,
     /// What the biome's placement put on the chunk, in the order it was placed.
     pub items: Vec<Placed>,
 }
@@ -46,6 +49,8 @@ pub struct Chunk<'a> {
     pub factor: f32,
     /// The four neighbours' biomes, in the reference's order.
     pub neighbours: [Option<&'a ForestMapgen>; 4],
+    /// The furniture that follows each terrain, rolled per square (`terrain_furniture` in the data).
+    pub terrain_furniture: &'a std::collections::BTreeMap<String, TerrainDependentFurniture>,
     /// The item group the biome scatters.
     pub item_group: &'a str,
     /// A percentage chance per iteration.
@@ -84,6 +89,7 @@ pub fn finish(
     let (Ok(width), Ok(height)) = (i32::try_from(width), i32::try_from(height)) else {
         return Finished {
             squares,
+            furniture: 0,
             items: Vec::new(),
         };
     };
@@ -104,7 +110,11 @@ pub fn finish(
             ));
         }
     }
-    Finished { squares, items }
+    Finished {
+        squares,
+        furniture: 0,
+        items,
+    }
 }
 
 /// **Generates a forest chunk**: the ground pass draws every square, the terrain goes into the store, then the items.
@@ -132,6 +142,7 @@ pub fn generate(
             chunk.max_factor,
             chunk.factor,
             chunk.neighbours,
+            chunk.terrain_furniture,
             &mut dice,
         );
         crate::singletons::put_rolls(world, dice);
@@ -143,15 +154,23 @@ pub fn generate(
     // **Columns, not rows**: the pass walks `x` outside and `y` inside (`mapgen_functions.cpp:1120-1121`), so its flat list is
     // column-major and the rows are read out of it one column at a time.
     let mut drawn = vec![vec![None; side]; side];
-    for (index, terrain) in flat.into_iter().enumerate() {
+    let mut furniture = vec![vec![None; side]; side];
+    for (index, square) in flat.into_iter().enumerate() {
         let (x, y) = (index / side.max(1), index % side.max(1));
         if let Some(row) = drawn.get_mut(y)
             && let Some(cell) = row.get_mut(x)
         {
-            *cell = Some(terrain);
+            *cell = Some(square.terrain);
+        }
+        if let Some(row) = furniture.get_mut(y)
+            && let Some(cell) = row.get_mut(x)
+        {
+            *cell = square.furniture;
         }
     }
-    finish(
+    // **The furniture goes on after every square's terrain**, because `place_drawn` writes the terrain it is handed and the
+    // furniture that follows the ground is a separate write (`set_terrain_dependent_furniture`, `src/mapgen_functions.cpp:1181`).
+    let finished = finish(
         world,
         &drawn,
         origin,
@@ -162,5 +181,11 @@ pub fn generate(
             iterations: chunk.item_iterations,
             spawn_rate,
         },
-    )
+    );
+    let written = crate::mapgen_place::place_furniture(world, &furniture, origin, code_of);
+    Finished {
+        squares: finished.squares,
+        furniture: written,
+        items: finished.items,
+    }
 }

@@ -20,6 +20,19 @@ fn pick_terrain(palette: &[(String, i32)], rolls: &mut Rolls) -> String {
     list.pick(rolls).cloned().unwrap_or_default()
 }
 
+/// **One square of a forest chunk**: its terrain, and the furniture that stands on it.
+///
+/// Reference: `ter_furn_id` (`src/mapdata.h`), the pair `get_feathered_feature` answers and the square loop writes: `ter_set`, then
+/// `furn_set`, then `set_terrain_dependent_furniture` (`src/mapgen_functions.cpp:1175-1181`). Keeping the pair together is what stops a
+/// caller from writing the terrain and forgetting the furniture that the dice already paid for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForestSquare {
+    /// The terrain the square holds.
+    pub terrain: String,
+    /// The furniture standing on it, when the biome puts any there.
+    pub furniture: Option<String>,
+}
+
 /// The ground-cover margin: half the average depth of a border, in squares.
 const MARGIN: f32 = -2.0;
 
@@ -45,8 +58,12 @@ pub fn forest_ground_pass_placeholders(
     max_factor: f32,
     factor: f32,
     neighbour_biomes: [Option<&crate::overmap_special::ForestMapgen>; 4],
+    terrain_furniture: &std::collections::BTreeMap<
+        String,
+        crate::overmap_special::TerrainDependentFurniture,
+    >,
     rolls: &mut Rolls,
-) -> Vec<String> {
+) -> Vec<ForestSquare> {
     forest_pass_inner(
         side,
         perimeter,
@@ -57,6 +74,7 @@ pub fn forest_ground_pass_placeholders(
         max_factor,
         factor,
         neighbour_biomes,
+        terrain_furniture,
         rolls,
         false,
     )
@@ -74,8 +92,12 @@ pub fn forest_ground_pass(
     max_factor: f32,
     factor: f32,
     neighbour_biomes: [Option<&crate::overmap_special::ForestMapgen>; 4],
+    terrain_furniture: &std::collections::BTreeMap<
+        String,
+        crate::overmap_special::TerrainDependentFurniture,
+    >,
     rolls: &mut Rolls,
-) -> Vec<String> {
+) -> Vec<ForestSquare> {
     forest_pass_inner(
         side,
         perimeter,
@@ -86,6 +108,7 @@ pub fn forest_ground_pass(
         max_factor,
         factor,
         neighbour_biomes,
+        terrain_furniture,
         rolls,
         true,
     )
@@ -102,9 +125,13 @@ fn forest_pass_inner(
     max_factor: f32,
     factor: f32,
     neighbour_biomes: [Option<&crate::overmap_special::ForestMapgen>; 4],
+    terrain_furniture: &std::collections::BTreeMap<
+        String,
+        crate::overmap_special::TerrainDependentFurniture,
+    >,
     rolls: &mut Rolls,
     resolve: bool,
-) -> Vec<String> {
+) -> Vec<ForestSquare> {
     let resolve = |name: String, rolls: &mut Rolls| -> String {
         if resolve {
             resolve_region_terrain(palettes, &name, rolls)
@@ -156,7 +183,18 @@ fn forest_pass_inner(
                 // furniture on top.
                 && !feature.starts_with('f')
         {
-            ground.push(resolve(feature, rolls));
+            let terrain = resolve(feature, rolls);
+            let standing = terrain_furniture.get(&terrain).and_then(|on| {
+                if on.chance > 0 && !on.furniture.is_empty() {
+                    forest_terrain_furniture_for(on.chance, &on.furniture, rolls)
+                } else {
+                    None
+                }
+            });
+            ground.push(ForestSquare {
+                terrain,
+                furniture: standing,
+            });
             continue;
         }
         // No terrain yet, so the ground gets its own raffle, stepped back by the ground-cover margin - half the
@@ -172,7 +210,18 @@ fn forest_pass_inner(
         } else {
             pick_terrain(default_palette, rolls)
         };
-        ground.push(resolve(picked, rolls));
+        let terrain = resolve(picked, rolls);
+        // **The furniture that follows the ground, rolled for this square now** - `set_terrain_dependent_furniture( feature.ter, p )`
+        // runs inside the same loop iteration as the terrain it stands on (`src/mapgen_functions.cpp:1175-1181`), so its die
+        // belongs before the next square's raffle, not after the whole chunk.
+        let furniture = terrain_furniture.get(&terrain).and_then(|standing| {
+            if standing.chance > 0 && !standing.furniture.is_empty() {
+                forest_terrain_furniture_for(standing.chance, &standing.furniture, rolls)
+            } else {
+                None
+            }
+        });
+        ground.push(ForestSquare { terrain, furniture });
     }
     ground
 }

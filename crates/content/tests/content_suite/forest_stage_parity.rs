@@ -84,15 +84,18 @@ fn the_port_stops_at_placeholders_and_the_separate_sweep_finishes_the_job() {
         4.0,
         3.0,
         neighbours,
+        &std::collections::BTreeMap::new(),
         &mut Rolls::new(7),
     );
     assert_eq!(raw.len(), 16);
     assert!(
-        raw.iter().all(|cell| cell == "t_region_test"),
+        raw.iter().all(|cell| cell.terrain == "t_region_test"),
         "the generator's own output is the placeholder: {raw:?}"
     );
 
-    let mut cells = raw;
+    // The sweep resolves **terrains**; furniture is this pass's business only after the terrain is final, so the staging test
+    // works on the terrain column alone.
+    let mut cells: Vec<String> = raw.iter().map(|square| square.terrain.clone()).collect();
     let resolved = resolve_chunk_placeholders(&mut cells, &palettes, &mut Rolls::new(7));
     assert_eq!(resolved, 16, "every square needed the second step");
     assert!(cells.iter().all(|cell| cell == "t_grass"), "{cells:?}");

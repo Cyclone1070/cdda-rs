@@ -138,6 +138,7 @@ fn a_generated_chunk_writes_its_ground_and_places_its_items() {
         max_factor: 4.0,
         factor: 4.0,
         neighbours: [None; 4],
+        terrain_furniture: &std::collections::BTreeMap::new(),
         item_group: "forest_test",
         item_chance: 60,
         item_iterations: 1,

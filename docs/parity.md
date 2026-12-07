@@ -16,6 +16,26 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Furniture that follows the ground is rolled in the square's own turn (round 609)
+
+`forest_ground_pass` now answers `ForestSquare { terrain, furniture }` instead of a bare terrain id, and rolls the biome's
+`terrain_furniture` **inside the square's iteration** - right after the terrain it stands on, before the next square's raffle - because that
+is where `set_terrain_dependent_furniture( feature.ter, p )` sits in `src/mapgen_functions.cpp:1175-1181`. The die order is the rule: the
+furniture pick belongs to this square, and a pass that rolled all the furniture after all the terrain would hand the next square's
+raffle the wrong die.
+
+`sim::forest_chunk::generate` writes the pair through `set_terrain` and `set_furniture` (`mapgen_place::place_furniture`), and
+`Finished` answers how many pieces it set. `Chunk` gained the `terrain_furniture` map, so a caller cannot roll furniture for a biome it is
+not generating.
+
+**Two tests pin it**: a `one_in(1)` certainty plus a weighted pick puts `f_shrub` on a `t_grass` square and consumes exactly one extra
+die, and a terrain the data says nothing about spends none. The first test's `one_in(1)` short-circuit (`chance <= 1` answers true
+without rolling, `crates/core-types/src/rng.rs:771-773`) is what makes the count three bits for the square and one for the furniture.
+
+**Declared gap**: `forest_ground_pass_placeholders` (the staging pass) does not roll furniture, because its terrains are placeholders
+that are not the keys the furniture map is written against. It is a staging tool with its own tests, and the resolved pass is the one
+the game uses.
+
 ## The forest chunk has a generator, and it is the join (round 608)
 
 `sim::forest_chunk::generate` is the first production path that joins the content crate's square rules to the store: it takes a

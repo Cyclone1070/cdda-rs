@@ -46,3 +46,38 @@ pub fn drawn_extent(drawn: &[Vec<Option<String>>]) -> (usize, usize) {
     let width = drawn.iter().map(Vec::len).max().unwrap_or(0);
     (width, drawn.len())
 }
+
+/// Writes furniture onto the squares a chunk drew, and answers how many pieces it set.
+///
+/// Reference: `set_terrain_dependent_furniture` (`src/mapgen_functions.cpp:1181`), which runs **inside** the square loop right after
+/// the terrain it stands on, and `map::furn_set` (`src/map.cpp`), which the port writes through [`crate::square::set_furniture`]. Doing this
+/// in a second walk is what the reference itself does over a chunk's squares: the dice have already been spent in the right order, so what
+/// is left is the write.
+pub fn place_furniture(
+    world: &mut World,
+    furniture: &[Vec<Option<String>>],
+    origin: (i32, i32, i32),
+    code_of: &dyn Fn(&str) -> Option<u32>,
+) -> usize {
+    let mut written = 0;
+    for (row, line) in furniture.iter().enumerate() {
+        for (column, piece) in line.iter().enumerate() {
+            let Some(piece) = piece else {
+                continue;
+            };
+            let Some(code) = code_of(piece) else {
+                continue;
+            };
+            let (Some(column), Some(row)) = (offset(column), offset(row)) else {
+                continue;
+            };
+            crate::square::set_furniture(
+                world,
+                (origin.0 + column, origin.1 + row, origin.2),
+                code,
+            );
+            written += 1;
+        }
+    }
+    written
+}

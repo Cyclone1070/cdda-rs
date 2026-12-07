@@ -85,14 +85,16 @@ fn the_ground_pass_produces_a_full_chunk_of_named_ground() {
         // The world dump says what surrounds this square: a road to the north, forest to the east, open ground to the
         // south and forest to the west. The forests own biomes and the other two do not, which is most of the rule.
         [None, biomes.get("forest"), None, biomes.get("forest")],
+        &forest.terrain_furniture,
         &mut rolls,
     );
     assert_eq!(ground.len(), 576, "twenty-four squares a side");
     assert!(
-        ground.iter().all(|id| id.starts_with("t_")),
+        ground.iter().all(|square| square.terrain.starts_with("t_")),
         "every square is a terrain"
     );
-    let kinds: std::collections::BTreeSet<&String> = ground.iter().collect();
+    let kinds: std::collections::BTreeSet<&String> =
+        ground.iter().map(|square| &square.terrain).collect();
     // The chunk is ground plus features now, so the vocabulary is wide: the palettes' kinds, the trees the region's
     // tree palette resolves to, shrubs, undergrowth and the odd fern or trunk.
     assert!(
@@ -140,13 +142,14 @@ fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
         // The world dump says what surrounds this square: a road to the north, forest to the east, open ground to the
         // south and forest to the west. The forests own biomes and the other two do not, which is most of the rule.
         [None, biomes.get("forest"), None, biomes.get("forest")],
+        &forest.terrain_furniture,
         &mut rolls,
     );
     let reference = chunk();
     let agree = ground
         .iter()
         .zip(reference.iter())
-        .filter(|(ours, theirs)| ours == theirs)
+        .filter(|(ours, theirs)| ours.terrain == **theirs)
         .count();
     let _ = OvermapLocation {
         id: String::new(),
@@ -169,8 +172,8 @@ fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
     // densities and palettes is the truer rule, and a lower score from a truer rule is the right trade - the old
     // number was flattered by two neighbours that do not exist.
     let mut counts = std::collections::BTreeMap::new();
-    for id in &ground {
-        *counts.entry(id.clone()).or_insert(0_usize) += 1;
+    for square in &ground {
+        *counts.entry(square.terrain.clone()).or_insert(0_usize) += 1;
     }
     // The dump's rows may run the other way, or from another origin. Before blaming the generator, compare the port's
     // chunk against the reference under every mirror image of the square: if one of them scores far better, the
@@ -201,7 +204,7 @@ fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
                     6 => (23 - ours.1, ours.0),
                     _ => (23 - ours.1, 23 - ours.0),
                 };
-                ground[*index] == reference[(theirs.1 * 24 + theirs.0) as usize]
+                ground[*index].terrain == reference[(theirs.1 * 24 + theirs.0) as usize]
             })
             .count();
         if agrees > best.0 {
@@ -224,7 +227,7 @@ fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
     let first_difference = ground
         .iter()
         .zip(reference.iter())
-        .position(|(ours, theirs)| ours != theirs)
+        .position(|(ours, theirs)| ours.terrain != *theirs)
         .unwrap_or(576);
     eprintln!(
         "the ground pass agrees on {agree} of 576 squares, first difference at square {first_difference} \
@@ -243,7 +246,7 @@ fn the_ground_pass_and_the_reference_agree_on_a_share_of_the_chunk() {
         "the disagreement starts at the first square"
     );
     assert_eq!(
-        ground[0], "t_grass",
+        ground[0].terrain, "t_grass",
         "the port calls the corner square grass"
     );
     assert_eq!(
