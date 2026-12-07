@@ -42,7 +42,10 @@ fn setting_a_liquid_terrain_places_its_water() {
     );
     cdda_sim::singletons::put_rolls(
         &mut world,
-        Rolls::replaying(Recording::parse("int 40 240 100\n").expect("a recording")),
+        Rolls::replaying(
+            Recording::parse("int 0 2147483647 9001\nbits 42\nint 40 240 100\n")
+                .expect("a recording"),
+        ),
     );
     cdda_sim::square::set_terrain(&mut world, (3, 4, 0), WATER_CODE);
     let items = cdda_sim::items_at(&mut world, (3, 4));
@@ -85,7 +88,9 @@ fn a_one_value_range_draws_no_die() {
     );
     cdda_sim::singletons::put_rolls(
         &mut world,
-        Rolls::replaying(Recording::parse("bits 7\n").expect("a recording")),
+        Rolls::replaying(
+            Recording::parse("int 0 2147483647 9003\nbits 44\n").expect("a recording"),
+        ),
     );
     cdda_sim::square::set_terrain(&mut world, (2, 2, 0), WATER_CODE);
     let items = cdda_sim::items_at(&mut world, (2, 2));
@@ -97,8 +102,8 @@ fn a_one_value_range_draws_no_die() {
     let left = cdda_sim::singletons::take_rolls(&mut world).expect("the dice came back");
     assert_eq!(
         left.recording_remaining(),
-        Some(1),
-        "a range of one value asks the dice nothing"
+        Some(0),
+        "the construction's two dice, and nothing for the charge"
     );
 }
 
@@ -114,7 +119,10 @@ fn changing_existing_ground_to_water_still_places_it() {
     );
     cdda_sim::singletons::put_rolls(
         &mut world,
-        Rolls::replaying(Recording::parse("int 40 240 77\n").expect("a recording")),
+        Rolls::replaying(
+            Recording::parse("int 0 2147483647 9002\nbits 43\nint 40 240 77\n")
+                .expect("a recording"),
+        ),
     );
     // Dry first, so the ground exists and the second call takes the other branch.
     cdda_sim::square::set_terrain(&mut world, (5, 6, 0), 1);

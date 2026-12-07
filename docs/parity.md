@@ -16,6 +16,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Building an item now spends the reference's two dice (round 602)
+
+`sim::item_construction::construct` is the port's `item::item` for the two draws every construction makes: `seed = rng(0, i32::MAX)` (`src/item.h:3346`) and the **unconditional** `rng_bits()` of `select_itype_variant` (`src/item.cpp:9872-9886`, `src/weighted_list.h:127-129`). The seed is kept on the item as `ItemSeed`, so a later rule that wants one does not draw again.
+
+**The puddle square now costs what the reference charges it**: `place_liquid_source` builds the item (seed, variant pick) and *then* rolls `rng(40,240)` - three dice, in the reference's order (`src/map.cpp:2279-2281`). A world with no dice builds nothing, which is the port's standing rule for a rule that rolls.
+
+**Variants are not modelled**: no `Kind` carries them, so the bit is spent and the answer is `None`. For the 9,912 measured types that is the reference's own behaviour for all but a handful; the ones that do carry variants get the right stream and an unrecorded choice, and `docs/parity.md` says so rather than pretending.
+
+**A false green, found and closed.** After wiring construction, the focused gate reported *all green* while three `liquid_source` tests were failing. The cause was in `tools/remote_test.py`: it filtered tests by file name (`src/square.rs` → the `square` module), and the rule that broke lives in `liquid_source` and `item_construction`. A `src/` change now runs the **whole changed package's suite** - the same edit re-runs 2,121 tests instead of a handful - and the docstring says why, with this case as the example. This is the second time this round's own receipt caught a gate that under-runs; the lesson is in the script now, not in a memory.
+
+**Mutation:** removing the `rng_bits()` line fails both construction tests (`left: Some(1)` where the recording expected `Some(0)`).
+
 ## Every item construction is two dice, and both are unconditional (round 601)
 
 The three missing draws in the chunk replay were an item being built for a puddle. This round measured **what building an item costs**, so that rule is not guessed.

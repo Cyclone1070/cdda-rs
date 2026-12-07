@@ -249,10 +249,11 @@ SLOW_MODULES = ("eoc_programs",)
 def test_filters(changed: set[str]) -> list[str]:
     """The test modules a change is likely to have touched.
 
-    A file `crates/sim/tests/sim_suite/foo.rs` is the `foo` module of that suite, and `crates/sim/src/foo.rs` is the `foo`
-    module of the library - and in this repository a rule's tests live in a module of the rule's name. The filter is a
-    **superset**, not a guess at one case: a wrong filter runs a few cases too many, never too few, because a change with
-    no recognisable module (a `Cargo.toml`, a helper shared by everything) falls back to the whole package.
+    A file `crates/sim/tests/sim_suite/foo.rs` is the `foo` module of that suite. A file under **`src/`** names no module:
+    the rule it changes is exercised by whatever tests call it, and today's example is `square::set_terrain`, whose rule
+    lives in `liquid_source` and `item_construction`. Filtering a `src/` change by file name therefore **under-runs**, and
+    a gate that under-runs reports green on failing tests - it did, on exactly that change. So a `src/` change runs the
+    whole package's suite (the packages are already the changed set), and only a test file narrows to its own module.
     """
     filters = set()
     for path in changed:
@@ -263,6 +264,9 @@ def test_filters(changed: set[str]) -> list[str]:
             continue
         if not parts[-1].endswith(".rs"):
             continue
+        if parts[2] == "src":
+            # A source change has no module of its own: run the package's whole suite rather than guess which one covers it.
+            return []
         name = parts[-1].removesuffix(".rs")
         if name in ("lib", "main", "mod"):
             continue

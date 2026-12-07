@@ -132,6 +132,7 @@ mod inspect_surface;
 mod inventory;
 mod inventory_eocs;
 mod item_burn;
+mod item_construction;
 mod item_damage;
 mod item_damage_state;
 mod item_data;

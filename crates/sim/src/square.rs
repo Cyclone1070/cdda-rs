@@ -303,17 +303,25 @@ fn place_liquid_source(world: &mut World, square: (i32, i32, i32), code: u32) {
     let Some((kind, (low, high))) = crate::liquid_source::source_at(world, code) else {
         return;
     };
+    // **The item is built before it is put down**: the constructor spends the seed and the variant pick first (`src/item.cpp:311`, `src/item.h:3346`),
+    // and only then is the charge rolled (`src/map.cpp:2280-2281`). A world with no dice cannot build one, so it places nothing.
+    let Some(built) = crate::item_construction::construct(world, kind) else {
+        return;
+    };
     let charges = if low == high {
         low
     } else {
-        let mut dice = crate::singletons::take_rolls(world);
-        let drawn = dice.as_mut().map_or(low, |rolls| rolls.rng(low, high));
-        if let Some(dice) = dice {
-            crate::singletons::put_rolls(world, dice);
-        }
+        let Some(mut dice) = crate::singletons::take_rolls(world) else {
+            return;
+        };
+        let drawn = dice.rng(low, high);
+        crate::singletons::put_rolls(world, dice);
         drawn
     };
-    crate::drop_item_aged(world, (square.0, square.1), kind, charges, 0);
+    let item = crate::drop_item_aged(world, (square.0, square.1), kind, charges, 0);
+    world
+        .entity_mut(item)
+        .insert(crate::item_construction::ItemSeed(built.seed));
 }
 
 /// Writes a square's furniture code onto its furniture, making furniture if the square has none.
