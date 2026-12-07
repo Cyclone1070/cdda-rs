@@ -62,6 +62,17 @@ pub fn border_for(origin: (i32, i32), average_depth: i32) -> [i32; 8] {
     cdda_core_types::overmap::forest_border_depth(corners, average_depth, 1.0)
 }
 
+/// **Which of a tile's four neighbours own a forest biome** - the reference's `adjacent_biomes`, in the order north, east, south,
+/// west (`dat.dir()`).
+///
+/// A neighbour that owns a biome feathers into this chunk with **its own** density and its own ground cover; a neighbour that does
+/// not is open ground, and is not divided by its own depth at all. Which of the two a neighbour is decides how much of the chunk it
+/// claims, so it is answered here rather than guessed at the call site.
+#[must_use]
+pub fn owns_biome(region: &ForestRegion, terrains: [Option<&str>; 4]) -> [bool; 4] {
+    terrains.map(|terrain| terrain.is_some_and(|name| region.biomes.contains_key(name)))
+}
+
 /// **Draws a forest tile**, answering how many squares it wrote, or nothing when the world has no forest settings or no biome for
 /// this terrain.
 ///
@@ -73,6 +84,7 @@ pub fn draw_forest_tile(
     terrain: &str,
     origin: (i32, i32, i32),
     average_depth: i32,
+    neighbours: [Option<&str>; 4],
     spawn_rate: f64,
     code_of: &dyn Fn(&str) -> Option<u32>,
 ) -> Option<usize> {
@@ -86,6 +98,8 @@ pub fn draw_forest_tile(
         crate::singletons::put_rolls(world, dice);
         perimeter
     };
+    // **The neighbours' biomes**, in the reference's order; a neighbour with no biome stays `None` and is open ground.
+    let adjacent = neighbours.map(|terrain| terrain.and_then(|name| region.biomes.get(name)));
     let chunk = crate::forest_chunk::Chunk {
         side: 24,
         perimeter: &perimeter,
@@ -95,7 +109,7 @@ pub fn draw_forest_tile(
         palettes: &region.palettes,
         max_factor: f32::from(i16::try_from(region.max_sparseness).unwrap_or(4)),
         factor: f32::from(i16::try_from(biome.sparseness_adjacency_factor).unwrap_or(3)),
-        neighbours: [None; 4],
+        neighbours: adjacent,
         terrain_furniture: &biome.terrain_furniture,
         item_group: &biome.item_group,
         item_chance: biome.item_group_chance,

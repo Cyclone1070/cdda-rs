@@ -13,6 +13,19 @@ use std::collections::BTreeMap;
 
 const DIRT: u32 = 1;
 
+fn biome(sparseness: i32) -> ForestMapgen {
+    ForestMapgen {
+        terrains: Vec::new(),
+        sparseness_adjacency_factor: sparseness,
+        groundcover: vec![("t_dirt".to_string(), 100)],
+        components: Vec::new(),
+        item_group: String::new(),
+        item_group_chance: 0,
+        item_spawn_iterations: 0,
+        terrain_furniture: BTreeMap::new(),
+    }
+}
+
 fn world() -> World {
     let mut world = World::new();
     set_terrain_codes(&mut world, BTreeMap::from([("t_dirt".to_string(), DIRT)]));
@@ -90,4 +103,44 @@ fn the_border_depths_are_hashed_from_the_tile_s_corners() {
     // it (`crates/core-types/tests/core_types_suite/forest_border.rs`).
     let near_origin = border_for((24, 24), 6);
     assert_eq!(near_origin[1], i32::MAX, "the zero-hash corner saturates");
+}
+
+/// **A neighbour owns a biome only when the region defines one for its terrain** - the reference's `adjacent_biomes`, in the order
+/// north, east, south, west. A neighbour that does not is open ground, and the feathering treats it differently: it is not divided by
+/// its own depth, so the chunk grows towards it.
+#[test]
+fn a_neighbour_owns_a_biome_only_when_the_region_defines_one() {
+    use cdda_sim::forest_mapgen::{ForestRegion, owns_biome};
+    let region = ForestRegion {
+        biomes: BTreeMap::from([
+            ("forest".to_string(), biome(3)),
+            ("forest_thick".to_string(), biome(4)),
+        ]),
+        palettes: BTreeMap::new(),
+        default_groundcover: Vec::new(),
+        max_sparseness: 4,
+    };
+    let ownership = owns_biome(
+        &region,
+        [None, Some("forest_thick"), Some("field"), Some("forest")],
+    );
+    assert_eq!(
+        ownership,
+        [false, true, false, true],
+        "a field and an unset neighbour own nothing"
+    );
+}
+
+/// A forest tile told what surrounds it still draws its whole chunk: the neighbours change **which** ground is chosen, never whether
+/// the chunk is drawn.
+#[test]
+fn a_forest_tile_draws_with_its_neighbours() {
+    let mut world = world();
+    let written = cdda_sim::mapgen_tile::generate_with_neighbours(
+        &mut world,
+        "forest",
+        (0, 0, 0),
+        [None, Some("forest"), Some("field"), None],
+    );
+    assert_eq!(written, Some(576));
 }

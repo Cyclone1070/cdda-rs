@@ -63,7 +63,19 @@ pub fn ensure_drawn(world: &mut World, tile: (i32, i32)) -> bool {
         return false;
     };
     let origin = chunk_origin(tile);
-    if crate::mapgen_tile::generate(world, &terrain, origin).unwrap_or(0) == 0 {
+    // **What surrounds the tile**, in the reference's own order: north, east, south, west (`dat.dir()`). A neighbour whose terrain the
+    // overmap has not set is open ground, which is what the forest's feathering reads as no biome.
+    let neighbours = [
+        crate::overmap::terrain_at(world, (tile.0, tile.1 - 1)).map(str::to_owned),
+        crate::overmap::terrain_at(world, (tile.0 + 1, tile.1)).map(str::to_owned),
+        crate::overmap::terrain_at(world, (tile.0, tile.1 + 1)).map(str::to_owned),
+        crate::overmap::terrain_at(world, (tile.0 - 1, tile.1)).map(str::to_owned),
+    ];
+    let neighbours: [Option<&str>; 4] = neighbours.each_ref().map(|terrain| terrain.as_deref());
+    if crate::mapgen_tile::generate_with_neighbours(world, &terrain, origin, neighbours)
+        .unwrap_or(0)
+        == 0
+    {
         return false;
     }
     let holder = singletons::singleton::<DrawnChunks, TheDrawnChunks>(world);

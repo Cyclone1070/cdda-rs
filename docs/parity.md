@@ -16,6 +16,26 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A forest chunk feathers against what surrounds it (round 612)
+
+The reference's forest generator reads `dat.dir()`: each of the tile's four neighbours either owns a forest biome - and then feathers
+into this chunk with its own density and its own ground cover - or is open ground, and is not divided by its own depth at all.
+Which of the two a neighbour is, is the reference's `adjacent_biomes`, and the port had been passing `[None; 4]` since the generator
+was written.
+
+`forest_mapgen::owns_biome(region, terrains)` is that rule as one function; `draw_forest_tile` takes the four neighbouring terrains,
+resolves them through the region's biomes and hands them to the chunk, and `mapgen_chunks::ensure_drawn` reads them from the overmap
+in the reference's order, north, east, south, west. `mapgen_tile::generate_with_neighbours` is the door: `generate` is the same call
+with nothing around it.
+
+**Tests**: a neighbour owns a biome only when the region defines one for its terrain (a field and an unset neighbour own none), and a
+forest tile told what surrounds it still draws its whole chunk - the neighbours change *which* ground is chosen, never whether the
+chunk exists.
+
+**Declared gap**: the neighbours' *effect* on the drawn terrain is not pinned by a test yet - a one-biome region with uniform ground
+cover cannot tell the two cases apart, and the honest gate for it is a chunk diff against the reference, which needs the item
+placement and the palette chains to line up first.
+
 ## The forest chunk's border is hashed from its own corners (round 611)
 
 `draw_forest_tile` used a constant border - eight depths at six - while it waited for the caller to say what surrounded the tile. That

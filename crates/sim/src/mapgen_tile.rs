@@ -17,6 +17,20 @@ use crate::mapgen_update::{Mapgens, TheMapgens};
 /// draw is `rng( 1, total )` walking the weights in order, which is what `weighted_list::pick` does (`weighted_list.h`), so the port does the same rather than scaling a
 /// float - the two agree on every seed, which is what makes an oracle replay of this rule possible at all.
 pub fn generate(world: &mut World, terrain: &str, origin: (i32, i32, i32)) -> Option<usize> {
+    generate_with_neighbours(world, terrain, origin, [None; 4])
+}
+
+/// [`generate`], told **what surrounds the tile**: the four neighbouring overmap terrains in the reference's order, north, east,
+/// south, west.
+///
+/// The reference carries them in `mapgendata` and every builtin generator may read them (`dat.t_nesw()`); the forest's feathering is
+/// the one that does, because a neighbouring forest pulls its own density into this chunk.
+pub fn generate_with_neighbours(
+    world: &mut World,
+    terrain: &str,
+    origin: (i32, i32, i32),
+    neighbours: [Option<&str>; 4],
+) -> Option<usize> {
     // **A builtin mapgen comes first**, which is the reference's dispatch (`mapgen::load_and_generate` asks
     // `oter_type_t::get_builtin_mapgen()` before it looks for a JSON mapgen): a forest tile is drawn by `mapgen_forest`, not by data.
     // The border depths are the reference's own fallback set - eight corners at the chunk's average and a spread of six - because a
@@ -27,9 +41,9 @@ pub fn generate(world: &mut World, terrain: &str, origin: (i32, i32, i32)) -> Op
     {
         let codes = crate::mapgen_update::codes(world);
         let code_of = |name: &str| codes.get(name).copied();
-        if let Some(written) =
-            crate::forest_mapgen::draw_forest_tile(world, terrain, origin, 6, 1.0, &code_of)
-        {
+        if let Some(written) = crate::forest_mapgen::draw_forest_tile(
+            world, terrain, origin, 6, neighbours, 1.0, &code_of,
+        ) {
             return Some(written);
         }
     }
