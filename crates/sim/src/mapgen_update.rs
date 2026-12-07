@@ -2471,3 +2471,23 @@ pub fn census(world: &World) -> usize {
         .and_then(|holder| world.get::<Mapgens>(holder))
         .map_or(0, |mapgens| mapgens.0.len())
 }
+
+/// The whole name-to-number table, copied out so a generator can hold it while it writes the world.
+#[must_use]
+pub fn codes(world: &World) -> BTreeMap<String, u32> {
+    crate::singletons::holder::<TheTerrainCodes>(world)
+        .and_then(|holder| world.get::<TerrainCodes>(holder))
+        .map(|codes| codes.0.clone())
+        .unwrap_or_default()
+}
+
+/// The number the loader calls a terrain, or nothing when it has never seen the name.
+///
+/// The reverse of [`TerrainCodes`], for a generator that draws names and writes squares: the forest generator knows terrain ids, and a
+/// square holds a code.
+#[must_use]
+pub fn code_of(world: &World, name: &str) -> Option<u32> {
+    let holder = crate::singletons::holder::<TheTerrainCodes>(world)?;
+    let codes = world.get::<TerrainCodes>(holder)?;
+    codes.0.get(name).copied()
+}

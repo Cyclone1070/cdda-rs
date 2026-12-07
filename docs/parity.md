@@ -16,6 +16,25 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A forest tile is drawn by the builtin generator, and the region's settings load (round 610)
+
+`mapgen_tile::generate` now asks the world's forest settings first - the reference's dispatch: `mapgen::load_and_generate` checks
+`oter_type_t::get_builtin_mapgen()` before it looks for a JSON mapgen, and a forest answers `mapgen_forest`. The settings live in one
+component on one entity (`sim::forest_mapgen::{ForestRegion, TheForestRegion}`), and the CLI reads them from the real
+`regional_map_settings.json` and installs them before anything is drawn, so the neighbourhood draw now generates forest.
+
+**Two things the real data taught, both caught by the test**: the region defines **three** biomes (`forest`, `forest_thick`,
+`forest_water`), not the seven-plus the summary guessed, and the palettes are `region_terrain_and_furniture.terrain` with
+`default_groundcover` a **weighted list of palette names** (`[["t_region_groundcover", 1]]`) rather than of terrains. The first
+reader looked for a `region_settings` wrapper the data does not use in that file and would have loaded nothing at all.
+
+**Tests**: a forest tile drawn with a one-biome region writes 576 squares and the ground cover reaches the corners; a world with no
+settings draws nothing and says so; and the real data loads three biomes, a non-empty palette table and a default ground cover
+(`crates/cli/src/lib.rs`'s `forest_region_tests`).
+
+**Still open**: the border depths are a fixed eight-at-six fallback, because `mapgen_chunks` draws a tile without telling the
+generator what surrounds it. Reading the four neighbours' sparseness is the next piece, and it changes the dice.
+
 ## Furniture that follows the ground is rolled in the square's own turn (round 609)
 
 `forest_ground_pass` now answers `ForestSquare { terrain, furniture }` instead of a bare terrain id, and rolls the biome's

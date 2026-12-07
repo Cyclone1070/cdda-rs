@@ -28,6 +28,7 @@ pub mod field_spread;
 pub mod field_table;
 pub mod flag_registry;
 pub mod forest_chunk;
+pub mod forest_mapgen;
 pub mod item_construction;
 pub mod liquid_source;
 pub mod map_items;
