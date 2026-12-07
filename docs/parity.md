@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The collision list, and the damage list that lied (round 592)
+
+**The pair list was right all along, and the recording was measuring the wrong thing.** The impact dump now carries two new lists: `collisions` - what `vehicle::collision` found, entry by entry, with the part and target part - and `resolved` - what `vehicle_vehicle_collision` did with each entry, captured where the damage is applied, with the part the armour lookup started from, the part it resolved to, and the share.
+
+The fast head-on's collision list is **three entries**: 30→37, 33→77, 36→32. The port's own walk produces exactly those three, in that order. The damaged parts the reference resolves are **30, 33, 36**, and the port damages exactly those - the set assertion is `assert_eq!`, part for part.
+
+**So why did `mover_damage` say 32, 35, 36?** Because it compares hit points by **index** against a snapshot taken before the move, and the move rebuilds the hull's fake parts: the list shifts under the comparison, and the three entries it reports are not the three parts that were hit. The `resolved` list is the truth because it is captured where the damage lands. The exact-count gate of rounds 588-589 was right by accident, and the set gate replaces it.
+
+**And the deduplication I wrote in round 591 was wrong**: `coll_parts_cnt++` runs **per collision entry**, not per part, so a part that meets the other hull on two squares is damaged twice and the share is the blow divided by the number of entries. Reverted, with the reference's line named.
+
 ## The edge copies, and why they do not yet join the crash (round 591)
 
 `vehicle::refresh` builds **fake parts** for a hull: a copy of an obstacle one square to its side, so a crash, a sight line or a curtain treats the hull's edge as solid (`vehicle::add_fake_part`, `get_edge_info`; `vehicle.cpp:6813-6855`, `6895-6945`). The reference's car therefore has **91 parts where its blueprint has 79** - the last twelve are copies, and they are why the impact recording's part indices run past the blueprint's.

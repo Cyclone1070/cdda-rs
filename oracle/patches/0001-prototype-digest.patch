@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-04 07:59:09
-@@ -0,0 +1,10211 @@
++++ oracle/src/src/harness.cpp	2026-12-07 16:55:20
+@@ -0,0 +1,10232 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -515,6 +515,14 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        return e.mod_data;
 +    }
 +};
++
++// **The collision list the reference's last `vehicle::collision` call found.** Defined in `vehicle_move.cpp`, filled there for the harness's eyes only, and read by
++// `--dump-vehicle-impact`; declared at global scope because that is where the definition lives.
++extern std::vector<int> harness_hit_parts;
++extern std::vector<int> harness_hit_targets;
++extern std::vector<int> harness_hit_imps;
++extern std::vector<int> harness_hit_types;
++extern std::vector<int> harness_damage;
 +
 +namespace harness
 +{
@@ -2401,6 +2409,19 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                              entry.first, entry.second, after );
 +                first = false;
 +            }
++        }
++        std::fprintf( out, "],\"resolved\":[" );
++        for( size_t index = 0; index + 4 < harness_damage.size(); index += 5 ) {
++            std::fprintf( out,
++                          "%s{\"part\":%d,\"armour\":%d,\"target_part\":%d,\"target_armour\":%d,\"share\":%d}",
++                          index == 0 ? "" : ",", harness_damage[index], harness_damage[index + 1],
++                          harness_damage[index + 2], harness_damage[index + 3], harness_damage[index + 4] );
++        }
++        std::fprintf( out, "],\"collisions\":[" );
++        for( size_t index = 0; index < harness_hit_parts.size(); index++ ) {
++            std::fprintf( out, "%s{\"part\":%d,\"target_part\":%d,\"imp\":%d,\"type\":%d}",
++                          index == 0 ? "" : ",", harness_hit_parts[index], harness_hit_targets[index],
++                          harness_hit_imps[index], harness_hit_types[index] );
 +        }
 +        std::fprintf( out, "],\"target_damage\":[");
 +        first = true;
@@ -14318,11 +14339,36 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
          }
 diff -ruN references/Cataclysm-DDA/src/map.cpp oracle/src/src/map.cpp
 --- references/Cataclysm-DDA/src/map.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/map.cpp	2026-11-18 16:40:50
-@@ -4237,6 +4237,32 @@
++++ oracle/src/src/map.cpp	2026-12-07 16:55:20
+@@ -1,5 +1,9 @@
+ #include "map.h"
+ 
++// **The harness's read-only view of `vehicle_vehicle_collision`**: for each collision, the part the armour lookup started from, the part it resolved to, the same for the
++// target hull, and the share the mover took. Five ints per collision; declared `extern` in `harness.cpp` and read by `--dump-vehicle-impact`.
++std::vector<int> harness_damage;
++
+ #include <algorithm>
+ #include <array>
+ #include <climits>
+@@ -1186,6 +1190,13 @@
+             target_parm = target_part;
+         }
+ 
++        // **Harness capture, read-only**: which part each collision resolved to after the armour lookup, and the share it took.
++        harness_damage.push_back( coll_part );
++        harness_damage.push_back( coll_parm );
++        harness_damage.push_back( target_part );
++        harness_damage.push_back( target_parm );
++        harness_damage.push_back( static_cast<int>( dmg1_part ) );
++
+         epicenter1 += veh.part( coll_parm ).mount;
+         veh.damage( *this, coll_parm, dmg1_part, damage_bash );
+ 
+@@ -4236,6 +4247,32 @@
+                        soundfxid, soundfxvariant );
      }
  }
- 
++
 +#ifdef CATA_HARNESS
 +bash_params map::harness_bash( const tripoint_bub_ms &p, bash_params params )
 +{
@@ -14348,10 +14394,9 @@ diff -ruN references/Cataclysm-DDA/src/map.cpp oracle/src/src/map.cpp
 +    return params;
 +}
 +#endif
-+
+ 
  bash_params map::bash( const tripoint_bub_ms &p, const int str,
                         bool silent, bool destroy, bool bash_floor,
-                        const vehicle *bashing_vehicle, bool repair_missing_ground )
 diff -ruN references/Cataclysm-DDA/src/map.h oracle/src/src/map.h
 --- references/Cataclysm-DDA/src/map.h	2026-10-19 18:15:04
 +++ oracle/src/src/map.h	2026-11-18 16:40:50
@@ -15351,8 +15396,41 @@ diff -ruN references/Cataclysm-DDA/src/trap.h oracle/src/src/trap.h
          std::vector<effect_on_condition_id> eocs;
 diff -ruN references/Cataclysm-DDA/src/vehicle_move.cpp oracle/src/src/vehicle_move.cpp
 --- references/Cataclysm-DDA/src/vehicle_move.cpp	2026-10-19 18:15:06
-+++ oracle/src/src/vehicle_move.cpp	2026-11-18 16:40:50
-@@ -1228,6 +1228,12 @@
++++ oracle/src/src/vehicle_move.cpp	2026-12-07 16:26:18
+@@ -1,5 +1,12 @@
+ #include "vehicle.h" // IWYU pragma: associated
+ 
++// **The harness's read-only view of the last collision list**, filled at the end of `vehicle::collision` and read by `--dump-vehicle-impact`. Declared `extern` in
++// `harness.cpp`; nothing in the reference reads them.
++std::vector<int> harness_hit_parts;
++std::vector<int> harness_hit_targets;
++std::vector<int> harness_hit_imps;
++std::vector<int> harness_hit_types;
++
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
+@@ -818,6 +825,19 @@
+         return true;
+     }
+ 
++    // **Harness capture, read-only.** Every collision this call found, so the impact recording can carry the pair list the port has to reproduce. Nothing here changes
++    // what the rule decides or in what order; it only copies what `colls` already holds.
++    harness_hit_parts.clear();
++    harness_hit_targets.clear();
++    harness_hit_imps.clear();
++    harness_hit_types.clear();
++    for( const veh_collision &coll : colls ) {
++        harness_hit_parts.push_back( coll.part );
++        harness_hit_targets.push_back( coll.target_part );
++        harness_hit_imps.push_back( coll.imp );
++        harness_hit_types.push_back( static_cast<int>( coll.type ) );
++    }
++
+     return !colls.empty();
+ }
+ 
+@@ -1228,6 +1248,12 @@
      }
  
      ret.imp = part_dmg;

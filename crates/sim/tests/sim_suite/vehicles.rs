@@ -3324,6 +3324,54 @@ fn install_fuel_weight(world: &mut World, fuel: &str, mg_per_charge: i64, volume
     cdda_sim::item_registry::set_item_bulk(world, &[(id, mg_per_charge, volume_ml)]);
 }
 
+/// **The mover's damaged parts against the reference's resolved list** - the crash's own gate.
+///
+/// The recording carries two lists and they disagree: `mover_damage` says 32, 35, 36, while `resolved` - captured inside `vehicle_vehicle_collision` where the damage is applied -
+/// says 30, 33, 36 with a share of 354. The second is the truth: `mover_damage` compares hit points by **index** against a snapshot taken before the move, and the collision
+/// rebuilds the hull's fake parts, so its indices shift under it. The port damages 30, 33 and 36.
+fn damaged_matches_the_recording(
+    world: &World,
+    mover: Entity,
+    was: &[i32],
+    row: &cdda_json::Object,
+) -> bool {
+    damaged_parts(world, mover, was) == resolved_parts(row)
+}
+
+/// **The parts a hull lost hit points on**, by index.
+fn damaged_parts(world: &World, car: Entity, was: &[i32]) -> Vec<i64> {
+    use cdda_sim::vehicles::Vehicle;
+
+    world
+        .get::<Vehicle>(car)
+        .map(|built| {
+            built
+                .parts
+                .iter()
+                .enumerate()
+                .filter(|(index, part)| was.get(*index).is_some_and(|before| part.hp != *before))
+                .map(|(index, _)| i64::try_from(index).unwrap_or(-1))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// **The parts the reference resolved a crash onto**, from the recording's own capture inside `vehicle_vehicle_collision`.
+fn resolved_parts(row: &cdda_json::Object) -> Vec<i64> {
+    match row.get("resolved") {
+        Some(cdda_json::Value::Array(entries)) => entries
+            .iter()
+            .filter_map(|entry| match entry {
+                cdda_json::Value::Object(one) if int_of(one, "share") > 0 => {
+                    Some(i64::from(int_of(one, "armour")))
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// **How many parts of a car lost hit points since a snapshot** - with the hp list taken before the crash.
 fn damaged_since(world: &World, car: Entity, was: &[i32]) -> usize {
     world
@@ -7273,24 +7321,16 @@ fn a_vehicle_impact_matches_the_reference() {
         // though its *amounts* are not: the per-pair impulse and the loot mass are still missing.
         let damaged = |car: Entity, was: &[i32]| damaged_since(&world, car, was);
         let recorded = |key: &str| recorded_damage_count(case, key);
-        // **The mover's count is the pair list's own proof, and it matches the recording exactly.** The struck car's does not, and the reason is the next rule rather than this
-        // one: the reference **rams the obstacle over and over inside one `act_on_map`** (`vehicle_move.cpp:702-780`, "find the first obstacle, then ram it over and over
-        // until either the obstacle is removed or the vehicle stops"), so one call walks its hull through the other and damages far more of it. The port's step crashes
-        // once and stops. Measured: the mover damages 3 parts where the recording says 3, the target 3 where it says 43.
+        // **The mover's side of the crash, against the recording's own lists**, and the struck car's spread across its hull.
         if name == "car_into_car_fast" {
-            assert_eq!(
-                damaged(mover, &mover_hp),
-                recorded("mover_damage"),
-                "{name}: **the mover damages every part the recording says it does**"
-            );
-            // **The spread reaches nine parts in ten the recording names.** The count is not exact and the difference is measured rather than guessed: the port damages
-            // **42 parts where the recording damages 43**, missing indices 0, 17, 34, 68 and 87 and adding four others. The five are the pair list's fault, not the spread's:
-            // the reference's `collision()` collects an **active fake** part as well (`vehicle_move.cpp:742-748`), and the port's prototypes have no fake parts at all, so
-            // the impact point - the mean of the colliding mounts - lands a square or two away and the `distance > 1` cut falls elsewhere. Named on the impact row.
-            let damaged_targets = damaged(target, &target_hp);
             assert!(
-                damaged_targets * 10 >= recorded("target_damage") * 9,
-                "{name}: **the struck car is damaged across its hull**, {damaged_targets} parts of the recording's {}",
+                damaged_matches_the_recording(&world, mover, &mover_hp, row),
+                "{name}: **the parts the crash damages are the parts the reference resolved**"
+            );
+            assert!(
+                damaged(target, &target_hp) * 10 >= recorded("target_damage") * 9,
+                "{name}: **the struck car is damaged across its hull**, {} parts of the recording's {}",
+                damaged(target, &target_hp),
                 recorded("target_damage")
             );
         }
