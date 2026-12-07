@@ -233,6 +233,13 @@ fn resolve_pseudo_terrains(
     for (index, name) in names.iter().enumerate() {
         let index = i32::try_from(index).unwrap_or(0);
         let (x, y) = (index % side_i32, index / side_i32);
+        // **A square that resolved to itself is left alone**, which is the reference's own guard: `if( tid_after != tid_before )`
+        // (`src/mapgen_functions.cpp:2253`). Writing it anyway is not inert - `set_terrain` places the square's liquid, so a square
+        // that becomes itself would hold its puddle twice.
+        let before = crate::square::terrain_id_at(world, (origin.0 + x, origin.1 + y, origin.2));
+        if before.as_deref() == Some(name.as_str()) {
+            continue;
+        }
         if let Some(code) = code_of(name) {
             crate::square::set_terrain(world, (origin.0 + x, origin.1 + y, origin.2), code);
         }

@@ -286,3 +286,59 @@ fn the_chunk_places_its_item_group_after_the_squares() {
         "one item entity carries a seed"
     );
 }
+
+/// **A square the sweep resolves to itself is not written again**, which is the reference's own guard - `if( tid_after != tid_before )`
+/// (`src/mapgen_functions.cpp:2253`). Writing it anyway is not inert: `set_terrain` places the square's liquid, so a puddle that resolves to
+/// itself would hold its water twice.
+#[test]
+fn the_sweep_does_not_rewrite_a_square_that_resolves_to_itself() {
+    let mut world = world();
+    cdda_sim::mapgen_update::set_terrain_codes(
+        &mut world,
+        BTreeMap::from([
+            ("t_dirt".to_string(), DIRT),
+            ("t_puddle".to_string(), PUDDLE),
+        ]),
+    );
+    let ground = vec![("t_puddle".to_string(), 100)];
+    let chunk = cdda_sim::forest_chunk::Chunk {
+        side: 2,
+        perimeter: &[1; 8],
+        groundcover: &ground,
+        default_groundcover: &ground,
+        components: &[],
+        // No palettes at all: nothing to resolve, so every square is already what it is.
+        palettes: &BTreeMap::new(),
+        max_factor: 4.0,
+        factor: 4.0,
+        neighbours: [None; 4],
+        terrain_furniture: &std::collections::BTreeMap::new(),
+        item_group: "forest_test",
+        item_chance: 0,
+        item_iterations: 0,
+    };
+    cdda_sim::singletons::put_rolls(&mut world, Rolls::new(7));
+    let finished =
+        cdda_sim::forest_chunk::generate(&mut world, &chunk, (0, 0, 0), &puddle_codes, 1.0);
+    assert_eq!(finished.squares, 4, "every square is drawn");
+    assert_eq!(
+        finished.resolved, 0,
+        "and none of them had anything to resolve"
+    );
+    // One water per square from `set_terrain`, and **not** a second from the sweep.
+    let mut query = world.query::<&cdda_sim::item_construction::ItemSeed>();
+    assert_eq!(
+        query.iter(&world).count(),
+        4,
+        "a puddle holds its water once, not once per write"
+    );
+}
+
+/// The codes for the guard test: plain ground and the puddle that provides water.
+fn puddle_codes(name: &str) -> Option<u32> {
+    match name {
+        "t_dirt" => Some(DIRT),
+        "t_puddle" => Some(PUDDLE),
+        _ => None,
+    }
+}

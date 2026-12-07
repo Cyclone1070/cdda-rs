@@ -317,10 +317,18 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
     );
     // **The sweep the game runs**, in the same place: the pass draws pseudo terrains and the region resolves them afterwards
     // (`src/mapgen.cpp:6020`), so a comparison against the reference's chunk compares the resolved chunk.
-    let mut names: Vec<String> = ground.iter().map(|square| square.terrain.clone()).collect();
+    // **In the map's own order, which is not the pass's.** The pass walks columns (`for x { for y {`), and the sweep walks the chunk the way
+    // the map stores it - rows, `for y { for x {` (`map::points_on_zlevel`). Resolving in the pass's order gives every square after the
+    // first the die that belonged to a different square, which is a difference the dice make and not the rules.
+    let mut order: Vec<usize> = (0..ground.len()).collect();
+    order.sort_by_key(|index| (index % 24, index / 24));
+    let mut names: Vec<String> = order
+        .iter()
+        .map(|index| ground[*index].terrain.clone())
+        .collect();
     let resolved = resolve_chunk_placeholders(&mut names, &palettes, &mut rolls);
-    for (square, name) in ground.iter_mut().zip(names) {
-        square.terrain = name;
+    for (name, index) in names.into_iter().zip(order) {
+        ground[index].terrain = name;
     }
     assert!(resolved > 0, "the chunk was drawn with pseudo terrains");
     ground

@@ -16,6 +16,24 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The sweep leaves a square that resolves to itself alone (round 618)
+
+The regional sweep wrote **every** square back through `set_terrain`, including the squares it had not changed. That is not inert:
+`set_terrain` places the square's liquid, so a puddle that resolves to itself would hold its water twice. The reference guards the write -
+`if( tid_after != tid_before )` (`src/mapgen_functions.cpp:2253`) - and the port now guards it the same way.
+
+**Test**: a 2x2 chunk of puddles with no palettes at all reports `resolved == 0` and the world holds exactly **four** item entities, one
+water per square - not eight.
+
+**Also corrected**: the chunk-diff test resolved its pseudo terrains in the **pass's** order (columns, `for x { for y {`) where the map
+sweeps in its own order (rows, `for y { for x {`, `map::points_on_zlevel`). The pipeline the test measures is now the pipeline the game
+runs. The measured agreement with the reference chunk is **307 of 576**, unchanged within noise - so that order is not where the remaining
+divergence lives, which is worth knowing before looking for it again.
+
+**Where it does live**: square zero already disagrees - `t_grass` against `t_forestfloor` - and both are entries of the *same* palette, so the
+ground raffle's ticket is right and the palette pick lands elsewhere. The next probe is the ticket-by-ticket comparison against
+`corpus/overmap/reference-forest-ground-trace.txt`, which the port can already compute but does not yet emit.
+
 ## A chunk places its items, and they are real entities (round 617)
 
 The forest chunk drew terrain and furniture, and the item group at its tail was **decided but never spawned** - a count of decisions cannot
