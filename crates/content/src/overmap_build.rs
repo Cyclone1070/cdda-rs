@@ -318,14 +318,29 @@ pub fn forest_terrain_furniture_pass(
             furniture.push(None);
             continue;
         };
-        if !rolls.one_in(chance) {
-            furniture.push(None);
-            continue;
-        }
-        let entries = WeightedList::from_entries(list.iter().cloned());
-        furniture.push(entries.pick(rolls).cloned());
+        furniture.push(forest_terrain_furniture_for(chance, list, rolls));
     }
     furniture
+}
+
+/// **One square's terrain-dependent furniture**, which is the roll the reference makes immediately after it sets the square's terrain.
+///
+/// Reference: `set_terrain_dependent_furniture` (`mapgen_functions.cpp:1094-1116`), called inside the square loop right after `ter_set` and `furn_set`:
+/// `if( one_in( tdf.chance ) ) { fid = tdf.furniture.pick(); furn_set( p, *fid ); }`. The order matters - the ground raffle for the **next** square comes
+/// after this one - so a caller that runs the furniture for a whole chunk afterwards is one die per square behind wherever a biome has an entry.
+///
+/// `chance` and `list` are what [`terrain_dependent_furniture_roll`] answers: a weighted list whose total is above zero, and the chance out of that many.
+#[must_use]
+pub fn forest_terrain_furniture_for(
+    chance: i32,
+    list: &[(String, i32)],
+    rolls: &mut Rolls,
+) -> Option<String> {
+    if !rolls.one_in(chance) {
+        return None;
+    }
+    let entries = WeightedList::from_entries(list.to_vec());
+    entries.pick(rolls).cloned()
 }
 
 /// **How far a building stands from its town's middle, as the percentage the bin is chosen by.**

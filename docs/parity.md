@@ -16,6 +16,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The chunk replay's drift is three draws, not one per square (round 598)
+
+The pipeline test's ignore message said the stream desynchronised after **31 squares** on item spawning. Both halves of that were stale, and this round replaced them with measurements.
+
+**Where it actually stops:** replaying from the recording's first line, the port reaches square **(10,10)** at draw **1425**. The reference's own `CDDA_MAP_TRACE_FEATURE` line for that square carries its global `first_draw_of_square`, 3,123,772, which maps to offset **1428** from the chunk's first square - so the port has missed **three dice in 250 squares**, not one per square. The reference's next draw at that point is `rng( 0, INT_MAX )`.
+
+That die is the one an item group's charge takes when a **zero-volume item goes into a container** (`item_group.cpp:575-596` against `item::charges_per_volume`, `item.cpp:1391-1416`): rounds 594-597 built exactly that path, and it is now correct and reachable - but it does not explain the position, because `mapgen_forest` places items **once, after all 576 squares** (`mapgen_functions.cpp:1202-1205`), and the port is at square 250 when the recording asks for it.
+
+**One hypothesis tested and killed:** the reference calls `set_terrain_dependent_furniture` per square (`mapgen_functions.cpp:1094-1116`), and a port that ran that pass over the whole chunk afterwards would be one die behind per square. It is not the answer here: `forest_thick` has **no `terrain_furniture` at all**, so the rule draws nothing for this chunk. The roll is now a single-square function (`forest_terrain_furniture_for`) shared by the chunk pass and the pipeline, so the order is right whether or not a biome has entries.
+
+**What the three draws belong to is not known, and the ignore message says so** rather than repeating a guess.
+
 ## The capacity is measured, and the full-range die is asked for (round 597)
 
 `sim::item_groups::draw_at_rate` now supplies a **real** capacity: `item_registry::capacity_charges( world, container, item )` resolves both names in the registry, takes the container's total pocket volume (`item::get_total_capacity`) and divides it by the item's own volume (`item::charges_per_volume`, `item.cpp:1391-1416`). A **zero-volume** item answers the reference's `INFINITE_CHARGES`, and an unknown name answers **-1**, the reference's "not measured" - not zero, which would claim the container holds nothing.

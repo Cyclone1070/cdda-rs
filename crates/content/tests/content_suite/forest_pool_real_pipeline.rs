@@ -38,11 +38,15 @@ const FACTOR: f32 = 4.0;
 const TICKETS: [i32; 6] = [0, 1, 2, 3, -1, -2];
 
 #[test]
-#[ignore = "the stream desynchronises on the reference's **item spawning**: a forest square that places a feature also \
-            rolls for the biome's item group, and building an item draws a full-range int that the port has no rule for \
-            because it places no items at all. Traced to its caller - `item::item()` during item group spawning - after 31 \
-            squares replayed exactly, so the pipeline is sound and the gap is a missing feature rather than an arithmetic \
-            error."]
+#[ignore = "**the drift is three draws over 250 squares, and it is measured.** Replaying from the recording's first line, the port \
+            reaches square (10,10) at draw 1425 where the reference's own `first_draw_of_square` for that square is 3,123,772 - \
+            which is three draws after the port's position, so the port has **missed three dice** by then, not one per square. The \
+            reference's next draw at that point is `rng( 0, INT_MAX )`, the die an item group's charge takes when a zero-volume item \
+            goes into a container (`item_group.cpp:575-596` against `item::charges_per_volume`), so the missing rules are item \
+            constructions - but `mapgen_forest` places items only once, after all 576 squares (`mapgen_functions.cpp:1202-1205`), and \
+            that is not where the port is. What the three draws belong to is **not yet known**; the terrain-dependent furniture roll \
+            cannot be it, because `forest_thick` has no `terrain_furniture` at all, and the port now makes that roll per square anyway \
+            (`forest_terrain_furniture_for`)."]
 fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced() {
     // The second decision of a square. Every neighbour here is the same dense forest, so whichever ticket wins, the layer
     // that answers it is the same one - and the port has to land on the same terrain the reference recorded, or on nothing
