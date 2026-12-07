@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The charges an item group rolls (round 594)
+
+A picked entry may set the charges its item carries, and the reference rolls for them (`Single_item_creator::create`, `item_group.cpp:575-596`). The port drew the item and its count and **never made that die**, which is one of the ways its stream slides past the reference's.
+
+`item_group_draw::charges_to_roll` is now the range with the reference's six clamps, in its order: an entry setting neither bound rolls nothing; an unset minimum is zero; an unset maximum is the **container's** capacity; a maximum above the capacity is the capacity; a minimum above the maximum is the maximum. `Entry::Item` carries the data's `charges` too, so the ranges are read rather than assumed.
+
+**The last case is the one the chunk replay hit**: a zero-volume item in a container answers `INFINITE_CHARGES` for its capacity (`item::charges_per_volume`, `item.cpp:1391-1416`), so the reference rolls `rng( 0, 2147483647 )` there - the full-range die that stopped the pipeline after 31 squares. The test pins it.
+
+**Declared, not wired:** the range is ported but nothing rolls it yet, because the clamp needs the **container model** (`container-item` and its capacity) and the port does not carry containers. Without it the entry's unset maximum is unknown, and guessing the bound would make the port draw a die the reference did not - the exact failure this round is trying to remove. The ledger in `tools/check_dead_rules.py` names it.
+
 ## Why the chunk replay stops at square 31, answered with a stack (round 593)
 
 The P9 pipeline test stops after **31 squares**, on a draw the port cannot make: a **full-range `rng(0, INT_MAX)`** inside an item construction, from `item_group`'s placement of a forest square's loot. The port places no items at all, so it never rolls there and its stream slides.

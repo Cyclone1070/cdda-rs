@@ -110,6 +110,7 @@ fn a_group_contains_what_its_tree_produces() {
         id: id.to_owned(),
         probability: 100,
         count: (1, 1),
+        charges: (-1, -1),
         event: None,
     };
     let group = |id: &str| cdda_content::item_group_draw::Entry::Group {

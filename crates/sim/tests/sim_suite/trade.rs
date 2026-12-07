@@ -184,6 +184,7 @@ fn a_shop_refuses_what_its_untrusted_shelf_names() {
         id: id.to_owned(),
         probability: 100,
         count: (1, 1),
+        charges: (-1, -1),
         event: None,
     };
     definitions.insert(
@@ -300,6 +301,7 @@ fn a_shop_world() -> World {
         id: id.to_owned(),
         probability: 100,
         count: (1, 1),
+        charges: (-1, -1),
         event: None,
     };
     let mut definitions = std::collections::BTreeMap::new();

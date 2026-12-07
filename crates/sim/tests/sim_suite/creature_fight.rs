@@ -4094,6 +4094,7 @@ fn a_body_drops_what_its_group_says() {
                 id: "rag".to_owned(),
                 probability: 100,
                 count: (1, 1),
+                charges: (-1, -1),
                 event: None,
             }],
         },

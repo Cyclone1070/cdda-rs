@@ -23,6 +23,8 @@ pub enum Entry {
         probability: i32,
         /// How few and how many.
         count: (i32, i32),
+        /// The charges the reference rolls for this item, as the data writes them: `[ -1, -1 ]` means the entry sets none.
+        charges: (i32, i32),
         /// The holiday this entry belongs to, when it belongs to one (`Item_spawn_data::event`).
         ///
         /// A holiday entry carries two probabilities: its raw weight, which it keeps in the distribution's total, and its
@@ -52,12 +54,14 @@ impl Entry {
             Self::Item {
                 id,
                 count,
+                charges,
                 event,
                 probability: _,
             } => Self::Item {
                 id,
                 probability: weight,
                 count,
+                charges,
                 event,
             },
             Self::Group {
@@ -208,6 +212,63 @@ fn count_range(object: &Object) -> (i32, i32) {
     (low, high.max(low))
 }
 
+/// **The charges range the data writes for an entry.** A single number is a range of one; a pair is `[min, max]`; a missing one is `[-1, -1]`, which the reference
+/// reads as "the entry sets none" rather than as zero charges.
+fn charges_range(object: &Object) -> (i32, i32) {
+    let read = |value: Option<&Value>| match value {
+        Some(Value::Int(number)) => i32::try_from(*number).unwrap_or(-1),
+        Some(Value::Array(pair)) => match pair.first() {
+            Some(Value::Int(number)) => i32::try_from(*number).unwrap_or(-1),
+            _ => -1,
+        },
+        _ => -1,
+    };
+    let low = read(object.get("charges"));
+    let high = match object.get("charges") {
+        Some(Value::Array(pair)) => match pair.get(1) {
+            Some(Value::Int(number)) => i32::try_from(*number).unwrap_or(low),
+            _ => low,
+        },
+        _ => low,
+    };
+    (low, high.max(low))
+}
+
+/// **The charges a picked item rolls, if it rolls any.**
+///
+/// Reference: `Single_item_creator::create` (`src/item_group.cpp:575-596`), with the clamps in the reference's own order:
+/// 1. an entry that sets neither bound rolls nothing at all (`charges_not_set`), so the item keeps its own default;
+/// 2. an unset **min** is zero;
+/// 3. an unset **max** is the container's capacity;
+/// 4. a min of -1 with a max set becomes zero;
+/// 5. a max above the capacity is the capacity - and an unset max with a min other than one is too;
+/// 6. a min above the max is the max.
+///
+/// A **zero-volume** item in a container answers `INFINITE_CHARGES` for its capacity (`item::charges_per_volume`, `item.cpp:1391-1416`), which is why one forest
+/// square's loot rolls `rng( 0, 2147483647 )` - the full-range draw that desynchronised the chunk replay.
+#[must_use]
+pub fn charges_to_roll(charges: (i32, i32), max_capacity: i32) -> Option<(i32, i32)> {
+    if charges.0 == -1 && charges.1 == -1 {
+        return None;
+    }
+    let mut low = if charges.0 == -1 { 0 } else { charges.0 };
+    let mut high = if charges.1 == -1 {
+        max_capacity
+    } else {
+        charges.1
+    };
+    if low == -1 && high != -1 {
+        low = 0;
+    }
+    if max_capacity != -1 && (high > max_capacity || (low != 1 && high == -1)) {
+        high = max_capacity;
+    }
+    if low > high {
+        low = high;
+    }
+    Some((low, high))
+}
+
 fn read_entry(value: &Value) -> Option<Entry> {
     let Value::Object(object) = value else {
         return None;
@@ -228,6 +289,7 @@ fn read_entry(value: &Value) -> Option<Entry> {
             id: id.clone(),
             probability,
             count: count_range(object),
+            charges: charges_range(object),
             event,
         });
     }

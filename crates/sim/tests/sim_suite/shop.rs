@@ -35,6 +35,7 @@ fn a_shop() -> World {
                     id: "test_rock".to_owned(),
                     probability: 100,
                     count: (1, 1),
+                    charges: (-1, -1),
                     event: None,
                 }],
             },

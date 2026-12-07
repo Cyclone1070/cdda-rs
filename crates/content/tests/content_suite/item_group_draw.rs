@@ -147,6 +147,7 @@ fn every_entry_kind_the_loader_knows_is_kept() {
         Some(Entry::Item {
             probability: 3,
             count: (1, 2),
+            charges: (-1, -1),
             ..
         })
     ));
@@ -315,5 +316,31 @@ fn deep_nesting_is_drawn_in_full() {
         drawn,
         vec![("meat".to_owned(), 1)],
         "ten levels down: {drawn:?}"
+    );
+}
+
+/// **The charge range, clamped the way the reference clamps it** (`src/item_group.cpp:575-596`). Six cases, one per clamp - and the last is the one that matters for the
+/// chunk replay: a zero-volume item in a container answers `INFINITE_CHARGES` for its capacity, so the entry rolls a **full-range** die.
+#[test]
+fn the_charge_range_is_clamped_in_the_reference_order() {
+    use cdda_content::item_group_draw::charges_to_roll;
+
+    // An entry that sets neither bound rolls nothing at all.
+    assert_eq!(charges_to_roll((-1, -1), -1), None);
+    // A pair with both bounds is taken as written.
+    assert_eq!(charges_to_roll((3, 7), -1), Some((3, 7)));
+    // An unset minimum is zero.
+    assert_eq!(charges_to_roll((-1, 5), -1), Some((0, 5)));
+    // An unset maximum is the container's capacity.
+    assert_eq!(charges_to_roll((0, -1), 12), Some((0, 12)));
+    // A maximum above the capacity is the capacity.
+    assert_eq!(charges_to_roll((0, 40), 12), Some((0, 12)));
+    // A minimum above the maximum is the maximum.
+    assert_eq!(charges_to_roll((9, 4), -1), Some((4, 4)));
+    // **The full-range die**: a zero-volume item in a container answers the reference's `INFINITE_CHARGES` for its capacity.
+    assert_eq!(
+        charges_to_roll((0, -1), i32::MAX),
+        Some((0, i32::MAX)),
+        "the die that desynchronised the chunk replay"
     );
 }
