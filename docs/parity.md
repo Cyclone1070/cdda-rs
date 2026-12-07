@@ -16,6 +16,14 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The chunk replay runs, and every square is accounted for (round 603)
+
+**`forest_pool_real_pipeline` is no longer ignored.** It replays the reference's own dice over the whole chunk: 576 squares, each one's raffle, its biome's layer pick, its ground-cover fallback, and - new this round - **the item a liquid tile builds**. All 576 terrains match what the reference produced, and the stream position after the last square is pinned at **19,993 of 23,322 draws**, which is exactly the post-loop item placement `mapgen_forest` runs once after all squares (`src/mapgen_functions.cpp:1202-1205`) and which the replay does not model yet.
+
+**What closed it, in order:** round 598 measured a drift of three draws; round 599 resolved a stack to `map::ter_set`; round 600 ported the liquid source; round 601 measured that construction costs two dice and named both (`src/item.h:3346` seed, `src/weighted_list.h:127-129` unconditional variant draw); round 602 ported construction. The chunk has exactly two liquid squares, both `t_puddle` (`liquid_source: water_murky, count [40,240]` - the `int 40 240` the trace showed), and each spends seed, variant and charge. Three dice, twice, which is the drift.
+
+**The assertions are counts, not vibes:** 576 squares produced a terrain, more than 100 fell back to ground cover, the remainder is a **measured constant** (so a square that spends one die too many changes it and fails), and the mutation that removes the liquid cost fails the test inside `rng` with the recording refusing a draw.
+
 ## Building an item now spends the reference's two dice (round 602)
 
 `sim::item_construction::construct` is the port's `item::item` for the two draws every construction makes: `seed = rng(0, i32::MAX)` (`src/item.h:3346`) and the **unconditional** `rng_bits()` of `select_itype_variant` (`src/item.cpp:9872-9886`, `src/weighted_list.h:127-129`). The seed is kept on the item as `ItemSeed`, so a later rule that wants one does not draw again.

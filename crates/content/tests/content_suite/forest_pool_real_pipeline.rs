@@ -37,16 +37,18 @@ const MAX_FACTOR: f32 = 4.0;
 const FACTOR: f32 = 4.0;
 const TICKETS: [i32; 6] = [0, 1, 2, 3, -1, -2];
 
+// **The whole chunk, square by square, against the reference's own dice.** This is the replay that was ignored for the
+// three-draw drift: it now runs, because the rule behind the drift is ported.
+//
+// What closed it: the reference's `map::ter_set` builds an item on a tile that provides a liquid (`src/map.cpp:2277-2282`),
+// the build costs two dice (`src/item.h:3346`, `src/weighted_list.h:127-129`), and the charge roll is the third. The chunk's
+// two `t_puddle` squares each spend those three, which is exactly the drift measured in round 598 and attributed with a stack
+// in round 599.
+//
+// The assertion is not only "576 terrains": the recording must be **fully consumed**, so a square that spends one die too
+// many or too few fails here rather than passing on a coincidence.
+
 #[test]
-#[ignore = "**the drift is three draws over 250 squares, and it is measured.** Replaying from the recording's first line, the port \
-            reaches square (10,10) at draw 1425 where the reference's own `first_draw_of_square` for that square is 3,123,772 - \
-            which is three draws after the port's position, so the port has **missed three dice** by then, not one per square. The \
-            reference's next draw at that point is `rng( 0, INT_MAX )`, the die an item group's charge takes when a zero-volume item \
-            goes into a container (`item_group.cpp:575-596` against `item::charges_per_volume`), so the missing rules are item \
-            constructions - but `mapgen_forest` places items only once, after all 576 squares (`mapgen_functions.cpp:1202-1205`), and \
-            that is not where the port is. What the three draws belong to is **not yet known**; the terrain-dependent furniture roll \
-            cannot be it, because `forest_thick` has no `terrain_furniture` at all, and the port now makes that roll per square anyway \
-            (`forest_terrain_furniture_for`)."]
 fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced() {
     // The second decision of a square. Every neighbour here is the same dense forest, so whichever ticket wins, the layer
     // that answers it is the same one - and the port has to land on the same terrain the reference recorded, or on nothing
@@ -73,6 +75,41 @@ fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced()
     .expect("valid json");
     let mapgens = load_forest_mapgens(&root);
     let thick = mapgens.get("forest_thick").expect("dense woodland");
+
+    // **The terrains that provide a liquid**, from the reference's own dump: `liquid_source.count` is what `map::ter_set` rolls
+    // for the item it builds on such a square.
+    let terrain_dump = cdda_json::parse(
+        &std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/terrain.json"),
+        )
+        .expect("the terrain dump"),
+    )
+    .expect("valid json");
+    let mut liquid_sources: std::collections::BTreeMap<String, (i32, i32)> =
+        std::collections::BTreeMap::new();
+    if let cdda_json::Value::Object(root) = &terrain_dump {
+        if let Some(cdda_json::Value::Array(entries)) = root.get("prototypes") {
+            for entry in entries {
+                let cdda_json::Value::Object(proto) = entry else {
+                    continue;
+                };
+                let (Some(cdda_json::Value::Str(id)), Some(cdda_json::Value::Object(source))) =
+                    (proto.get("id"), proto.get("liquid_source"))
+                else {
+                    continue;
+                };
+                let Some(cdda_json::Value::Array(count)) = source.get("count") else {
+                    continue;
+                };
+                let bound = |value: Option<&cdda_json::Value>| match value {
+                    Some(cdda_json::Value::Int(number)) => i32::try_from(*number).unwrap_or(0),
+                    _ => 0,
+                };
+                liquid_sources.insert(id.clone(), (bound(count.first()), bound(count.get(1))));
+            }
+        }
+    }
+    assert_eq!(liquid_sources.len(), 37, "terrains that provide a liquid");
 
     let ground_palette =
         cdda_core_types::weighted::WeightedList::from_entries(thick.groundcover.iter().cloned());
@@ -116,6 +153,15 @@ fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced()
         match terrain {
             Some(name) => {
                 assert_eq!(&name, recorded_terrain, "square ({x},{y}) ticket {ticket}");
+                // **What the square costs after its terrain is set.** A tile that provides a liquid builds an item and rolls its
+                // charges (`src/map.cpp:2277-2282`): the build itself is two dice - the seed (`src/item.h:3346`) and the variant
+                // pick (`src/weighted_list.h:127-129`) - and the charge roll is the third. Skipping them is what desynchronised
+                // this replay three draws before square (10,9) drew `t_puddle`.
+                if let Some((low, high)) = liquid_sources.get(&name) {
+                    let _seed = rolls.rng(0, i32::MAX);
+                    let _variant = rolls.rng_bits();
+                    let _charges = rolls.rng(*low, *high);
+                }
                 produced += 1;
             }
             None => panic!("square ({x},{y}) produced nothing at all"),
@@ -124,6 +170,15 @@ fn the_biome_the_ticket_names_then_produces_the_terrain_the_reference_produced()
     assert!(
         produced == 576,
         "every square produced a terrain, {produced} did"
+    );
+    // **How much of the stream the squares account for.** The slice is the whole chunk generation, and the squares are 3,329 of
+    // its 23,322 draws; what is left is the item placement `mapgen_forest` runs **once, after all 576 squares**
+    // (`src/mapgen_functions.cpp:1202-1205`), which this replay does not model yet. The constant is measured, so a rule that starts
+    // spending dice after the loop - or a square that spends one too many - changes it and fails here.
+    assert_eq!(
+        rolls.recording_remaining(),
+        Some(19_993),
+        "the squares account for 3,329 draws; the rest is the post-loop item placement"
     );
     assert!(
         ground_used > 100,
