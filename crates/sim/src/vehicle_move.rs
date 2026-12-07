@@ -1139,17 +1139,24 @@ fn damage_every_touching_pair(
     target: Entity,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) {
-    let pairs: Vec<(usize, usize)> = touches
-        .iter()
-        .filter_map(|touch| match touch {
-            crate::vehicles::Collision::Vehicle {
-                part,
-                target: other,
-                target_part,
-            } if *other == target => Some((*part, *target_part)),
-            _ => None,
-        })
-        .collect();
+    // **One entry per part of the mover, not one per square it touches.** Reference: `map.cpp:1150-1196` groups the collisions in a `std::set<int> coll_parm` - a set of the
+    // mover's own parts, which **deduplicates** - and takes the **first** target part it met for each (`if( target_parm < 0 ) target_parm = target_part`). A copy that hits the
+    // same hull as its real part, or a part that reaches two squares of it, still damages that part once.
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for touch in touches {
+        let crate::vehicles::Collision::Vehicle {
+            part,
+            target: other,
+            target_part,
+        } = touch
+        else {
+            continue;
+        };
+        if *other != target || pairs.iter().any(|(seen, _)| seen == part) {
+            continue;
+        }
+        pairs.push((*part, *target_part));
+    }
     let damage = vehicle_impact(world, vehicle, target);
     // **Half the blow, shared across the pairs.** Reference: `map.cpp:1157-1169` - `dmg_veh1 = dmg * 0.5f`, then `dmg1_part = dmg_veh1 / coll_parts_cnt` for every pair
     // with that hull. The division is the reference's, and its **truncation** is too: `vehicle::damage` takes an `int` (`vehicle.cpp:7589`), so a per-part share under one is

@@ -14,6 +14,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **A recording nobody compares against is no recording at all** - `the_turret_recording_parses` is the gate that keeps it honest until the turret port can answer its numbers, and it fails if the file it answers stops parsing.
 
+**And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
+
+## The edge copies, and why they do not yet join the crash (round 591)
+
+`vehicle::refresh` builds **fake parts** for a hull: a copy of an obstacle one square to its side, so a crash, a sight line or a curtain treats the hull's edge as solid (`vehicle::add_fake_part`, `get_edge_info`; `vehicle.cpp:6813-6855`, `6895-6945`). The reference's car therefore has **91 parts where its blueprint has 79** - the last twelve are copies, and they are why the impact recording's part indices run past the blueprint's.
+
+The port derives them the same way, in `vehicle_fakes::fake_parts`: the four passes in the reference's order (obstacles on every mount, protrusions on the copies just made, cameras, curtains), each copy one square **north** when the mount's left edge is open and south otherwise. **Derived, never stored** - a copy in the store would be a second copy of the hull.
+
+**And the derivation is the reference's own list, part for part**: `a_hull_gets_the_fake_parts_the_reference_gives_it` compares the twelve against the recording's `mover_part_masses` entries marked `fake` - four sheet-metal panels, four frames, two panes of glass, two more panels, in that order.
+
+**What the copies did not do, and the measurement that stopped it.** Wiring them into `collisions()` - which is where the reference uses them (`vehicle_move.cpp:742-748` lets a fake through the structure filter) - makes the port's fast head-on damage **four** mover parts where the recording damages **three**, and, worse, different ones: the port names 30, 31, 33, 36 where the recording names 32, 35, 36. Deduplicating by the mover's own part, as the reference's `std::set<int> coll_parm` does, changes neither fact. That is not a fake-part question: the two hulls meet at a different row, and it is a geometry question the next round has to answer before the copies can join the walk.
+
+So the copies ship **derived and tested**, and `collisions()` keeps the real-parts-only walk it had, which is what the impact gate's exact 3-of-3 mover count was measured against. The question is written down rather than papered over with an inequality.
+
 ## The turret recording, and a table that had drifted (round 590)
 
 **The instrument first, because turrets have no ammunition model to port into.** `--dump-vehicle-turrets` is new: every prototype that carries a `TURRET` part is placed, and for each of its turret parts the recording carries the item, the base item, the ammunition it holds, the round `turret_data::ammo_current` selects, the capacity, the range, whether it draws on the vehicle's tanks, and whether it can reload or unload. Fourteen vehicles, recorded from the reference at the pinned commit, in `corpus/vehicle_turrets.json` - the ground truth a turret port has to answer before it can claim anything.

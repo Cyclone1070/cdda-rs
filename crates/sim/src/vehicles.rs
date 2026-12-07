@@ -1158,7 +1158,10 @@ pub fn fuel_left(world: &World, vehicle: Entity, fuel_type: &str) -> i64 {
 }
 
 /// The store's spec for a part id, if the world holds the store and the store holds the part.
-fn spec_of<'a>(world: &'a World, part: &str) -> Option<&'a cdda_content::vehicles::PartSpec> {
+pub(crate) fn spec_of<'a>(
+    world: &'a World,
+    part: &str,
+) -> Option<&'a cdda_content::vehicles::PartSpec> {
     let holder = crate::singletons::holder::<TheVehicleStore>(world)?;
     world.get::<VehicleStore>(holder)?.parts.get(part)
 }

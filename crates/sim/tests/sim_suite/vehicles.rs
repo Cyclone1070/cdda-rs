@@ -3338,6 +3338,92 @@ fn damaged_since(world: &World, car: Entity, was: &[i32]) -> usize {
         })
 }
 
+/// **A hull's edge copies, against the reference's own list.**
+///
+/// The recording is the impact replay's `mover_part_masses`: the reference's car has 91 parts, the last twelve of them fakes built at refresh time, in this order - four sheet-metal
+/// panels, four frames, two panes of glass, two more panels. The port derives them from the blueprint with the same four passes, and this test is the only thing that can say the
+/// derivation is the reference's rather than a plausible guess.
+#[test]
+fn a_hull_gets_the_fake_parts_the_reference_gives_it() {
+    use cdda_sim::vehicles::Vehicle;
+
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/vehicle_impact.json");
+    let Ok(bytes) = std::fs::read(path) else {
+        eprintln!("no recording: corpus/vehicle_impact.json is not in this checkout");
+        return;
+    };
+    let value = cdda_json::parse(&bytes).expect("valid json");
+    let cdda_json::Value::Object(root) = &value else {
+        panic!("the recording is an object");
+    };
+    let Some(cdda_json::Value::Array(cases)) = root.get("cases") else {
+        panic!("cases");
+    };
+    let Some(cdda_json::Value::Object(row)) = cases.iter().find(|case| {
+        matches!(case, cdda_json::Value::Object(one) if text_of(one, "name") == "car_into_car_fast")
+    }) else {
+        panic!("the fast head-on is in the recording");
+    };
+    let Some(cdda_json::Value::Array(masses)) = row.get("mover_part_masses") else {
+        panic!("the recording lists the mover's parts");
+    };
+    let recorded: Vec<(String, i64, i64)> = masses
+        .iter()
+        .filter_map(|entry| match entry {
+            cdda_json::Value::Object(part) => match part.get("fake") {
+                Some(cdda_json::Value::Bool(true)) => {
+                    let Some(cdda_json::Value::Array(mount)) = part.get("mount") else {
+                        return None;
+                    };
+                    let number = |at: usize| match mount.get(at) {
+                        Some(cdda_json::Value::Int(value)) => Some(*value),
+                        #[allow(clippy::cast_possible_truncation)]
+                        Some(cdda_json::Value::Float(value)) => Some(value.round() as i64),
+                        _ => None,
+                    };
+                    Some((text_of(part, "item"), number(0)?, number(1)?))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        recorded.len(),
+        12,
+        "the reference's car has twelve edge copies"
+    );
+
+    let materials = store();
+    let base_of: std::collections::BTreeMap<String, String> = materials
+        .parts
+        .iter()
+        .map(|part| (part.id.clone(), part.item.clone()))
+        .collect();
+    let mut world = World::new();
+    cdda_sim::vehicles::set_store(&mut world, materials);
+    let car = cdda_sim::vehicles::spawn(&mut world, "car", (100, 100, 0)).expect("the car builds");
+    let ours = cdda_sim::vehicle_fakes::fake_parts(&world, car);
+    let items: Vec<(String, i64, i64)> = ours
+        .iter()
+        .filter_map(|fake| {
+            world
+                .get::<Vehicle>(car)
+                .and_then(|built| built.parts.get(fake.real))
+                .and_then(|part| base_of.get(&part.part))
+                .map(|item| (item.clone(), i64::from(fake.x), i64::from(fake.y)))
+        })
+        .collect();
+    assert_eq!(
+        items,
+        recorded,
+        "**the reference's own edge copies, item for item and square for square**: the port derives {} against the recording's {}",
+        items.len(),
+        recorded.len()
+    );
+}
+
 /// **The turret recording parses, and the port knows how much ground truth it is holding.** The port has no ammunition model yet, so nothing can answer these numbers -
 /// that is the point of recording them first: `--dump-vehicle-turrets` (round 590) gives the turret port a red gate to answer, and this test fails the moment the file it
 /// answers stops parsing.

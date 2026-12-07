@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-04 06:50:34
-@@ -0,0 +1,10208 @@
++++ oracle/src/src/harness.cpp	2026-12-04 07:59:09
+@@ -0,0 +1,10211 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -2429,9 +2429,10 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                    carried += held.weight();
 +                }
 +                std::fprintf( out,
-+                              "%s{\"part\":%d,\"item\":\"%s\",\"base_g\":%lld,\"items_g\":%lld,"
++                              "%s{\"part\":%d,\"item\":\"%s\",\"mount\":[%d,%d],\"base_g\":%lld,\"items_g\":%lld,"
 +                              "\"removed\":%s,\"fake\":%s}",
 +                              first_mass ? "" : ",", p, vp.get_base().typeId().str().c_str(),
++                              vp.mount.x(), vp.mount.y(),
 +                              static_cast<long long>( units::to_gram( base ) ),
 +                              static_cast<long long>( units::to_gram( carried ) ),
 +                              vp.removed ? "true" : "false", vp.is_fake ? "true" : "false" );
@@ -3193,12 +3194,14 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        const tripoint_bub_ms at = vpr.pos_bub( here );
 +        std::fprintf( out,
 +                      "%s{\"mount\":[%d,%d],\"at\":[%d,%d],\"fuel_type\":\"%s\",\"fuel_store\":%d,\"tank\":%d,"
-+                      "\"battery\":%d,\"ammo\":\"%s\",\"charges\":%d",
++                      "\"battery\":%d,\"ammo\":\"%s\",\"charges\":%d,\"fake\":%s,\"fake_of\":%d,\"bonus\":%d",
 +                      first ? "" : ",", vpr.mount_pos().x(), vpr.mount_pos().y(), at.x(), at.y(),
 +                      vpr.part().info().fuel_type.str().c_str(), vpr.part().is_fuel_store( false ) ? 1 : 0,
 +                      vpr.part().is_tank() ? 1 : 0, vpr.part().is_battery() ? 1 : 0,
 +                      vpr.part().ammo_current().str().c_str(),
-+                      static_cast<int>( vpr.part().ammo_remaining() ) );
++                      static_cast<int>( vpr.part().ammo_remaining() ),
++                      vpr.part().is_fake ? "true" : "false", vpr.part().is_fake ? vpr.part().fake_part_to : -1,
++                      vpr.info().bonus );
 +        std::fprintf( out, ",\"fuel_opts\":[" );
 +        bool first_fuel = true;
 +        if( vpr.info().engine_info ) {

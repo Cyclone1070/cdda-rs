@@ -141,6 +141,7 @@ pub mod turn;
 pub mod vehicle_angle;
 pub mod vehicle_cargo;
 pub mod vehicle_damage;
+pub mod vehicle_fakes;
 pub mod vehicle_groups;
 pub mod vehicle_mass;
 pub mod vehicle_smash;
