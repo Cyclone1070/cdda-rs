@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The container's capacity reaches the charge die (round 596)
+
+The charge clamp always had a capacity parameter and every caller passed **-1**, the reference's "no container". The data names containers (`container-item`), so the draw now reads that field into `Entry::Item.container`, and a new entry point carries a capacity lookup: `draw_at_rate_in_container( definitions, id, rolls, rate, capacity )`, where `capacity( container, item )` answers how many charges fit and **-1 means "not measured"**.
+
+The expansion moved behind a small `Context` (definitions, holiday, rate, capacity) rather than growing an eighth parameter, and one `expand_entry` now holds the per-entry order so the two group kinds cannot drift apart.
+
+**The order is now pinned by a test**, and it is the reference's, not mine: chance die, then the spawn-rate die, then the charge die. The charge sits in `put_into_container`, which the reference calls **after** the count loop (`item_group.cpp:318-325`), so a port that rolled the charge first would be one die early on every container entry. My first version of the test said otherwise and the recording said no - the port was right and the test was wrong, which is the reason the recording is the gate and not my reading.
+
+**Declared:** `sim::item_groups::draw_at_rate` is the first production caller and passes `-1` for the capacity, because nothing in the draw path reads the pocket table yet. The instrument is complete - a zero-volume item with a measured container now rolls `rng( 0, 2147483647 )` - but the measurement itself is the next step, and it is what stands between the port and square 32 of the chunk replay.
+
 ### Wired, and the mutant (round 595)
 
 The charge die is now **made**: `charge_die` is called in both entry arms of the group draw, after the count die and before the spawn-rate dice, which is the reference's order - the count is drawn in `Single_item_creator::create`, the items are built, and `put_into_container` rolls the charge once per entry after the whole count loop (`item_group.cpp:318-325`, `593-596`). A range of one value still draws nothing.

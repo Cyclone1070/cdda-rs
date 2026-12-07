@@ -61,6 +61,7 @@ fn a_world() -> World {
                 probability: 100,
                 count: (1, 1),
                 charges: (-1, -1),
+                container: None,
                 event: None,
             }],
         },

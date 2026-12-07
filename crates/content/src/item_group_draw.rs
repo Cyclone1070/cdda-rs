@@ -25,6 +25,8 @@ pub enum Entry {
         count: (i32, i32),
         /// The charges the reference rolls for this item, as the data writes them: `[ -1, -1 ]` means the entry sets none.
         charges: (i32, i32),
+        /// The container the item is placed in, when the data names one (`container-item`). The container's capacity is what bounds the charge die.
+        container: Option<String>,
         /// The holiday this entry belongs to, when it belongs to one (`Item_spawn_data::event`).
         ///
         /// A holiday entry carries two probabilities: its raw weight, which it keeps in the distribution's total, and its
@@ -55,6 +57,7 @@ impl Entry {
                 id,
                 count,
                 charges,
+                container,
                 event,
                 probability: _,
             } => Self::Item {
@@ -62,6 +65,7 @@ impl Entry {
                 probability: weight,
                 count,
                 charges,
+                container,
                 event,
             },
             Self::Group {
@@ -290,6 +294,10 @@ fn read_entry(value: &Value) -> Option<Entry> {
             probability,
             count: count_range(object),
             charges: charges_range(object),
+            container: match object.get("container-item") {
+                Some(Value::Str(name)) if name != "null" => Some(name.clone()),
+                _ => None,
+            },
             event,
         });
     }
@@ -301,6 +309,31 @@ fn read_entry(value: &Value) -> Option<Entry> {
         });
     }
     None
+}
+
+/// How many charges of one item fit in a container of another, or -1 when the caller cannot measure it.
+pub type ContainerCapacity<'a> = &'a dyn Fn(&str, &str) -> i32;
+
+/// What an expansion needs besides its dice and its output: the definitions, the holiday in season, the spawn rate the
+/// reference reads one item at a time, and - when the caller knows item data - how many charges a container holds.
+struct Context<'a> {
+    definitions: &'a BTreeMap<String, Definition>,
+    holiday: Option<&'a str>,
+    spawn_rate: Option<f64>,
+    /// Answers how many charges of one item fit in a container of another, or -1 when it does not know. `None` is the
+    /// reference's "no container" and is what every caller that draws into the map passes.
+    capacity: Option<ContainerCapacity<'a>>,
+}
+
+impl Context<'_> {
+    /// The capacity the charge clamp uses for one entry: the container's, when the data names one and the caller can
+    /// measure it; -1 otherwise, which is the reference's "no container".
+    fn max_capacity(&self, container: Option<&str>, item: &str) -> i32 {
+        match (container, self.capacity) {
+            (Some(container), Some(capacity)) => capacity(container, item),
+            _ => -1,
+        }
+    }
 }
 
 /// Draws what a group produces, with no holiday in season.
@@ -316,7 +349,7 @@ pub fn draw(
     id: &str,
     rolls: &mut Rolls,
 ) -> Vec<(String, i32)> {
-    draw_with_holiday(definitions, id, rolls, None)
+    draw_with_context(&context(definitions), id, rolls)
 }
 
 /// **Draws at a spawn rate**, which is what a map or a vehicle spawn asks for.
@@ -333,17 +366,36 @@ pub fn draw_at_rate(
     rolls: &mut Rolls,
     spawn_rate: f64,
 ) -> Vec<(String, i32)> {
-    let mut out = Vec::new();
-    draw_into_at_rate(
+    let context = Context {
         definitions,
-        id,
-        rolls,
-        &mut out,
-        &mut Vec::new(),
-        None,
-        Some(spawn_rate),
-    );
-    out
+        holiday: None,
+        spawn_rate: Some(spawn_rate),
+        capacity: None,
+    };
+    draw_with_context(&context, id, rolls)
+}
+
+/// **Draws at a spawn rate, with the container capacity the caller can measure.**
+///
+/// This is `item_group::items_from` when the entry names a `container-item`: the item goes inside the container, and the
+/// **container's capacity** bounds the charge die (`item_group.cpp:575-596`). `capacity( container, item )` answers how
+/// many charges of `item` fit, and **-1 means "not known"**, which is the reference's "no container" and keeps the die's
+/// bounds where [`draw_at_rate`] puts them.
+#[must_use]
+pub fn draw_at_rate_in_container(
+    definitions: &BTreeMap<String, Definition>,
+    id: &str,
+    rolls: &mut Rolls,
+    spawn_rate: f64,
+    capacity: ContainerCapacity<'_>,
+) -> Vec<(String, i32)> {
+    let context = Context {
+        definitions,
+        holiday: None,
+        spawn_rate: Some(spawn_rate),
+        capacity: Some(capacity),
+    };
+    draw_with_context(&context, id, rolls)
 }
 
 /// Draws what a group produces, against the holiday the calendar is in.
@@ -363,8 +415,28 @@ pub fn draw_with_holiday(
     rolls: &mut Rolls,
     holiday: Option<&str>,
 ) -> Vec<(String, i32)> {
+    let context = Context {
+        definitions,
+        holiday,
+        spawn_rate: None,
+        capacity: None,
+    };
+    draw_with_context(&context, id, rolls)
+}
+
+/// A context with nothing but the definitions: no holiday, no rate, no container.
+fn context(definitions: &BTreeMap<String, Definition>) -> Context<'_> {
+    Context {
+        definitions,
+        holiday: None,
+        spawn_rate: None,
+        capacity: None,
+    }
+}
+
+fn draw_with_context(context: &Context<'_>, id: &str, rolls: &mut Rolls) -> Vec<(String, i32)> {
     let mut out = Vec::new();
-    draw_into(definitions, id, rolls, &mut out, &mut Vec::new(), holiday);
+    draw_into(context, id, rolls, &mut out, &mut Vec::new());
     out
 }
 
@@ -374,10 +446,10 @@ pub fn draw_with_holiday(
 /// rolled there (`item_group.cpp:593-596`): `ch = charges_min == charges_max ? charges_min : rng( charges_min, charges_max )`. A range of one value draws nothing, which is
 /// the same rule the count follows and the reason this is not simply `rng`.
 ///
-/// The capacity a container would give the range is passed as -1 here, the reference's "no container": every caller in the port draws into the map, not into a container, and
-/// **declared** is the container path that would pass a real capacity - it is the one that makes a zero-volume item roll `rng( 0, 2147483647 )`.
-fn charge_die(charges: (i32, i32), rolls: &mut Rolls) {
-    let Some((low, high)) = charges_to_roll(charges, -1) else {
+/// The capacity is the container's when the entry names one and the caller can measure it, and -1 - the reference's "no container" - otherwise. A container of a
+/// **zero-volume** item answers the reference's `INFINITE_CHARGES`, which is the `rng( 0, 2147483647 )` the chunk replay stopped on.
+fn charge_die(charges: (i32, i32), max_capacity: i32, rolls: &mut Rolls) {
+    let Some((low, high)) = charges_to_roll(charges, max_capacity) else {
         return;
     };
     if low != high {
@@ -405,56 +477,32 @@ fn count_to_make(count: (i32, i32), rolls: &mut Rolls) -> usize {
 /// expanding it and pops it after, and treats a repeat as an **error**: `debugmsg( "recursion in item spawn list %s" )`, and the branch ends. The test is the **set of
 /// names**, not a depth - a cycle of any length stops at its second visit, and a legally deep chain is drawn in full.
 fn draw_into(
-    definitions: &BTreeMap<String, Definition>,
+    context: &Context<'_>,
     id: &str,
     rolls: &mut Rolls,
     out: &mut Vec<(String, i32)>,
     chain: &mut Vec<String>,
-    holiday: Option<&str>,
-) {
-    draw_into_at_rate(definitions, id, rolls, out, chain, holiday, None);
-}
-
-/// The same expansion, with the spawn rate the reference reads one item at a time.
-fn draw_into_at_rate(
-    definitions: &BTreeMap<String, Definition>,
-    id: &str,
-    rolls: &mut Rolls,
-    out: &mut Vec<(String, i32)>,
-    chain: &mut Vec<String>,
-    holiday: Option<&str>,
-    spawn_rate: Option<f64>,
 ) {
     if chain.iter().any(|inside| inside == id) {
         // The reference reports this and returns; the port has no message sink here, so the branch simply ends. What matters is that it ends **here** and not
         // eight levels down, which is what a depth guard does.
         return;
     }
-    let Some(definition) = definitions.get(id) else {
+    let Some(definition) = context.definitions.get(id) else {
         return;
     };
     chain.push(id.to_owned());
-    expand(
-        definitions,
-        definition,
-        rolls,
-        out,
-        chain,
-        holiday,
-        spawn_rate,
-    );
+    expand(context, definition, rolls, out, chain);
     chain.pop();
 }
 
 /// The two group kinds, once the recursion check has been made.
 fn expand(
-    definitions: &BTreeMap<String, Definition>,
+    context: &Context<'_>,
     definition: &Definition,
     rolls: &mut Rolls,
     out: &mut Vec<(String, i32)>,
     chain: &mut Vec<String>,
-    holiday: Option<&str>,
-    spawn_rate: Option<f64>,
 ) {
     if definition.distribution {
         // `sum_prob` is the sum of the **raw** weights, holiday entries included, and the whole draw is one question
@@ -468,50 +516,55 @@ fn expand(
             remaining -= entry.weight();
             // The holiday test sits **after** the subtraction and before the answer: an event-based entry whose in-season chance is zero is passed over,
             // and its weight has already been taken off the running total (`src/item_group.cpp:846-856`).
-            if (entry.is_event_based() && entry.in_season_probability(holiday) == 0)
+            if (entry.is_event_based() && entry.in_season_probability(context.holiday) == 0)
                 || remaining >= 0
             {
                 continue;
             }
-            match entry {
-                Entry::Item {
-                    id, count, charges, ..
-                } => {
-                    let made = kept_at_rate(count_to_make(*count, rolls), spawn_rate, rolls);
-                    if made > 0 {
-                        charge_die(*charges, rolls);
-                        out.push((id.clone(), i32::try_from(made).unwrap_or(i32::MAX)));
-                    }
-                }
-                Entry::Group { id, .. } => {
-                    draw_into_at_rate(definitions, id, rolls, out, chain, holiday, spawn_rate);
-                }
-                Entry::Nothing { .. } => {}
-            }
+            expand_entry(context, entry, rolls, out, chain);
             return;
         }
         return;
     }
     for entry in &definition.entries {
         // `rng( 0, 99 ) >= get_probability( false )` → skip (`src/item_group.cpp:837-841`).
-        if rolls.rng(0, 99) >= entry.in_season_probability(holiday) {
+        if rolls.rng(0, 99) >= entry.in_season_probability(context.holiday) {
             continue;
         }
-        match entry {
-            Entry::Item {
-                id, count, charges, ..
-            } => {
-                let made = kept_at_rate(count_to_make(*count, rolls), spawn_rate, rolls);
-                if made > 0 {
-                    charge_die(*charges, rolls);
-                    out.push((id.clone(), i32::try_from(made).unwrap_or(i32::MAX)));
-                }
+        expand_entry(context, entry, rolls, out, chain);
+    }
+}
+
+/// One chosen entry: an item's count, its charge, and its spawn-rate dice - or a nested group.
+fn expand_entry(
+    context: &Context<'_>,
+    entry: &Entry,
+    rolls: &mut Rolls,
+    out: &mut Vec<(String, i32)>,
+    chain: &mut Vec<String>,
+) {
+    match entry {
+        Entry::Item {
+            id,
+            count,
+            charges,
+            container,
+            ..
+        } => {
+            let made = kept_at_rate(count_to_make(*count, rolls), context.spawn_rate, rolls);
+            if made > 0 {
+                charge_die(
+                    *charges,
+                    context.max_capacity(container.as_deref(), id),
+                    rolls,
+                );
+                out.push((id.clone(), i32::try_from(made).unwrap_or(i32::MAX)));
             }
-            Entry::Group { id, .. } => {
-                draw_into_at_rate(definitions, id, rolls, out, chain, holiday, spawn_rate);
-            }
-            Entry::Nothing { .. } => {}
         }
+        Entry::Group { id, .. } => {
+            draw_into(context, id, rolls, out, chain);
+        }
+        Entry::Nothing { .. } => {}
     }
 }
 

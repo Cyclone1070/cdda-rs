@@ -2,7 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use cdda_content::item_group_draw::{Definition, Entry, draw, load_definitions};
+use cdda_content::item_group_draw::{
+    Definition, Entry, draw, draw_at_rate_in_container, load_definitions,
+};
 use cdda_core_types::rng::{Recording, Rolls};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -148,6 +150,7 @@ fn every_entry_kind_the_loader_knows_is_kept() {
             probability: 3,
             count: (1, 2),
             charges: (-1, -1),
+            container: None,
             ..
         })
     ));
@@ -361,5 +364,35 @@ fn a_charge_range_costs_one_die_in_its_own_bounds() {
         rolls.recording_position() - before,
         2,
         "the collection's chance and the charge, and nothing else"
+    );
+}
+
+/// **A container's capacity bounds the charge die** (`item_group.cpp:575-596`): an entry whose item goes into a container rolls the
+/// container's capacity as the maximum, and a capacity the caller cannot measure (-1) leaves the reference's "no container" bounds.
+#[test]
+fn a_container_capacity_bounds_the_charge_die() {
+    let groups = from_json(
+        r#"[{"type":"item_group","id":"g","entries":[{"item":"water","charges":[0,-1],"container-item":"bottle"}]}]"#,
+    );
+    // A bottle that holds twelve charges: the die is 0..12.
+    let measured = |_container: &str, _item: &str| 12;
+    let mut rolls = Rolls::replaying(
+        Recording::parse("int 0 99 0\nreal 0 1 0.5\nint 0 12 5\n").expect("a recording"),
+    );
+    let drawn = draw_at_rate_in_container(&groups, "g", &mut rolls, 1.0, &measured);
+    assert_eq!(drawn, vec![("water".to_owned(), 1)]);
+
+    // A capacity nobody can measure is the reference's "no container": 0..-1 clamps to a single charge, and **no die** is
+    // drawn for it because its bounds are one value.
+    let unknown = |_container: &str, _item: &str| -1;
+    let mut rolls =
+        Rolls::replaying(Recording::parse("int 0 99 0\nreal 0 1 0.5\n").expect("a recording"));
+    let before = rolls.recording_position();
+    let drawn = draw_at_rate_in_container(&groups, "g", &mut rolls, 1.0, &unknown);
+    assert_eq!(drawn, vec![("water".to_owned(), 1)]);
+    assert_eq!(
+        rolls.recording_position() - before,
+        2,
+        "the chance and the spawn rate, and no charge die"
     );
 }
