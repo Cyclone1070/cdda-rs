@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The chunk's dice fixture cannot be re-cut, and the record says so (round 605)
+
+Round 603 pinned the replay's remainder at 19,993 draws and the parity note called it "exactly the post-loop item placement". **That was not established**, and this round established that it is not true.
+
+What was tried: `mapgen_forest` now writes `mark forest_mapgen_start` before its square loop and `mark forest_mapgen_end` after its item placement, and `tools/cut_dice_slice.py` cuts one chunk's draws out of a trace using those marks. The tool works - it finds 35 chunks in a `--dump-frame` run and cuts each - but **none of them starts from the committed fixture's first draw** (`bits 3979529605`), and that value does not occur anywhere in the trace. The committed slice's dice are from a run this test cannot reproduce, so the fixture cannot be shortened to end at this chunk.
+
+The test's message now states the fact: the squares spend 3,329 of the fixture's 23,322 draws, the rest belongs to the recorded run's other work and around this chunk, and the tail is **not claimed** as any rule. The count stays pinned, because that is what catches a square spending the wrong number of dice.
+
+**Kept:** the marks and the cutting tool - a future fixture can be cut exactly, and the next dump run that regenerates the pool data should use them.
+
 ## A red gate that was committed anyway (round 604 correction)
 
 `4a894d0c`'s message says the gate was green with clippy clean. **It was not.** The full gate printed `FAILED: clippy` on that

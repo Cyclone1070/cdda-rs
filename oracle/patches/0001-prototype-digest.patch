@@ -14869,7 +14869,7 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.h oracle/src/src/mapdata.h
          }
 diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapgen_functions.cpp
 --- references/Cataclysm-DDA/src/mapgen_functions.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/mapgen_functions.cpp	2026-12-07 19:45:13
++++ oracle/src/src/mapgen_functions.cpp	2026-12-07 22:57:14
 @@ -5,6 +5,7 @@
  #include <cmath>
  #include <cstdint>
@@ -14965,21 +14965,23 @@ diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapge
          return feature;
      };
  
-@@ -1115,12 +1174,30 @@
+@@ -1114,7 +1173,12 @@
+     };
  
      // For each location within this overmap terrain,
++    // A label in the dice trace, so a fixture can be cut to exactly this chunk's generation and a replay can prove it consumed it.
++    rng_mark( "forest_mapgen_start" );
++
      // Lay groundcover, place a feature, and place terrain dependent furniture.
 +    extern bool rng_stack_window;
 +    rng_stack_window = true;
      for( int x = 0; x < SEEX * 2; x++ ) {
          for( int y = 0; y < SEEY * 2; y++ ) {
              const ter_furn_id feature = get_feathered_feature( point( x, y ) );
-             m->ter_set( point_bub_ms( x, y ), feature.ter );
-             m->furn_set( point_bub_ms( x, y ), feature.furn );
-             set_terrain_dependent_furniture( feature.ter, point_bub_ms( x, y ) );
-+        }
-+    }
-+
+@@ -1124,11 +1188,29 @@
+         }
+     }
+ 
 +    rng_stack_window = false;
 +
 +    // The chunk's terrain **as this function left it**, written from the same map object the placement used. The dump
@@ -14993,9 +14995,19 @@ diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapge
 +                trace_file << chunk.x() << ' ' << chunk.y() << ' ' << chunk.z() << ' ' << x << ' ' << y << ' '
 +                           << dat.m.ter( tripoint_bub_ms( x, y, dat.zlevel() ) ).id().str() << '\n';
 +            }
-         }
++        }
++    }
++
+     // Place items on this terrain as defined in the biome.
+     for( int i = 0; i < self_biome.item_spawn_iterations; i++ ) {
+         m->place_items( self_biome.item_group, self_biome.item_group_chance,
+                         point_bub_ms::zero, point_bub_ms( SEEX * 2 - 1, SEEY * 2 - 1 ), dat.zlevel(), true, dat.when() );
      }
++
++    rng_mark( "forest_mapgen_end" );
+ }
  
+ void mapgen_lake_shore( mapgendata &dat )
 diff -ruN references/Cataclysm-DDA/src/mtype.h oracle/src/src/mtype.h
 --- references/Cataclysm-DDA/src/mtype.h	2026-10-19 18:15:05
 +++ oracle/src/src/mtype.h	2026-11-18 16:40:50
