@@ -233,3 +233,56 @@ fn pseudo_codes(name: &str) -> Option<u32> {
         _ => None,
     }
 }
+
+/// **A chunk's item group is placed after its squares**, the tail of `mapgen_forest`: the reference calls
+/// `m->place_items( item_group, item_group_chance, whole chunk )` once per `item_spawn_iterations` after every square is drawn. A forest
+/// chunk that draws terrain and no items is a generator that stopped before its last step - and the items were decided but never spawned in
+/// an earlier round, which is why this test asks for them rather than for the call.
+#[test]
+fn the_chunk_places_its_item_group_after_the_squares() {
+    let mut world = world();
+    cdda_sim::mapgen_update::set_terrain_codes(
+        &mut world,
+        BTreeMap::from([("t_dirt".to_string(), DIRT)]),
+    );
+    let ground = vec![("t_dirt".to_string(), 100)];
+    let chunk = cdda_sim::forest_chunk::Chunk {
+        side: 2,
+        perimeter: &[1; 8],
+        groundcover: &ground,
+        default_groundcover: &ground,
+        components: &[],
+        palettes: &BTreeMap::new(),
+        max_factor: 4.0,
+        factor: 4.0,
+        neighbours: [None; 4],
+        terrain_furniture: &std::collections::BTreeMap::new(),
+        // A certain group, once: one batch, on one square.
+        item_group: "forest_test",
+        item_chance: 100,
+        item_iterations: 1,
+    };
+    cdda_sim::singletons::put_rolls(&mut world, Rolls::new(7));
+    let finished = cdda_sim::forest_chunk::generate(&mut world, &chunk, (0, 0, 0), &code_of, 1.0);
+    assert_eq!(finished.squares, 4, "every square is drawn");
+    assert_eq!(
+        finished.items.len(),
+        1,
+        "one batch for a certain chance, and it has a square"
+    );
+    let placed = finished.items.first().expect("a placed batch");
+    assert_eq!(placed.item, "stick", "the group's only entry");
+    assert!(
+        (0..2).contains(&placed.square.0) && (0..2).contains(&placed.square.1),
+        "the batch landed inside the chunk: {:?}",
+        placed.square
+    );
+    // **The item is a real entity**, which is what this catches: the batch was decided and then never spawned once before, and a count of
+    // decisions cannot tell that apart from a count of items.
+    let mut query = world.query::<&cdda_sim::item_construction::ItemSeed>();
+    assert_eq!(
+        query.iter(&world).count(),
+        1,
+        "one item entity carries a seed"
+    );
+}

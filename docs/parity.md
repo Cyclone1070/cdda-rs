@@ -16,6 +16,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A chunk places its items, and they are real entities (round 617)
+
+The forest chunk drew terrain and furniture, and the item group at its tail was **decided but never spawned** - a count of decisions cannot
+tell that apart from a count of items, which is exactly the failure this test was written to catch.
+
+`forest_chunk::generate` on a 2x2 chunk with a certain group and one iteration now yields one batch, on a square inside the chunk, of the
+group's only entry, and the world holds **one entity carrying an `ItemSeed`** - the item exists, not just its plan. That is the tail of
+`mapgen_forest` (`src/mapgen_functions.cpp:1175-1183`, `1202-1205`): `place_items( item_group, item_group_chance, whole chunk )` once per
+`item_spawn_iterations`, after every square is drawn.
+
+**Not yet measured**: whether the reference's forest chunk holds the same *number* of item batches as the port's. The dump to compare
+against is the reference chunk's own item list, which is not in the corpus yet - the next oracle step is a `--dump-chunk-items` beside
+`--dump-forest-chunk`.
+
 ## Pseudo terrains are resolved in a sweep after the chunk, as the reference does (round 616)
 
 The port resolved a region palette name **inline**, at the moment a square picked it. The reference does not: `mapgen_forest` writes
