@@ -29,6 +29,7 @@ pub mod field_table;
 pub mod flag_registry;
 pub mod item_construction;
 pub mod liquid_source;
+pub mod map_items;
 pub mod mapgen_chunks;
 pub mod mapgen_place;
 pub mod mapgen_rotation;

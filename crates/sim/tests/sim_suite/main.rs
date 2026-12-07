@@ -154,6 +154,7 @@ mod limbs;
 mod line_rules;
 mod liquid_source;
 mod map_facts;
+mod map_items;
 mod mapgen_chunks;
 mod mapgen_real;
 mod mapgen_tile;

@@ -16,6 +16,22 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## Putting a group on the map is a rule, not a loop (round 606)
+
+`sim::map_items::place_items` is `map::place_items` (`src/mapgen.cpp:7376-7440`):
+
+- a chance outside `1..=100` places **nothing and draws nothing** (`mapgen.cpp:7382-7385`);
+- `spawn_rate = max( ITEM_SPAWNRATE, 1.0 )`, the reference's floor (`mapgen.cpp:7394-7395`);
+- **how many groups**: `roll_remainder( chance * spawn_rate / 100 )` (`src/rng.cpp:136-149`) - one float die, not a certainty;
+- **the square**: one draw per axis (`mapgen.cpp:7409-7414`), and the level's draw is `rng(z,z)`, so the port spends nothing on it, which is the reference's own rule for equal bounds;
+- the items: `draw_at_rate`, then **construction** per item, because building is where the two construction dice live.
+
+The reference's invalid-square retry loop (`mapgen.cpp:7402-7408`, up to twenty tries) is **not modelled**: its test is a conjunction that `ongrass` falsifies, so on grass the first square always wins - which is what the forest placement asks for - and off-grass placement is declared as not ported rather than guessed at.
+
+**Test-first, three cases:** a 60% chance with a 0.9 die places nothing; the same chance with a 0.1 die places one item on the square its two axis draws name, and the recording is consumed to the last die in the order `remainder, x, y, entry probability, spawn-rate die, seed, variant`; an invalid chance draws nothing. The **mutation** that replaces the remainder roll with `chance >= 50` fails both of the first two - the recording refuses the reordered draws.
+
+**Not wired yet:** the forest generator still does not call this after its square loop, so the chunk replay's 19,993-draw tail stays unmodelled. The rule exists and is tested; the caller is the next cycle.
+
 ## The chunk's dice fixture cannot be re-cut, and the record says so (round 605)
 
 Round 603 pinned the replay's remainder at 19,993 draws and the parity note called it "exactly the post-loop item placement". **That was not established**, and this round established that it is not true.
