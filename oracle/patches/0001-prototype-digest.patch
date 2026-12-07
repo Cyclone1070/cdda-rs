@@ -14837,7 +14837,7 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.h oracle/src/src/mapdata.h
          }
 diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapgen_functions.cpp
 --- references/Cataclysm-DDA/src/mapgen_functions.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/mapgen_functions.cpp	2026-11-18 16:40:50
++++ oracle/src/src/mapgen_functions.cpp	2026-12-07 19:45:13
 @@ -5,6 +5,7 @@
  #include <cmath>
  #include <cstdint>
@@ -14933,12 +14933,22 @@ diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapge
          return feature;
      };
  
-@@ -1121,6 +1180,20 @@
+@@ -1115,12 +1174,30 @@
+ 
+     // For each location within this overmap terrain,
+     // Lay groundcover, place a feature, and place terrain dependent furniture.
++    extern bool rng_stack_window;
++    rng_stack_window = true;
+     for( int x = 0; x < SEEX * 2; x++ ) {
+         for( int y = 0; y < SEEY * 2; y++ ) {
+             const ter_furn_id feature = get_feathered_feature( point( x, y ) );
              m->ter_set( point_bub_ms( x, y ), feature.ter );
              m->furn_set( point_bub_ms( x, y ), feature.furn );
              set_terrain_dependent_furniture( feature.ter, point_bub_ms( x, y ) );
 +        }
 +    }
++
++    rng_stack_window = false;
 +
 +    // The chunk's terrain **as this function left it**, written from the same map object the placement used. The dump
 +    // taken later reads whatever the map holds after every later pass; this reads the moment the generator finished, which
@@ -15112,8 +15122,8 @@ diff -ruN references/Cataclysm-DDA/src/requirements.h oracle/src/src/requirement
  struct component {
 diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
 --- references/Cataclysm-DDA/src/rng.cpp	2026-10-19 18:15:05
-+++ oracle/src/src/rng.cpp	2026-12-07 17:57:16
-@@ -1,20 +1,86 @@
++++ oracle/src/src/rng.cpp	2026-12-07 19:44:36
+@@ -1,20 +1,90 @@
  #include "rng.h"
  
  #include <algorithm>
@@ -15133,6 +15143,10 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
  #include "debug.h"
  #include "units.h"
  
++// **A window for the stack capture**: only draws made while this is true get a stack. Forest generation opens it around the chunk's
++// square loop, so the stacks land on the map generation rather than on the tens of thousands of full-range draws in data loading.
++bool rng_stack_window = false;
++
 +namespace
 +{
 +
@@ -15201,7 +15215,7 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
  }
  
  int rng( int lo, int hi )
-@@ -23,7 +89,28 @@
+@@ -23,7 +93,32 @@
      if( lo > hi ) {
          std::swap( lo, hi );
      }
@@ -15213,9 +15227,13 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
 +        rng_trace() << "int " << lo << ' ' << hi << ' ' << drawn << '\n' << std::flush;
 +        // A stack for a full-range draw, on request only, and only the first few: a wide trace writes millions of lines and the question
 +        // "who asked for this" is answered by the first stack that shows it. `CDDA_RNG_TRACE_STACKS` arms it.
++        // `CDDA_RNG_TRACE_STACKS` arms it; a number instead of `1` is how many stacks to take, so tracing a specific draw deep inside
++        // a run does not mean writing a stack for every one of the sixty thousand full-range draws before it.
 +        static int stacks_written = 0;
-+        static const bool want_stacks = std::getenv( "CDDA_RNG_TRACE_STACKS" ) != nullptr;
-+        if( want_stacks && stacks_written < 8 && lo == 0 && hi == std::numeric_limits<int>::max() ) {
++        static const int stack_cap = std::getenv( "CDDA_RNG_TRACE_STACKS" ) == nullptr
++                                     ? 0
++                                     : std::atoi( std::getenv( "CDDA_RNG_TRACE_STACKS" ) );
++        if( stacks_written < stack_cap && rng_stack_window && lo == 0 && hi == std::numeric_limits<int>::max() ) {
 +            stacks_written++;
 +            void *frames[24];
 +            const int count = ::backtrace( frames, 24 );
@@ -15231,7 +15249,7 @@ diff -ruN references/Cataclysm-DDA/src/rng.cpp oracle/src/src/rng.cpp
  }
  
  double rng_float( double lo, double hi )
-@@ -33,7 +120,24 @@
+@@ -33,7 +128,24 @@
          std::swap( lo, hi );
      }
      if( std::isfinite( lo ) && std::isfinite( hi ) ) {

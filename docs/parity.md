@@ -16,6 +16,33 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The three missing draws are a liquid source, found with a stack (round 599)
+
+Round 598 measured a drift of **three draws in 250 squares** and could not name them. This round named them, by making the reference's own dice trace print a **stack for a full-range draw inside map generation only**: a window flag is opened around `mapgen_forest`'s square loop, so the eight-thousand-draw noise of data loading and the sixty thousand startup draws stop burying the answer. `CDDA_RNG_TRACE_STACKS=<n>` is the cap.
+
+Resolved with `addr2line`, the chain is unambiguous:
+
+```
+rng(int, int)                        src/rng.cpp:113
+map::ter_set(...)                    src/map.cpp:2279
+map::draw_map(mapgendata&)           src/mapgen.cpp:6191
+map::load(...)                       src/map.cpp:7894
+```
+
+`map::ter_set` builds an item when the terrain it is setting has a **liquid source** (`src/map.cpp:2277-2282`):
+
+```cpp
+if( !new_t.liquid_source_item_id.is_null() && new_t.liquid_source_count != std::pair( 0, 0 ) ) {
+    item water( new_t.liquid_source_item_id, calendar::start_of_cataclysm );
+    water.charges = rng( new_t.liquid_source_count.first, new_t.liquid_source_count.second );
+    add_item( p, water );
+}
+```
+
+**That is exactly the square the replay stopped on**: `(10,9)` draws `t_puddle`, the only square in the chunk whose terrain is a liquid, and the recording spends three extra dice there - one item construction and its charge roll. The port does not model per-terrain liquid sources at all (`liquid_source` appears nowhere under `crates/`), so a square that becomes water is silently three dice short.
+
+**What this settles:** the port's per-square rules are not off by one per square; they are correct for every dry square and missing a rule that fires only where terrain becomes liquid. The two puddles in this chunk are the whole drift.
+
 ## The chunk replay's drift is three draws, not one per square (round 598)
 
 The pipeline test's ignore message said the stream desynchronised after **31 squares** on item spawning. Both halves of that were stale, and this round replaced them with measurements.
