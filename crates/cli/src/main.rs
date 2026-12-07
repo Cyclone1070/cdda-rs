@@ -425,10 +425,14 @@ fn chunk(args: &[String]) {
 fn forest(args: &[String]) {
     let seed = number(args, "--seed").unwrap_or(9);
     match cdda_cli::forest_picture(seed) {
-        Some((terrain, rows)) => {
-            println!("a `{terrain}` at 24 by 24, seed {seed}:");
-            for row in &rows {
+        Some(picture) => {
+            println!("a `{}` at 24 by 24, seed {seed}:", picture.terrain);
+            for row in &picture.rows {
                 println!("{row}");
+            }
+            println!("what it is made of:");
+            for (name, count) in &picture.composition {
+                println!("  {name} x{count}");
             }
         }
         None => println!("seed {seed} has no forest tile to draw"),

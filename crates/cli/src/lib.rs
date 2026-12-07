@@ -6128,7 +6128,9 @@ mod forest_region_tests {
     /// the middle of a chunk while the table only knew the terrains a JSON mapgen names, and a forest names none of its own.
     #[test]
     fn a_forest_chunk_has_no_blank_square() {
-        let (terrain, rows) = super::forest_picture(9).expect("seed nine has a forest tile");
+        let picture = super::forest_picture(9).expect("seed nine has a forest tile");
+        let terrain = picture.terrain.clone();
+        let rows = picture.rows.clone();
         assert!(
             terrain.starts_with("forest"),
             "the tile is a forest: {terrain}"
@@ -6142,6 +6144,35 @@ mod forest_region_tests {
             !rows.iter().any(|row| row.contains(' ')),
             "a square the terrain codes do not name: {rows:?}"
         );
+        // **What it is made of**: every square counted, the ground cover on top, and the biome's layers actually drawing - a forest
+        // with no tree or shrub in it is a feature pass that never fired.
+        assert_eq!(
+            picture
+                .composition
+                .iter()
+                .map(|(_, count)| count)
+                .sum::<usize>(),
+            576,
+            "every square is counted"
+        );
+        let top = picture.composition.first().expect("a chunk has terrain");
+        assert!(
+            top.0.starts_with("t_grass")
+                || top.0.starts_with("t_dirt")
+                || top.0.starts_with("t_forest"),
+            "the most common terrain is the ground cover: {}",
+            top.0
+        );
+        assert!(
+            picture
+                .composition
+                .iter()
+                .any(|(name, _)| name.starts_with("t_tree")
+                    || name.starts_with("t_underbrush")
+                    || name.starts_with("t_shrub")),
+            "a forest grows something: {:?}",
+            picture.composition
+        );
         let kinds: std::collections::BTreeSet<char> =
             rows.iter().flat_map(|row| row.chars()).collect();
         assert!(
@@ -6151,12 +6182,22 @@ mod forest_region_tests {
     }
 }
 
+/// A drawn forest chunk: its terrain, its rows of characters, and what it is made of.
+pub struct ForestPicture {
+    /// The overmap terrain the chunk was drawn for.
+    pub terrain: String,
+    /// One line per row, one character per square.
+    pub rows: Vec<String>,
+    /// How many squares each terrain holds, most common first.
+    pub composition: Vec<(String, usize)>,
+}
+
 /// **A forest chunk from a generated world, drawn as a picture**: one line per row, one character per square.
 ///
 /// This is the builtin generator at its own scale rather than an assertion's: twenty-four rows of terrain codes, the ground cover with its
 /// trees standing in it. A chunk of one character is a generator that resolved no palette; a chunk of many is the forest the data describes.
 #[must_use]
-pub fn forest_picture(seed: u32) -> Option<(String, Vec<String>)> {
+pub fn forest_picture(seed: u32) -> Option<ForestPicture> {
     let mut made = generate_world(seed);
     let tile = made
         .tiles()
@@ -6169,6 +6210,9 @@ pub fn forest_picture(seed: u32) -> Option<(String, Vec<String>)> {
         return None;
     }
     let mut rows = Vec::with_capacity(24);
+    // **What the chunk is made of**, by the loader's own names: a picture says the ground is varied, a count says what it is varied
+    // with - and a forest whose trees are all one terrain is a palette that resolved to its first entry.
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for y in 0..24 {
         let mut line = String::with_capacity(24);
         for x in 0..24 {
@@ -6177,8 +6221,17 @@ pub fn forest_picture(seed: u32) -> Option<(String, Vec<String>)> {
                 None => ' ',
             };
             line.push(drawn);
+            if let Some(name) = cdda_sim::square::terrain_id_at(&made.world, (x, y, 0)) {
+                *counts.entry(name).or_insert(0) += 1;
+            }
         }
         rows.push(line);
     }
-    Some((terrain, rows))
+    let mut composition: Vec<(String, usize)> = counts.into_iter().collect();
+    composition.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    Some(ForestPicture {
+        terrain,
+        rows,
+        composition,
+    })
 }

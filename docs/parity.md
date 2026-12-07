@@ -16,6 +16,24 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A forest chunk says what it is made of (round 614)
+
+`cdda-cli forest` now prints the chunk's composition under its picture, by the loader's own terrain names. Seed nine, twenty-four
+squares a side, measured:
+
+    t_grass x451, t_grass_dead x64, t_dirt x26, t_forestfloor x24, t_grass_long x6, t_fern x1,
+    t_shrub_hobblebush x1, t_tree_blackjack x1, t_tree_hickory x1, t_underbrush x1
+
+That is a forest: regional ground cover on top, the biome's own forest floor under it, and the feature layers drawing a handful of
+trees and undergrowth. **The count is the point** - a picture says the ground is varied, a composition says what the palette resolved
+to, and a pass that never fires is invisible in a picture of one character.
+
+**The test now asserts the shape of that composition**: every square is counted (576), the most common terrain is a ground cover, and
+at least one tree, shrub or underbrush is drawn - the assertion that would have caught a feature pass that silently stopped drawing.
+
+**Declared open**: whether two trees in 576 squares is what the reference draws is not answered by this; the chunk diff against the
+oracle is the gate for the rate, and it is the next piece of mapgen work.
+
 ## A forest chunk can be looked at, and the picture found a hole (round 613)
 
 `cdda-cli forest --seed N` prints a 24 by 24 chunk of the builtin generator from the real data, one character per square - the mapgen
