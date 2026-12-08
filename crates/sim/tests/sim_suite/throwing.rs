@@ -489,3 +489,106 @@ fn throwing_spends_the_arm_s_action_points() {
         "the throw cost exactly what the arm's rule says"
     );
 }
+
+/// A thrower in goggles, if asked for, and the rock to throw.
+fn a_thrower_and_goggles(world: &mut World, goggles: bool) -> (Entity, Entity) {
+    let kinds = [
+        cdda_sim::item_registry::Kind {
+            id: "rock",
+            volume_ml: 250,
+            weight_g: 500,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 0.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: -2,
+        },
+        cdda_sim::item_registry::Kind {
+            id: "goggles",
+            volume_ml: 250,
+            weight_g: 100,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 0.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        },
+    ];
+    cdda_sim::item_registry::set_item_types(world, &kinds);
+    cdda_sim::singletons::put_rolls(world, cdda_core_types::rng::Rolls::new(1_234));
+    let thrower = cdda_sim::creature::spawn_creature(world, "the thrower", (0, 0, 0));
+    world
+        .entity_mut(thrower)
+        .insert(cdda_sim::creature::Strength { base: 8 });
+    cdda_sim::creature::give_moves(world, thrower, 1_000);
+    let names = cdda_sim::item_registry::snapshot(world);
+    let rock = cdda_sim::drop_item(world, (0, 0), names.id_of("rock").expect("a rock"), 1);
+    world
+        .entity_mut(rock)
+        .insert(cdda_sim::creature::Carried(thrower));
+    if goggles {
+        let kind = names.id_of("goggles").expect("goggles");
+        cdda_sim::encumbrance::set_armor(
+            world,
+            &[(
+                kind,
+                vec![cdda_sim::encumbrance::Portion {
+                    covers: vec!["eyes".to_owned()],
+                    encumber: 60,
+                    max_encumber: 60,
+                    coverage: 100,
+                    volume_encumber_modifier: 1.0,
+                }],
+            )],
+        );
+        let worn = cdda_sim::drop_item(world, (0, 0), kind, 1);
+        world
+            .entity_mut(worn)
+            .insert(cdda_sim::creature::Garment::default());
+        world
+            .entity_mut(worn)
+            .insert(cdda_sim::creature::Carried(thrower));
+        assert_eq!(
+            cdda_sim::creature::wear(world, thrower, worn),
+            cdda_sim::creature::Wore::Worn,
+            "**the goggles are on**"
+        );
+        // The turn is what writes the number the spread reads.
+        cdda_sim::turn::run_turn(world);
+        assert_eq!(
+            cdda_sim::encumbrance::part_encumbrance(world, thrower, "eyes"),
+            60,
+            "**sixty over the eyes, written by the turn**"
+        );
+    }
+    (thrower, rock)
+}
+
+/// **Goggles over the eyes widen a throw**, because the spread reads the eyes encumbrance the turn wrote down and subtracts the thrower perception from it.
+///
+/// Reference: `throw_dispersion` adds `( eye_encumbrance - perception ).max( 0 ) * 10`. The assertion is exact rather than a comparison of landings: two landings would be
+/// comparing dice, and the point of the wire is the number, not the roll.
+#[test]
+fn goggles_over_the_eyes_widen_a_throw() {
+    let spread = |goggles: bool| {
+        let mut world = World::new();
+        let (thrower, _rock) = a_thrower_and_goggles(&mut world, goggles);
+        let names = cdda_sim::item_registry::snapshot(&mut world);
+        let kind = names.id_of("rock").expect("a rock");
+        let perception = cdda_sim::creature::effective_perception(&world, thrower);
+        (
+            cdda_sim::throwing::throw_spread(&mut world, thrower, kind, 1),
+            perception,
+        )
+    };
+    let (bare, perception) = spread(false);
+    let (covered, _) = spread(true);
+    // **Sixty over the eyes less what the thrower notices**, at ten tenths a point: the reference sums it exactly that way.
+    let expected = bare + (60 - perception).max(0) * 10;
+    assert_eq!(
+        covered, expected,
+        "**the goggles cost the aim their encumbrance over perception**: bare {bare}, perception {perception}, covered {covered}"
+    );
+}

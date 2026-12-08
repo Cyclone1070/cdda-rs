@@ -27805,3 +27805,21 @@ written, so a garment put on or taken off is felt by the next turn rather than b
 
 The test proves it end to end: a hoodie and a jacket at six and four, a real `run_turn`, **ten on the torso**; the jacket taken off and another turn, **six**. The architecture
 gate that counts the turn's systems caught the addition immediately (15, not 14), which is the gate doing its job rather than a number to edit quietly.
+
+## The first rule that reads the number (round 156)
+
+Encumbrance had a rule and a component; this round gave it a **consumer**. A throw's spread adds `( eye_encumbrance - perception ).max( 0 ) * 10`, and the
+`eye_encumbrance` is now `part_encumbrance(world, thrower, "eyes")` - the number the turn wrote - instead of a zero the code explained away in a comment.
+
+The comment was the tell: *"the port has no eyes to encumber and no perception score"*. It had a perception score all along (`effective_perception`); what it lacked was the
+eyes encumbrance, and the round before supplied it.
+
+**The spread became a named rule** (`throw_spread`) for a reason worth writing down: the throw's landing is dice, so a test that compared two landings would be comparing rolls. A
+named rule can be read exactly - the test asserts `covered == bare + ( 60 - perception ) * 10` to the tenth - and the mutation check proves the assertion is load-bearing: setting
+the eye term to zero makes it fail.
+
+Two lessons from the round, both about process rather than code:
+
+- `git checkout --` on a file with uncommitted work destroys the work. The file was reverted while its test still referenced the new function, so the tree stopped compiling; the
+  source was rewritten from the same text and the test went green again. **Commit before mutating.**
+- The single-test loop is `10 s` - `cargo +1.98.0 test -p cdda-sim --test sim_suite -- <name>` over ssh - and a mutation check needs that, not a ten-minute gate.

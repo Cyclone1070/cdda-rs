@@ -28,6 +28,40 @@ pub enum Toss {
     AtYourself,
 }
 
+/// **The spread a throw starts with**, in tenths, by the reference's own sum.
+///
+/// Reference: `throw_dispersion` (`src/ranged.cpp`) adds the item's weight and volume terms, the thrower's strength and skill, and then
+/// `( eye_encumbrance - perception ).max( 0 ) * 10`. The eyes encumbrance is the number the turn wrote down (`encumbrance_stage`), so goggles over the eyes are felt in
+/// the spread without this rule knowing what a garment is.
+///
+/// **Named as a rule of its own** so the wire is a thing a test can read: the throw's final aim is dice, and a test that compared two landings would be comparing rolls.
+#[must_use]
+pub fn throw_spread(
+    world: &mut World,
+    thrower: Entity,
+    kind: crate::ItemTypeId,
+    charges: i32,
+) -> i32 {
+    let names = crate::item_registry::snapshot(world);
+    // Reference: `throw_dispersion_per_dodge` reads the **arm** strength, which is the strength a creature can put behind a throw.
+    let arm_strength = crate::creature::effective_strength(world, thrower);
+    // Reference: `get_skill_level( skill_throw )`, from the creature's own skill map.
+    let skill = f64::from(crate::skills_of::level_of(world, thrower, "throw"));
+    let eye_encumbrance = crate::encumbrance::part_encumbrance(world, thrower, "eyes");
+    let perception = crate::creature::effective_perception(world, thrower);
+    throwing_dispersion(&Throw {
+        weight_g: names.weight_of(kind),
+        volume_ml: i64::from(names.volume_of(kind)),
+        charges,
+        arm_strength,
+        skill,
+        perception,
+        eye_encumbrance,
+        blinded: false,
+        target: None,
+    })
+}
+
 /// Throws what a creature holds at a square.
 ///
 /// Reference: `Character::throw_item` (`src/ranged.cpp:1467-1600`) composes `throwing_dispersion` with `projectile_attack`, which rolls the spread through
@@ -73,25 +107,12 @@ pub fn throw_at(world: &mut World, thrower: Entity, item: Entity, target: (i32, 
             stamina_ratio(world, thrower),
         )),
     );
-    // Reference: `throw_dispersion_per_dodge` reads the **arm** strength, which is the strength a creature can put behind a throw.
-    let arm_strength = crate::creature::effective_strength(world, thrower);
-    // Reference: `get_skill_level( skill_throw )`, from the creature's own skill map.
-    let skill = f64::from(crate::skills_of::level_of(world, thrower, "throw"));
     // Reference: a throw at a **creature** is dodged and the dodging adds spread (`throw_dispersion_per_dodge`); a throw at open ground is not. The port asks whether a creature stands on
     // the target square, and reads its size here so the aim roll below judges the miss against the thing that is actually there (`occupied_tile_fraction`).
     let target_size = target_size(world, thrower, target);
-    // The port has no eyes to encumber and no perception score, so those two terms of the reference's sum are zero - said here rather than left to look accidental.
-    let spread = throwing_dispersion(&Throw {
-        weight_g: names.weight_of(kind),
-        volume_ml: i64::from(names.volume_of(kind)),
-        charges,
-        arm_strength,
-        skill,
-        perception: 0,
-        eye_encumbrance: 0,
-        blinded: false,
-        target: None,
-    });
+    // Reference: `throw_dispersion_per_dodge` reads the **arm** strength, and the blow below is the arm's damage as well.
+    let arm_strength = crate::creature::effective_strength(world, thrower);
+    let spread = throw_spread(world, thrower, kind, charges);
     // `rl_dist` in the reference is the **larger** of the two offsets, which is what a diagonal step counts as one square.
     let range = (target.0 - source.0).abs().max((target.1 - source.1).abs());
     let shot = Dispersion {
