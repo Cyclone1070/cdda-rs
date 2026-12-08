@@ -27823,3 +27823,23 @@ Two lessons from the round, both about process rather than code:
 - `git checkout --` on a file with uncommitted work destroys the work. The file was reverted while its test still referenced the new function, so the tree stopped compiling; the
   source was rewritten from the same text and the test went green again. **Commit before mutating.**
 - The single-test loop is `10 s` - `cargo +1.98.0 test -p cdda-sim --test sim_suite -- <name>` over ssh - and a mutation check needs that, not a ten-minute gate.
+
+## The numbers a limb loses its score by (round 157)
+
+The encumbrance rule had nowhere to go: `limb_score` applied only the **wound** adjustment, because the two numbers the encumbrance adjustment needs were not in the port at all.
+They are `body_part_type::encumbrance_threshold` and `encumbrance_limit`, and this round brought them across.
+
+| Layer | What it adds |
+| --- | --- |
+| harness | `--dump-bodyparts` writes every `body_part_type`: id, main part, connected-to, opposite, base_hp, the threshold and the limit, health_limit, hit size and difficulty, limb kinds with weights, flags |
+| corpus | `corpus/bodyparts.json`, 10 KB, **35 types** |
+| loader | `cdda_content::bodyparts::BodyPartType`, strict on shape |
+
+The dump is the reference's own post-inheritance answer, which matters here: a body part inherits from its parent, so reading the raw JSON would give a port the *pre*-inheritance threshold for
+every part that does not state one.
+
+The data itself is informative - a torso takes **six** points of encumbrance before its score starts to fall, a head **ten**, and every part's limit is a hundred. Those are the numbers
+`encumb_adjusted_limb_value` has been waiting for since it was ported, and the next round can wire it to the encumbrance component the turn writes.
+
+Two loader tests: 35 types with the torso at six and the head at ten (with its `LIMB_UPPER` flag and its 1.2 hit difficulty), and a dump shaped like something else **refused** rather than
+read as an empty body - a loader that answered "no parts" would zero every limb score silently.
