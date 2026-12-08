@@ -77,6 +77,7 @@ pub mod body;
 pub mod choices;
 pub mod computer_terminal;
 pub mod conditions;
+pub mod consume;
 pub mod containment;
 pub mod craft_roll;
 pub mod crafting;

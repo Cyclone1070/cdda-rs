@@ -27724,3 +27724,21 @@ now sets the clock too, so a window is a window **at a time**.
 
 Two things the first version got wrong, both worth keeping in the record: it printed **thirteen rows of dots at noon** because `frame` reads the light the rules have already put on the squares and
 nothing had cast it - the same mistake `capture::draw` made once (`draw` casts first for exactly this reason) - and the characters at noon and at midnight are identical, which is the renderer gap itself.
+
+## Using a tool spends its charges (round 148)
+
+`Character::consume_charges` (`src/character.cpp:7237-7279`) is four rules, and the third is the one a reader does not expect:
+
+| What is used | What happens |
+| --- | --- |
+| anything that is not a tool, a food or a medication | **refused** - the reference debug-messages rather than pretending it succeeded |
+| a comestible | charges come off, and the thing is **destroyed** when they run out |
+| a tool whose `ammo_required` is zero | **destroyed by its first use**, because `ammo_required` is `charges_to_use` (`src/item.cpp:11551`) and a tool that spends nothing never runs dry |
+| any other tool | charges come off and it lives |
+
+The cost is the data's: `itype::charges_to_use` (`src/itype.cpp:151-159`) is a tool's own `charges_per_use`, one for a comestible and nothing otherwise. It now reaches the store
+as a per-kind table filled by the same pass that fills a kind's flags, and `cdda_sim::consume::consume_charges` answers `Refused`, `Charges` or `Destroyed` - three answers,
+because "spent a charge" and "the thing is gone" are not the same fact and a bool would have to pretend they are.
+
+This is what `item::is_tool` (the round before this one) was for: the predicate existed and nothing asked it. Four tests hold the rule: a flashlight spends two of its five and lives, a
+sandwich eaten to its last charge is destroyed, a shovel that needs no charges is destroyed by the first use, and a rock or a zero amount is refused with the stack unchanged.

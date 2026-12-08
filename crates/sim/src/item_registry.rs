@@ -1150,6 +1150,8 @@ pub struct KindFacts {
     pub count_by_charges: bool,
     /// Whether it can be eaten or drunk, which is the branch `item::ammo_sufficient` answers `true` for.
     pub is_comestible: bool,
+    /// What one use spends: `itype::charges_to_use` (`src/itype.cpp:151-159`) - a tool's own `charges_per_use`, one for a comestible, nothing otherwise.
+    pub charges_to_use: i32,
 }
 
 /// **Which kinds are containers and which are guns**, which the reference asks with a predicate rather than with a flag look-up.
@@ -1218,6 +1220,17 @@ pub fn is_gun(world: &World, kind: ItemTypeId) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Component)]
 pub struct KindTraits(pub std::collections::BTreeMap<ItemTypeId, (bool, bool)>);
 
+/// What one use of a kind spends, which is the number that makes a tool a tool.
+///
+/// Reference: `itype::charges_to_use` (`src/itype.cpp:151-159`), read by `item::ammo_required` (`src/item.cpp:11551`). Kept in its own table because it is asked by the
+/// charge-spending rule rather than by every reader of a kind's flags, and because zero is a real answer: a tool that spends nothing is destroyed by its first use.
+#[derive(Debug, Clone, Default, PartialEq, Component)]
+pub struct KindCharges(pub std::collections::BTreeMap<ItemTypeId, i32>);
+
+/// Marks the entity holding [`KindCharges`].
+#[derive(Debug, Clone, Copy, Default, Component)]
+pub struct TheKindCharges;
+
 /// Marks the entity holding [`KindTraits`].
 #[derive(Debug, Clone, Copy, Default, Component)]
 pub struct TheKindTraits;
@@ -1267,6 +1280,13 @@ pub fn install_kind_facts(world: &mut World, kinds: &[(ItemTypeId, KindFacts)]) 
         .map(|(kind, facts)| (*kind, facts.count_by_charges, facts.is_comestible))
         .collect();
     set_kind_traits(world, &traits);
+    let holder = singletons::singleton::<KindCharges, TheKindCharges>(world);
+    world.entity_mut(holder).insert(KindCharges(
+        kinds
+            .iter()
+            .map(|(kind, facts)| (*kind, facts.charges_to_use))
+            .collect(),
+    ));
 }
 
 /// What kind of damage each fault is, filed by fault id: `Fault::fault_type` from the catalogue, which is what `set_random_fault_of_type` filters on.
@@ -1413,6 +1433,18 @@ pub fn has_enough_charges(world: &World, item: Entity) -> bool {
 pub fn traits_of(world: &World, kind: ItemTypeId) -> Option<(bool, bool)> {
     let entity = singletons::holder::<TheKindTraits>(world)?;
     world.get::<KindTraits>(entity)?.0.get(&kind).copied()
+}
+
+/// What one use of a kind spends, or zero when the table has never seen it.
+///
+/// Reference: `itype::charges_to_use` (`src/itype.cpp:151-159`). Zero is the honest answer for an unknown kind: the reference says the same of anything that is neither a
+/// tool nor a comestible, and a caller that needs to tell a free use from an unknown kind asks [`traits_of`] as well.
+#[must_use]
+pub fn charges_to_use(world: &World, kind: ItemTypeId) -> i32 {
+    singletons::holder::<TheKindCharges>(world)
+        .and_then(|entity| world.get::<KindCharges>(entity))
+        .and_then(|table| table.0.get(&kind).copied())
+        .unwrap_or(0)
 }
 
 /// The kind a name refers to, read without taking the store by the hand.

@@ -2592,6 +2592,7 @@ fn a_fragile_weapon_wears_at_its_weakest_part_when_it_is_swung() {
         faults: Vec::new(),
         count_by_charges: false,
         is_comestible: false,
+        charges_to_use: 0,
     };
     cdda_sim::item_registry::install_kind_facts(
         &mut world,
@@ -2681,6 +2682,7 @@ fn a_fragile_weapon_breaks_apart_instead_of_being_destroyed() {
         faults: Vec::new(),
         count_by_charges: false,
         is_comestible: false,
+        charges_to_use: 0,
     };
     // Chip resistance zero makes the wear chance zero, and a chance of zero **always** damages - the reference's inverted guard (`melee.cpp:291`).
     cdda_sim::item_registry::install_kind_facts(
@@ -2891,6 +2893,7 @@ fn the_biggest_part_of_a_broken_weapon_goes_into_the_hand() {
         faults: Vec::new(),
         count_by_charges: false,
         is_comestible: false,
+        charges_to_use: 0,
     };
     cdda_sim::item_registry::install_kind_facts(
         &mut world,
@@ -2971,6 +2974,7 @@ fn a_weapon_that_breaks_drops_what_was_inside_it() {
         faults: Vec::new(),
         count_by_charges: false,
         is_comestible: false,
+        charges_to_use: 0,
     };
     cdda_sim::item_registry::install_kind_facts(
         &mut world,

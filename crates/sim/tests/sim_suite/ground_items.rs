@@ -239,6 +239,7 @@ fn one_pass_fills_every_kind_table() {
                     faults: vec![("dented".to_owned(), 3)],
                     count_by_charges: false,
                     is_comestible: false,
+                    charges_to_use: 0,
                 },
             ),
             (
@@ -634,6 +635,7 @@ fn a_no_unload_container_keeps_what_it_holds() {
         faults: Vec::new(),
         count_by_charges: false,
         is_comestible: false,
+        charges_to_use: 0,
     };
     cdda_sim::item_registry::install_kind_facts(
         &mut world,

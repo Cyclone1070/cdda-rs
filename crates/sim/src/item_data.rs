@@ -78,6 +78,38 @@ fn install_bulk(world: &mut World, kinds: &[ItemType]) {
         .collect();
     item_registry::set_item_bulk(world, &bulk);
 }
+/// What every kind table is filled from, in one pass: a kind's flags, qualities, chip resistance, faults, counting, edible slot and charge cost.
+fn kind_facts(
+    world: &mut World,
+    kinds: &[ItemType],
+    chip_resistance: &std::collections::BTreeMap<String, i32>,
+) -> Vec<(crate::ItemTypeId, item_registry::KindFacts)> {
+    let mut facts: Vec<(crate::ItemTypeId, item_registry::KindFacts)> = Vec::new();
+    for kind in kinds {
+        let Some(number) = item_registry::id_of(world, &kind.id) else {
+            continue;
+        };
+        facts.push((
+            number,
+            item_registry::KindFacts {
+                flags: kind.flags.iter().cloned().collect(),
+                qualities: kind
+                    .qualities
+                    .iter()
+                    .map(|(quality, level)| (quality.clone(), *level))
+                    .collect(),
+                // The dump's own figure, joined by id to the number the registry gave this kind; the reference's fallback of 2 when the dump does not mention it.
+                chip_resistance: chip_resistance.get(&kind.id).copied().unwrap_or(2),
+                faults: kind.faults.clone(),
+                count_by_charges: kind.count_by_charges(),
+                is_comestible: kind.is_comestible(),
+                charges_to_use: kind.charges_to_use(),
+            },
+        ));
+    }
+    facts
+}
+
 /// Installs the registry from the game's item types.
 ///
 /// The ids are numbers in the order the data lists them, which is the reference's own scheme (`itype_id`), and the
@@ -153,28 +185,7 @@ pub fn install(
     // **The other three kind tables, in one pass** (round 1211's seam): a kind's flags, its chip resistance and the faults it can catch are all questions asked of the same number, and until this
     // ran the store answered every one of them with the missing-table answer - no flags, chip resistance 2, no faults - whatever the data said. Chip resistance is still the fallback here: it lives in
     // the prototypes dump rather than in the type records, and the dump's merge is the next slice.
-    let mut facts: Vec<(crate::ItemTypeId, item_registry::KindFacts)> = Vec::new();
-    for kind in kinds {
-        let Some(number) = item_registry::id_of(world, &kind.id) else {
-            continue;
-        };
-        facts.push((
-            number,
-            item_registry::KindFacts {
-                flags: kind.flags.iter().cloned().collect(),
-                qualities: kind
-                    .qualities
-                    .iter()
-                    .map(|(quality, level)| (quality.clone(), *level))
-                    .collect(),
-                // The dump's own figure, joined by id to the number the registry gave this kind; the reference's fallback of 2 when the dump does not mention it.
-                chip_resistance: chip_resistance.get(&kind.id).copied().unwrap_or(2),
-                faults: kind.faults.clone(),
-                count_by_charges: kind.count_by_charges(),
-                is_comestible: kind.is_comestible(),
-            },
-        ));
-    }
+    let facts = kind_facts(world, kinds, chip_resistance);
     item_registry::install_kind_facts(world, &facts);
     // **Which kinds are seeds**, which is the question a ripe plant is harvested by: the reference's `is_seed` is the type's seed slot, and the loader keeps it as the `SEED` subtype.
     let seeds: Vec<(crate::ItemTypeId, String)> = kinds
