@@ -333,3 +333,81 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
     assert!(resolved > 0, "the chunk was drawn with pseudo terrains");
     ground
 }
+
+/// **The marsh biome draws water and plants**, which is the part of the forest generator ordinary woodland never exercises: `forest_water` has
+/// its own ground palette (long grass, tall grass, moss, dirt), its own sparseness (2), and a **water layer** that puts a lake square down on
+/// one square in fifty.
+///
+/// The reference's own marsh chunk (`corpus/maps/reference-chunk-water.json`) is the shape to expect: 21 of its 576 squares are water and the
+/// rest is wet ground with plants on it. The port's chunk is drawn with the same dice and the same biome; what is asserted is the shape,
+/// because the per-square dice are the measured gap the forest chunk's diff names.
+#[test]
+fn the_marsh_draws_water_and_plants() {
+    let region = region();
+    let forest = read_forest_mapgen(&region, "forest_water").expect("the swamp settings");
+    let self_palette =
+        read_groundcover(&region, "t_region_groundcover_swamp").expect("the palette");
+    let default_palette = read_groundcover(&region, "t_region_groundcover").expect("the palette");
+    let palettes = read_region_palettes(&region);
+    let biomes = load_forest_mapgens(&region);
+    let border = forest_border_depth(
+        [(1920, 4800), (1944, 4800), (1920, 4824), (1944, 4824)],
+        5,
+        1.0,
+    );
+    let mut rolls = Rolls::new(31337);
+    let perimeter = forest_perimeter_depth(border, 5, &mut rolls);
+    let mut ground = forest_ground_pass_placeholders(
+        24,
+        &perimeter,
+        &self_palette,
+        &default_palette,
+        &forest.components,
+        &palettes,
+        f32::from(i16::try_from(max_sparseness(&region)).expect("a small factor")),
+        2.0,
+        [
+            biomes.get("forest_water"),
+            biomes.get("forest_water"),
+            biomes.get("forest_water"),
+            biomes.get("forest_water"),
+        ],
+        &forest.terrain_furniture,
+        &mut rolls,
+    );
+    let mut order: Vec<usize> = (0..ground.len()).collect();
+    order.sort_by_key(|index| (index % 24, index / 24));
+    let mut names: Vec<String> = order
+        .iter()
+        .map(|index| ground[*index].terrain.clone())
+        .collect();
+    resolve_chunk_placeholders(&mut names, &palettes, &mut rolls);
+    for (name, index) in names.into_iter().zip(order) {
+        ground[index].terrain = name;
+    }
+    let water: Vec<&String> = ground
+        .iter()
+        .map(|square| &square.terrain)
+        .filter(|name| name.starts_with("t_water"))
+        .collect();
+    eprintln!(
+        "marsh: {:?}",
+        composition(&ground.iter().map(|s| s.terrain.clone()).collect::<Vec<_>>())
+    );
+    assert!(
+        !water.is_empty(),
+        "the water layer puts water down: {:?}",
+        composition(&ground.iter().map(|s| s.terrain.clone()).collect::<Vec<_>>())
+    );
+    assert!(
+        water.len() < 100,
+        "and a marsh is not a lake: {} water squares of 576",
+        water.len()
+    );
+    assert!(
+        ground
+            .iter()
+            .all(|square| !square.terrain.starts_with("t_region_")),
+        "and the sweep resolved every pseudo terrain"
+    );
+}

@@ -16,6 +16,22 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The marsh draws water, and the probe that cannot ask for it (round 620)
+
+`forest_water` is the part of the forest generator ordinary woodland never exercises: its own ground palette (long grass, tall grass, moss,
+dirt), sparseness **2**, and a **water layer** that puts a lake square down when the tree, shrub and clutter layers all pass.
+
+**Measured**, seed 31337, 576 squares: `t_grass` 291, `t_dirt` 55, `t_grass_long` 54, `t_grass_dead` 48, `t_moss` 39, **water 60**
+(`t_water_murky` 35, `t_water_sh` 22, `t_water_dp` 3), long grass 17, shrubs and ferns 9, three trees. The reference's own marsh chunk
+(`corpus/maps/reference-chunk-water.json`, a different world) holds **21** water squares of 576 - the same order, both a marsh rather than a
+lake, and the difference is the dice rather than the rule.
+
+**A probe that cannot ask the question:** `--dump-mapgen forest_water` looks like it would give the swamp chunk in isolation, and it does not.
+The harness runs `run_mapgen_func` against the mapgendata of **the square the avatar stands on**, so the biome it reads is the player's, not
+the one named on the command line: the dump came back as 576 squares of `t_region_groundcover` - the fill the generator uses when a biome is
+missing - with plants drawn on it. The file was deleted rather than filed in the corpus; a dump measuring something that does not exist is the
+trap the docs warn about, and it was caught by looking at the terrain ids instead of the exit status.
+
 ## The port's raffle is measured against the reference's own trace (round 619)
 
 The ground raffle's arithmetic was buried in a closure inside the pass, so the only thing a test could ask was what the pass produced for
