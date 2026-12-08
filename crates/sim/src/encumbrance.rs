@@ -88,3 +88,40 @@ pub fn encumbrance_on(
     }
     encumber
 }
+
+/// **What everything a creature is wearing costs one body part**, which is the number nine call sites were reading from nowhere.
+///
+/// Reference: `outfit::item_encumb` (`src/character_attire.cpp:923-969`) sums each worn item's `get_encumber` into the part's armour encumbrance and then adds the layer
+/// penalty. **The port keeps the sum and names the layer penalty as missing**: the penalty comes from `layer_item`'s conflicting-layer bookkeeping, which needs each
+/// garment's layer and sub-part assignment - a machine of its own, and one the port has not ported.
+///
+/// A garment is found the way the store keeps wearing: the link is on the **item** (`WornBy`), so this asks the garments which name the wearer rather than holding a
+/// list on the wearer that could disagree with them.
+#[must_use]
+pub fn worn_encumbrance(world: &World, creature: bevy_ecs::prelude::Entity, part: &str) -> i32 {
+    // try_query needs only a shared world, which is what a question like this should need.
+    let Some(mut query) = world.try_query::<(
+        bevy_ecs::prelude::Entity,
+        &crate::creature::WornBy,
+        &crate::GroundItem,
+    )>() else {
+        return 0;
+    };
+    let mut worn: Vec<(ItemTypeId, bool)> = Vec::new();
+    for (entity, worn_by, stack) in query.iter(world) {
+        if worn_by.0 != creature {
+            continue;
+        }
+        // Fit is the item own flags: halved only when both FIT and VARSIZE (src/item.cpp:8404-8407).
+        let fitted = world
+            .get::<crate::creature::WornFlags>(entity)
+            .is_some_and(|carried| {
+                carried.0.iter().any(|flag| flag == "FIT")
+                    && carried.0.iter().any(|flag| flag == "VARSIZE")
+            });
+        worn.push((stack.kind, fitted));
+    }
+    worn.into_iter()
+        .map(|(kind, fitted)| encumbrance_on(world, kind, part, 0.0, fitted))
+        .sum()
+}

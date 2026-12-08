@@ -984,16 +984,16 @@ pub fn install_armor_data(world: &mut World) -> Option<usize> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let text = std::fs::read(root.join("items/armor.json")).ok()?;
     let value = cdda_json::parse(&text).ok()?;
-    let types = cdda_content::armor::load_dump(&value).ok()?;
+    let types = cdda_content::encumbrance::load_dump(&value).ok()?;
     let mut portions = Vec::new();
     for armor in &types {
         let Some(kind) = cdda_sim::item_registry::id_of(world, &armor.id) else {
             continue;
         };
-        let kept: Vec<cdda_sim::armor::Portion> = armor
+        let kept: Vec<cdda_sim::encumbrance::Portion> = armor
             .portions
             .iter()
-            .map(|portion| cdda_sim::armor::Portion {
+            .map(|portion| cdda_sim::encumbrance::Portion {
                 covers: portion.covers.clone(),
                 encumber: portion.encumber,
                 max_encumber: portion.max_encumber,
@@ -1006,7 +1006,7 @@ pub fn install_armor_data(world: &mut World) -> Option<usize> {
         }
     }
     let count = portions.len();
-    cdda_sim::armor::set_armor(world, &portions);
+    cdda_sim::encumbrance::set_armor(world, &portions);
     Some(count)
 }
 
@@ -5180,12 +5180,12 @@ mod predicate_install_tests {
         assert!(count >= 1, "**the hoodie resolved**: {count}");
         let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
         assert_eq!(
-            cdda_sim::armor::encumbrance_on(&world, hoodie, "torso", 1.0, false),
+            cdda_sim::encumbrance::encumbrance_on(&world, hoodie, "torso", 1.0, false),
             12,
             "**twelve on the torso when full**"
         );
         assert_eq!(
-            cdda_sim::armor::encumbrance_on(&world, hoodie, "arm_l", 1.0, false),
+            cdda_sim::encumbrance::encumbrance_on(&world, hoodie, "arm_l", 1.0, false),
             6,
             "and six on an arm"
         );

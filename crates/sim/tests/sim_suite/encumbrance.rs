@@ -3,7 +3,7 @@
 //! **What an item encumbers**, from the armor data the dump carries.
 
 use bevy_ecs::prelude::World;
-use cdda_sim::armor::{Portion, encumbrance_on, set_armor};
+use cdda_sim::encumbrance::{Portion, encumbrance_on, set_armor};
 
 fn world_with_a_hoodie() -> (World, cdda_sim::ItemTypeId) {
     let mut world = World::new();
@@ -113,4 +113,102 @@ fn an_item_without_armor_data_encumbers_nothing() {
     );
     let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("a rock");
     assert_eq!(encumbrance_on(&world, rock, "torso", 1.0, true), 0);
+}
+
+#[allow(mismatched_lifetime_syntaxes)]
+fn kind(id: &str) -> cdda_sim::item_registry::Kind<'_> {
+    cdda_sim::item_registry::Kind {
+        id,
+        volume_ml: 2_500,
+        weight_g: 600,
+        pockets: &[],
+        thrown_damage: 0.0,
+        melee_bash: 1.0,
+        melee_cut: 0.0,
+        melee_stab: 0.0,
+        to_hit: 0,
+    }
+}
+
+fn portion(part: &str, encumber: i32, max_encumber: i32) -> Portion {
+    Portion {
+        covers: vec![part.to_owned()],
+        encumber,
+        max_encumber,
+        coverage: 95,
+        volume_encumber_modifier: 1.0,
+    }
+}
+
+/// **Everything a creature wears on a part adds up**, which is the sum `outfit::item_encumb` makes.
+#[test]
+fn what_a_creature_wears_adds_up_on_the_part_they_share() {
+    use cdda_sim::creature::{Wore, wear};
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind("hoodie"), kind("jacket")]);
+    let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
+    let jacket = cdda_sim::item_registry::id_of(&mut world, "jacket").expect("a jacket");
+    set_armor(
+        &mut world,
+        &[
+            (hoodie, vec![portion("torso", 6, 12)]),
+            (jacket, vec![portion("torso", 4, 8)]),
+        ],
+    );
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    // Wearing costs moves, which a creature spawned for a test does not have yet.
+    cdda_sim::creature::give_moves(&mut world, survivor, 1_000);
+    let first = cdda_sim::drop_item(&mut world, (0, 0), hoodie, 1);
+    world
+        .entity_mut(first)
+        .insert(cdda_sim::creature::Garment::default());
+    world
+        .entity_mut(first)
+        .insert(cdda_sim::creature::Carried(survivor));
+    let second = cdda_sim::drop_item(&mut world, (0, 0), jacket, 1);
+    world
+        .entity_mut(second)
+        .insert(cdda_sim::creature::Garment::default());
+    world
+        .entity_mut(second)
+        .insert(cdda_sim::creature::Carried(survivor));
+    assert_eq!(wear(&mut world, survivor, first), Wore::Worn);
+    assert_eq!(wear(&mut world, survivor, second), Wore::Worn);
+    assert_eq!(
+        cdda_sim::encumbrance::worn_encumbrance(&world, survivor, "torso"),
+        10,
+        "**six and four on the same torso**"
+    );
+    assert_eq!(
+        cdda_sim::encumbrance::worn_encumbrance(&world, survivor, "arm_l"),
+        0,
+        "**and nothing on an arm**, which neither covers"
+    );
+}
+
+/// **A fitted, variable-size garment is halved in the worn sum too**, because the flags the rule reads are the item's own.
+#[test]
+fn a_fitted_garment_is_halved_in_the_worn_sum() {
+    use cdda_sim::creature::{Garment, Wore, WornFlags, wear};
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind("hoodie")]);
+    let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
+    set_armor(&mut world, &[(hoodie, vec![portion("torso", 6, 12)])]);
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    // Wearing costs moves, which a creature spawned for a test does not have yet.
+    cdda_sim::creature::give_moves(&mut world, survivor, 1_000);
+    let garment = cdda_sim::drop_item(&mut world, (0, 0), hoodie, 1);
+    world.entity_mut(garment).insert(Garment::default());
+    world
+        .entity_mut(garment)
+        .insert(WornFlags(vec!["FIT".to_owned(), "VARSIZE".to_owned()]));
+    world
+        .entity_mut(garment)
+        .insert(cdda_sim::creature::Carried(survivor));
+    assert_eq!(wear(&mut world, survivor, garment), Wore::Worn);
+    assert_eq!(
+        cdda_sim::encumbrance::worn_encumbrance(&world, survivor, "torso"),
+        3,
+        "**six halves to three**"
+    );
 }

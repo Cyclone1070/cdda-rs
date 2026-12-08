@@ -7,7 +7,6 @@
 pub mod activity_types;
 pub mod aim;
 pub mod applied_effects;
-pub mod armor;
 pub mod ballistics;
 pub mod bash;
 pub mod bionics;
@@ -22,6 +21,7 @@ pub mod constructions;
 pub mod dialogue_context;
 pub mod emit_at;
 pub mod emit_registry;
+pub mod encumbrance;
 pub mod falling;
 pub mod field_passage;
 pub mod field_registry;

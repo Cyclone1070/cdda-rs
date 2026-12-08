@@ -16,7 +16,7 @@ fn a_hoodie_encumbers_six_and_twelve_when_full() {
         return;
     };
     let value = cdda_json::parse(&text).expect("the armor dump parses as JSON");
-    let types = cdda_content::armor::load_dump(&value).expect("the armor dump loads");
+    let types = cdda_content::encumbrance::load_dump(&value).expect("the armor dump loads");
     assert_eq!(
         types.len(),
         2_932,
@@ -47,6 +47,6 @@ fn a_hoodie_encumbers_six_and_twelve_when_full() {
 #[test]
 fn a_wrong_dump_is_refused() {
     let value = cdda_json::parse(b"{\"harness\":\"guns\",\"guns\":[]}").expect("some JSON");
-    let error = cdda_content::armor::load_dump(&value).expect_err("not an armor dump");
+    let error = cdda_content::encumbrance::load_dump(&value).expect_err("not an armor dump");
     assert!(error.contains("types"), "{error}");
 }
