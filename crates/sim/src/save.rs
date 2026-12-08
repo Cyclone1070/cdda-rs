@@ -88,6 +88,31 @@ impl Saved for crate::creature::CreatureKind {
     }
 }
 
+impl Saved for crate::GroundItem {
+    const NAME: &'static str = "item";
+
+    fn write(&self) -> String {
+        // What a fire would make of it is derived from the item type, so it is not saved: a loaded item has it back the
+        // first time the material tables are consulted, and a saved copy would be a second source of truth.
+        format!(
+            "{} {} {} {} {}",
+            self.kind.0, self.charges, self.age, self.burnt, self.damage
+        )
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        Some(Self {
+            kind: crate::ItemTypeId(parts.next()?.parse().ok()?),
+            charges: parts.next()?.parse().ok()?,
+            age: parts.next()?.parse().ok()?,
+            burnt: parts.next()?.parse().ok()?,
+            damage: parts.next()?.parse().ok()?,
+            burn: None,
+        })
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -130,6 +155,9 @@ pub fn save(world: &mut World) -> String {
                 crate::creature::Health::NAME,
                 health.write()
             );
+        }
+        if let Some(item) = world.get::<crate::GroundItem>(entity) {
+            let _ = writeln!(lines, "  {} {}", crate::GroundItem::NAME, item.write());
         }
         if !lines.is_empty() {
             numbered.push((entity, lines));
@@ -213,6 +241,11 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let health = crate::creature::Health::read(rest)
                     .ok_or_else(|| format!("health this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(health);
+            }
+            name if name == crate::GroundItem::NAME => {
+                let item = crate::GroundItem::read(rest)
+                    .ok_or_else(|| format!("an item this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(item);
             }
             other => {
                 return Err(format!(

@@ -74,3 +74,29 @@ fn a_file_on_disk_holds_the_world() {
     );
     let _ = std::fs::remove_file(&path);
 }
+
+/// An item on the ground is part of the world: what it is, how many, how long it has lain there, and how damaged.
+#[test]
+fn the_things_on_the_ground_come_back() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 2, y: 2, z: 0 },
+        cdda_sim::GroundItem {
+            kind: cdda_sim::ItemTypeId(77),
+            charges: 3,
+            age: 40,
+            burnt: 0,
+            damage: 2,
+            burn: None,
+        },
+    ));
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<&cdda_sim::GroundItem>();
+    let item = query.iter(&loaded).next().expect("the item came back");
+    assert_eq!(
+        (item.kind.0, item.charges, item.age, item.damage),
+        (77, 3, 40, 2)
+    );
+}
