@@ -160,6 +160,12 @@ pub const STAGES: &[Stage] = &[
     ("vehicles", vehicles_stage, TurnStage::Vehicles),
     ("fields", fields_stage, TurnStage::Fields),
     ("items", items_stage, TurnStage::Items),
+    // **What a creature is wearing is recomputed before any rule asks what a limb costs** (`Character::calc_encumbrance`, `src/character.cpp:4026-4042`).
+    (
+        "encumbrance",
+        crate::encumbrance::encumbrance_stage,
+        TurnStage::Creatures,
+    ),
     ("needs", needs_stage, TurnStage::Creatures),
     ("digest", digest_stage, TurnStage::Creatures),
     // **Steps happen before the monsters act**, and inside the creatures stage, because `do_turn.cpp`'s creature phase is where every creature spends its turn - a survivor's

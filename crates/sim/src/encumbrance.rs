@@ -125,3 +125,57 @@ pub fn worn_encumbrance(world: &World, creature: bevy_ecs::prelude::Entity, part
         .map(|(kind, fitted)| encumbrance_on(world, kind, part, 0.0, fitted))
         .sum()
 }
+
+/// **What a creature is encumbered by, per body part**, written by the turn so nothing can drift.
+///
+/// Reference: `bodypart::encumb_data` (`src/bodypart.h`), filled by `Character::calc_encumbrance` (`src/character.cpp:4026-4042`) and read by every rule that asks what a limb
+/// costs its wearer. The port keeps it as one component on the creature: a part never asked about has no entry, which is the same answer as zero without a row per part.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Component)]
+pub struct Encumbrance(pub std::collections::BTreeMap<String, i32>);
+
+/// What a creature is encumbered by on one part, or zero for a part nothing covers.
+#[must_use]
+pub fn part_encumbrance(world: &World, creature: bevy_ecs::prelude::Entity, part: &str) -> i32 {
+    world
+        .get::<Encumbrance>(creature)
+        .and_then(|carried| carried.0.get(part).copied())
+        .unwrap_or(0)
+}
+
+/// **The turn stage that recomputes encumbrance**, so a garment put on or taken off is felt by the next rule that asks.
+///
+/// The reference recomputes when the outfit changes rather than every turn; the port puts it in the turn because a schedule is where the steps live, and a rule that
+/// recomputed on demand would be a second writer of the same fact.
+pub fn encumbrance_stage(world: &mut World) {
+    let mut wearers: Vec<bevy_ecs::prelude::Entity> = Vec::new();
+    let mut parts: Vec<(bevy_ecs::prelude::Entity, String)> = Vec::new();
+    if let Some(mut query) =
+        world.try_query::<(bevy_ecs::prelude::Entity, &crate::creature::WornBy)>()
+    {
+        for (item, worn_by) in query.iter(world) {
+            if !wearers.contains(&worn_by.0) {
+                wearers.push(worn_by.0);
+            }
+            let Some(stack) = world.get::<crate::GroundItem>(item) else {
+                continue;
+            };
+            for portion in armor_of(world, stack.kind).unwrap_or_default() {
+                for part in portion.covers {
+                    if !parts
+                        .iter()
+                        .any(|(seen_by, seen)| *seen_by == worn_by.0 && *seen == part)
+                    {
+                        parts.push((worn_by.0, part));
+                    }
+                }
+            }
+        }
+    }
+    for wearer in wearers {
+        let mut per_part = std::collections::BTreeMap::new();
+        for (_, part) in parts.iter().filter(|(owner, _)| *owner == wearer) {
+            per_part.insert(part.clone(), worn_encumbrance(world, wearer, part));
+        }
+        world.entity_mut(wearer).insert(Encumbrance(per_part));
+    }
+}

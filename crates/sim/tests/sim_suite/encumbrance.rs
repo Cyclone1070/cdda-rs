@@ -212,3 +212,52 @@ fn a_fitted_garment_is_halved_in_the_worn_sum() {
         "**six halves to three**"
     );
 }
+
+/// **The turn recomputes what a creature is wearing**, so a rule that asks a limb what it costs reads a number the schedule wrote, not one a caller guessed.
+#[test]
+fn a_turn_writes_the_encumbrance_of_what_is_worn() {
+    use cdda_sim::creature::{Wore, take_off, wear};
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind("hoodie"), kind("jacket")]);
+    let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
+    let jacket = cdda_sim::item_registry::id_of(&mut world, "jacket").expect("a jacket");
+    set_armor(
+        &mut world,
+        &[
+            (hoodie, vec![portion("torso", 6, 12)]),
+            (jacket, vec![portion("torso", 4, 8)]),
+        ],
+    );
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    cdda_sim::creature::give_moves(&mut world, survivor, 1_000);
+    let first = cdda_sim::drop_item(&mut world, (0, 0), hoodie, 1);
+    world
+        .entity_mut(first)
+        .insert(cdda_sim::creature::Garment::default());
+    world
+        .entity_mut(first)
+        .insert(cdda_sim::creature::Carried(survivor));
+    let second = cdda_sim::drop_item(&mut world, (0, 0), jacket, 1);
+    world
+        .entity_mut(second)
+        .insert(cdda_sim::creature::Garment::default());
+    world
+        .entity_mut(second)
+        .insert(cdda_sim::creature::Carried(survivor));
+    assert_eq!(wear(&mut world, survivor, first), Wore::Worn);
+    assert_eq!(wear(&mut world, survivor, second), Wore::Worn);
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::encumbrance::part_encumbrance(&world, survivor, "torso"),
+        10,
+        "**six and four, written by the turn**"
+    );
+    // Taking the jacket off is felt by the next turn, and the part it covered drops to what is left.
+    assert!(take_off(&mut world, second), "**the jacket comes off**");
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::encumbrance::part_encumbrance(&world, survivor, "torso"),
+        6,
+        "**the hoodie alone**"
+    );
+}

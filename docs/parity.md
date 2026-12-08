@@ -27787,3 +27787,21 @@ coat four. The test pins both sides of that choice (six to three, twelve to six)
 
 Four sim tests hold the rule - the three portions of a hoodie, the full-pockets rise on the torso only, the fit halving, and a rock with no armor data answering zero - and one
 binary test proves the install reaches a real world from `corpus/items/armor.json`.
+
+## The turn writes down what a limb costs (round 155)
+
+The rule from the round before is now a **stage of the turn**, not a function someone remembers to call: `("encumbrance", encumbrance_stage, TurnStage::Creatures)` sits
+before `needs` in the stage list, so every rule that asks what a limb costs reads a number the schedule wrote.
+
+| Piece | Where it lives |
+| --- | --- |
+| the per-part figure | `Encumbrance(BTreeMap<String, i32>)` on the creature, the port's `bodypart::encumb_data` |
+| the walk | `worn_encumbrance`, asking the garments that name the wearer |
+| the stage | `encumbrance_stage`, in the creatures stage, recomputed every turn |
+| the answer | `part_encumbrance(world, creature, part)`, zero for a part nothing covers |
+
+**A part never asked about has no entry**, which is the same answer as zero without writing a row per body part per creature - and the component is the only place the number is
+written, so a garment put on or taken off is felt by the next turn rather than by whoever last computed it.
+
+The test proves it end to end: a hoodie and a jacket at six and four, a real `run_turn`, **ten on the torso**; the jacket taken off and another turn, **six**. The architecture
+gate that counts the turn's systems caught the addition immediately (15, not 14), which is the gate doing its job rather than a number to edit quietly.
