@@ -1519,8 +1519,18 @@ fn parse_monster_types() -> Option<Vec<cdda_content::monsters::MonsterType>> {
     cdda_content::monsters::load_objects(prototypes).ok()
 }
 
-/// Every monster species the reference's dump names, with the field each bleeds.
+/// Every monster species, from the reference's own data when it is there and from the dump otherwise.
+///
+/// **The data tree is the source of truth** and the dump a recording of it: the reference reads `species.json` files (`MonsterGenerator`'s `load_species`),
+/// and the port loads the same files through the same order - the dump is the fallback for a checkout without the data, which is what CI's other jobs run on.
 fn monster_species() -> Vec<cdda_content::monsters::SpeciesType> {
+    let species_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../references/Cataclysm-DDA/data/json/monsters");
+    if let Ok(species) = cdda_content::monsters::load_species_paths(&[&species_dir])
+        && !species.is_empty()
+    {
+        return species;
+    }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/monsters/monsters.json");
     let Ok(bytes) = std::fs::read(path) else {
@@ -1531,7 +1541,6 @@ fn monster_species() -> Vec<cdda_content::monsters::SpeciesType> {
     };
     cdda_content::monsters::species_from_dump(&root)
 }
-
 /// Renames the place, and checks what the place is called.
 ///
 /// Kept apart from the match for the same reason the item steps are: two arms that only read and write one name would make the scenario interpreter longer without making it

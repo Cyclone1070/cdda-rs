@@ -19,7 +19,6 @@ import sys
 #: Rules that are ported and gated but whose caller is not written yet, with the reason they are allowed to be uncalled. Every entry is also named in `docs/parity.md`, because a
 #: ledger that lives only in a script is a second source of truth about what is missing.
 ALLOWED = {
-    "load_species_paths": "the species loader, waiting for the content table that reads it",
 }
 
 DECLARATION = re.compile(r"^pub fn ([a-z_][a-z0-9_]*)", re.M)

@@ -437,3 +437,48 @@ fn proficiencies_carry_their_bonuses() {
         "and none of them claims to be a strength bonus"
     );
 }
+
+/// **The species the data names and the species the dump recorded are the same table**, which is what makes the loader safe to prefer.
+///
+/// The CLI reads `data/json/monsters` first and falls back to the dump when the data is not checked out. Two sources for one table is only honest if they
+/// agree, so this compares them entry for entry: the ids in both, and the field each species bleeds. A dump that drifted from the data, or a loader that
+/// began reading a different file, fails here rather than quietly changing what a corpse bleeds.
+#[test]
+fn the_species_data_and_the_species_dump_agree() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../references/Cataclysm-DDA/data/json/monsters");
+    let Ok(from_data) = cdda_content::monsters::load_species_paths(&[&dir]) else {
+        return;
+    };
+    if from_data.is_empty() {
+        return;
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/monsters/monsters.json");
+    let Ok(bytes) = std::fs::read(path) else {
+        return;
+    };
+    let Ok(root) = cdda_json::parse(&bytes) else {
+        return;
+    };
+    let from_dump = cdda_content::monsters::species_from_dump(&root);
+    assert!(!from_dump.is_empty(), "the dump names species");
+    let table: std::collections::BTreeMap<&str, &str> = from_data
+        .iter()
+        .map(|species| (species.id.as_str(), species.bleeds.as_str()))
+        .collect();
+    for species in &from_dump {
+        assert_eq!(
+            table.get(species.id.as_str()).copied(),
+            Some(species.bleeds.as_str()),
+            "{} bleeds what the dump says",
+            species.id
+        );
+    }
+    assert!(
+        from_data.len() >= from_dump.len(),
+        "the data names at least every species the dump recorded: {} against {}",
+        from_data.len(),
+        from_dump.len()
+    );
+}

@@ -16,6 +16,19 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The ledger is empty (round 631)
+
+The last waiting rule was `load_species_paths` - the species loader, "waiting for the content table that reads it". The table reader existed: the CLI read
+species out of the **corpus dump**. The data tree is the source of truth the dump was recorded from, so the CLI now reads `data/json/monsters` first through
+the reference's own load order and falls back to the dump only when the data is not checked out - the same shape the monster **groups** have had for rounds.
+
+A fallback is only honest if the two agree, so a test compares them entry for entry: every species the dump names is in the data with the same `bleeds`, and
+the data names at least as many. A dump that drifted, or a loader that began reading a different file, fails there rather than quietly changing what a corpse
+bleeds.
+
+**`tools/check_dead_rules.py` now reports zero allowed entries.** Every rule in the port has a caller. The gate that started this run at six entries - and that
+caught its own staleness from round 625 onward - has nothing left to suppress.
+
 ## The splatter spends its own dice (round 630)
 
 `gibs_scattered` - `mdeath::gib`'s count plus the `rng(1, 6)` a medium-or-larger body adds (`mondeath.cpp:143-150`) - sat in the ledger waiting "for the
