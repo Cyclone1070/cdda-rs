@@ -269,3 +269,20 @@ fn the_effects_a_creature_wears_come_back() {
         "the permanent one is still permanent"
     );
 }
+
+/// **A world comes back at the time it left**: the clock is part of the save, not an accident of when the process started.
+#[test]
+fn the_clock_comes_back_with_the_world() {
+    let mut world = World::new();
+    cdda_sim::calendar::set_turn(&mut world, 12_345);
+    cdda_sim::calendar::set_season_length(&mut world, 30);
+    cdda_sim::calendar::set_start_of_cataclysm(&mut world, 100);
+    let saved = cdda_sim::save::save(&mut world);
+    assert!(saved.contains("clock 12345 30 100"), "{saved}");
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let calendar = cdda_sim::calendar::of(&loaded).expect("a calendar");
+    assert_eq!(calendar.turn, 12_345);
+    assert_eq!(calendar.season_length_days, 30);
+    assert_eq!(calendar.start_of_cataclysm, 100);
+}

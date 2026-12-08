@@ -248,6 +248,16 @@ pub fn save(world: &mut World) -> String {
     let mut out = String::new();
     out.push_str(HEADER);
     out.push('\n');
+    // **The clock is part of the world**: a save reloaded at turn zero is a different game, so the calendar goes in
+    // before anything that ages.
+    let mut clock = String::new();
+    if let Some(calendar) = crate::calendar::of(world) {
+        let _ = writeln!(
+            clock,
+            "clock {} {} {}",
+            calendar.turn, calendar.season_length_days, calendar.start_of_cataclysm
+        );
+    }
     let mut numbered: Vec<(Entity, String)> = Vec::new();
     // **Fields are written as their own lines**, not as an entity block: a field's entry carries the type's limits
     // (max intensity, half life, whether it is fire), and those are the registry's, not the save's. Writing them here
@@ -364,6 +374,7 @@ pub fn save(world: &mut World) -> String {
     for (number, (_entity, lines)) in numbered.iter().enumerate() {
         let _ = write!(out, "entity {number}\n{lines}");
     }
+    out.push_str(&clock);
     for line in &fields {
         out.push_str(line);
         out.push('\n');
@@ -428,6 +439,49 @@ fn place_saved_fields(
     Ok(())
 }
 
+/// One field as a save carries it: the square, the type, the strength and the age, plus the priority slot.
+type SavedField = (i32, i32, i32, u32, i32, i64, i32);
+
+/// One `field` line: the square, the type, the strength and the age.
+///
+/// # Errors
+///
+/// When a number is missing or is not one, with the offending line in the message.
+fn read_field(rest: &str, line: &str) -> Result<SavedField, String> {
+    let mut parts = rest.split_whitespace();
+    let mut next = |what: &str| -> Result<i64, String> {
+        parts
+            .next()
+            .and_then(|value| value.parse::<i64>().ok())
+            .ok_or_else(|| format!("a field with no {what}: {line}"))
+    };
+    Ok((
+        i32::try_from(next("square")?).unwrap_or(0),
+        i32::try_from(next("square")?).unwrap_or(0),
+        i32::try_from(next("square")?).unwrap_or(0),
+        u32::try_from(next("type")?).unwrap_or(0),
+        i32::try_from(next("strength")?).unwrap_or(0),
+        next("age")?,
+        0,
+    ))
+}
+
+/// One `clock` line: the turn, the season length and the cataclysm.
+///
+/// # Errors
+///
+/// When a number is missing or is not one, with the offending line in the message.
+fn read_clock(rest: &str, line: &str) -> Result<(i64, i64, i64), String> {
+    let mut parts = rest.split_whitespace();
+    let mut next = |what: &str| -> Result<i64, String> {
+        parts
+            .next()
+            .and_then(|value| value.parse::<i64>().ok())
+            .ok_or_else(|| format!("a clock with no {what}: {line}"))
+    };
+    Ok((next("turn")?, next("season length")?, next("cataclysm")?))
+}
+
 /// Reads a save back into an empty world, or says why it could not.
 ///
 /// # Errors
@@ -444,40 +498,18 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
     let mut current: Option<Entity> = None;
     // **The fields are placed after the entities**, because placing one goes through `add_field_strength`, which
     // builds the entry from the registry: the save carries strength and age, and the type's limits are the data's.
-    let mut fields: Vec<(i32, i32, i32, u32, i32, i64, i32)> = Vec::new();
+    let mut clock: Option<(i64, i64, i64)> = None;
+    let mut fields: Vec<SavedField> = Vec::new();
     for line in lines {
         if line.trim().is_empty() {
             continue;
         }
+        if let Some(rest) = line.strip_prefix("clock ") {
+            clock = Some(read_clock(rest, line)?);
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("field ") {
-            let mut parts = rest.split_whitespace();
-            fields.push((
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no square: {line}"))?,
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no square: {line}"))?,
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no square: {line}"))?,
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no type: {line}"))?,
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no strength: {line}"))?,
-                parts
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or_else(|| format!("a field with no age: {line}"))?,
-                0,
-            ));
+            fields.push(read_field(rest, line)?);
             continue;
         }
         if let Some(rest) = line.strip_prefix("entity ") {
@@ -566,6 +598,11 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
         }
     }
     place_saved_fields(world, &fields)?;
+    if let Some((turn, season_length, cataclysm)) = clock {
+        crate::calendar::set_turn(world, turn);
+        crate::calendar::set_season_length(world, season_length);
+        crate::calendar::set_start_of_cataclysm(world, cataclysm);
+    }
     // **The index is derived, so it is not saved and it is not trusted to come back by itself.** A loaded world has
     // entities at squares and no index entry for any of them until this line; a world in that state answers "nothing
     // here" to every question that goes through the index. Rebuilding from the store is the only honest way to get it
