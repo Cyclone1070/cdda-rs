@@ -541,7 +541,9 @@ def main() -> int:
             print("the tree changed during the gate: no receipt written", flush=True)
             return 0
         summary = subprocess.run(
-            [*ssh_args(), "grep -h Summary /tmp/cve-gate-*.log | tail -1"],
+            # This run's suite log, named by the label the suite is launched under: the glob picked whichever gate
+            # happened to run last, which is how a full run recorded another run's count.
+            [*ssh_args(), "grep -h \"tests run\" /tmp/cve-gate-the-suite.log 2>/dev/null | tail -1"],
             capture_output=True, text=True, check=False,
         ).stdout.strip()
         suite, skipped = "?", "?"

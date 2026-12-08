@@ -47,3 +47,30 @@ fn a_foreign_save_is_refused() {
     };
     assert!(error.contains("cdda-world 99"), "{error}");
 }
+
+/// A save is a file, and a file that came back is a session that survives a process.
+#[test]
+fn a_file_on_disk_holds_the_world() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 5, y: 6, z: 0 },
+        cdda_sim::square::Terrain { code: 42 },
+        cdda_sim::creature::Health { hp: 7, max_hp: 12 },
+    ));
+    let path = std::env::temp_dir().join("cdda-sim-save-round-trip.txt");
+    cdda_sim::save::save_to_file(&mut world, &path).expect("the file");
+    let mut loaded = World::new();
+    assert_eq!(
+        cdda_sim::save::load_from_file(&mut loaded, &path).expect("the save"),
+        1
+    );
+    let mut query = loaded.query::<(&cdda_sim::square::Terrain, &cdda_sim::creature::Health)>();
+    let (terrain, health) = query.iter(&loaded).next().expect("the one entity");
+    assert_eq!(terrain.code, 42, "the ground came back");
+    assert_eq!(
+        (health.hp, health.max_hp),
+        (7, 12),
+        "and what was hurt came back hurt"
+    );
+    let _ = std::fs::remove_file(&path);
+}

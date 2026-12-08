@@ -46,6 +46,48 @@ impl Saved for Position {
     }
 }
 
+impl Saved for crate::square::Terrain {
+    const NAME: &'static str = "terrain";
+
+    fn write(&self) -> String {
+        format!("{}", self.code)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self {
+            code: text.trim().parse().ok()?,
+        })
+    }
+}
+
+impl Saved for crate::creature::Health {
+    const NAME: &'static str = "health";
+
+    fn write(&self) -> String {
+        format!("{} {}", self.hp, self.max_hp)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        Some(Self {
+            hp: parts.next()?.parse().ok()?,
+            max_hp: parts.next()?.parse().ok()?,
+        })
+    }
+}
+
+impl Saved for crate::creature::CreatureKind {
+    const NAME: &'static str = "kind";
+
+    fn write(&self) -> String {
+        format!("{}", self.0.0)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self(crate::MonsterKindId(text.trim().parse().ok()?)))
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -60,8 +102,34 @@ pub fn save(world: &mut World) -> String {
     let mut query = world.query::<Entity>();
     for entity in query.iter(world) {
         let mut lines = String::new();
+        // **Every component in the table, in one place**: a component added here is saved and loaded without touching
+        // either the writer or the reader, which is what keeps the format honest as it grows.
         if let Some(position) = world.get::<Position>(entity) {
             let _ = writeln!(lines, "  {} {}", Position::NAME, position.write());
+        }
+        if let Some(terrain) = world.get::<crate::square::Terrain>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::square::Terrain::NAME,
+                terrain.write()
+            );
+        }
+        if let Some(kind) = world.get::<crate::creature::CreatureKind>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::creature::CreatureKind::NAME,
+                kind.write()
+            );
+        }
+        if let Some(health) = world.get::<crate::creature::Health>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::creature::Health::NAME,
+                health.write()
+            );
         }
         if !lines.is_empty() {
             numbered.push((entity, lines));
@@ -71,6 +139,27 @@ pub fn save(world: &mut World) -> String {
         let _ = write!(out, "entity {number}\n{lines}");
     }
     out
+}
+
+/// Writes a world to a file, which is what makes a save a save.
+///
+/// # Errors
+///
+/// When the file cannot be written: a save that fails silently is a session a player believes is safe.
+pub fn save_to_file(world: &mut World, path: &std::path::Path) -> Result<(), String> {
+    let text = save(world);
+    std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Reads a world from a file.
+///
+/// # Errors
+///
+/// When the file cannot be read, or does not hold a save this port wrote.
+pub fn load_from_file(world: &mut World, path: &std::path::Path) -> Result<usize, String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    load(world, &text)
 }
 
 /// Reads a save back into an empty world, or says why it could not.
@@ -109,6 +198,21 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let position = Position::read(rest)
                     .ok_or_else(|| format!("a position this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(position);
+            }
+            name if name == crate::square::Terrain::NAME => {
+                let terrain = crate::square::Terrain::read(rest)
+                    .ok_or_else(|| format!("terrain this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(terrain);
+            }
+            name if name == crate::creature::CreatureKind::NAME => {
+                let kind = crate::creature::CreatureKind::read(rest)
+                    .ok_or_else(|| format!("a monster kind this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(kind);
+            }
+            name if name == crate::creature::Health::NAME => {
+                let health = crate::creature::Health::read(rest)
+                    .ok_or_else(|| format!("health this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(health);
             }
             other => {
                 return Err(format!(
