@@ -179,3 +179,42 @@ fn the_furniture_comes_back() {
     let mut query = loaded.query::<&cdda_sim::square::Furniture>();
     assert_eq!(query.iter(&loaded).next().expect("the chair").code, 12);
 }
+
+/// **A square is still on fire after a round trip.** The save carries the field's strength and age; the type's limits
+/// (how strong it can get, how fast it decays) are the registry's and are rebuilt on the way back in.
+#[test]
+fn a_square_is_still_on_fire_after_a_round_trip() {
+    let mut world = World::new();
+    cdda_sim::field_registry::set_field_names(&mut world, &[("fd_fire", 0, 3)]);
+    let fire = cdda_sim::field_registry::id_of(&mut world, "fd_fire").expect("the field table");
+    cdda_sim::add_field_strength(&mut world, (4, 5, 0), fire, 2);
+    let saved = cdda_sim::save::save(&mut world);
+    assert!(
+        saved.contains("field 4 5 0"),
+        "the fire is in the file: {saved}"
+    );
+
+    let mut loaded = World::new();
+    cdda_sim::field_registry::set_field_names(&mut loaded, &[("fd_fire", 0, 3)]);
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<(&cdda_sim::Position, &cdda_sim::Field)>();
+    let (position, field) = query.iter(&loaded).next().expect("the fire came back");
+    assert_eq!((position.x, position.y, position.z), (4, 5, 0));
+    assert_eq!(field.id, fire, "it is the same kind of fire");
+    assert_eq!(field.entry.intensity(), 2, "and as strong as it was");
+}
+
+/// **A save full of fields refuses a world without the field table**, rather than building every fire from a default cap.
+#[test]
+fn a_fire_cannot_be_rebuilt_without_its_table() {
+    let mut world = World::new();
+    cdda_sim::field_registry::set_field_names(&mut world, &[("fd_fire", 0, 3)]);
+    let fire = cdda_sim::field_registry::id_of(&mut world, "fd_fire").expect("the field table");
+    cdda_sim::add_field_strength(&mut world, (1, 1, 0), fire, 1);
+    let saved = cdda_sim::save::save(&mut world);
+    let mut bare = World::new();
+    let Err(error) = cdda_sim::save::load(&mut bare, &saved) else {
+        panic!("a save full of fields loaded without the table that gives them limits");
+    };
+    assert!(error.contains("field table is not installed"), "{error}");
+}

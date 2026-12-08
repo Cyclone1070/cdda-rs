@@ -204,8 +204,29 @@ pub fn save(world: &mut World) -> String {
     out.push_str(HEADER);
     out.push('\n');
     let mut numbered: Vec<(Entity, String)> = Vec::new();
+    // **Fields are written as their own lines**, not as an entity block: a field's entry carries the type's limits
+    // (max intensity, half life, whether it is fire), and those are the registry's, not the save's. Writing them here
+    // would put a copy of the data in a file; the loader rebuilds the entry from the registry and restores only the
+    // strength and the age, which are the field's own state.
+    let mut fields: Vec<String> = Vec::new();
     let mut query = world.query::<Entity>();
     for entity in query.iter(world) {
+        if let (Some(position), Some(field)) = (
+            world.get::<Position>(entity),
+            world.get::<crate::Field>(entity),
+        ) {
+            fields.push(format!(
+                "field {} {} {} {} {} {} {}",
+                position.x,
+                position.y,
+                position.z,
+                field.id.0,
+                field.entry.intensity(),
+                field.entry.age(),
+                field.priority
+            ));
+            continue;
+        }
         let mut lines = String::new();
         // **Every component in the table, in one place**: a component added here is saved and loaded without touching
         // either the writer or the reader, which is what keeps the format honest as it grows.
@@ -279,6 +300,10 @@ pub fn save(world: &mut World) -> String {
     for (number, (_entity, lines)) in numbered.iter().enumerate() {
         let _ = write!(out, "entity {number}\n{lines}");
     }
+    for line in &fields {
+        out.push_str(line);
+        out.push('\n');
+    }
     out
 }
 
@@ -303,6 +328,42 @@ pub fn load_from_file(world: &mut World, path: &std::path::Path) -> Result<usize
     load(world, &text)
 }
 
+/// Places the fields a save carried, through the same path the game uses to place a new one.
+///
+/// # Errors
+///
+/// When the save holds fields and the field table is not installed. The table is where a type's limits live, so a load
+/// without it would rebuild every entry from the fallback cap and the returned fire would decay by the wrong rule: a
+/// silent default is exactly the failure this format refuses.
+fn place_saved_fields(
+    world: &mut World,
+    fields: &[(i32, i32, i32, u32, i32, i64, i32)],
+) -> Result<(), String> {
+    if fields.is_empty() {
+        return Ok(());
+    }
+    if crate::singletons::holder::<crate::field_registry::TheFieldNames>(world).is_none() {
+        return Err(format!(
+            "the save holds {} field(s) and the field table is not installed: load the data first",
+            fields.len()
+        ));
+    }
+    for &(x, y, z, id, intensity, age, _priority) in fields {
+        let field = cdda_core_types::field::FieldId(id);
+        crate::add_field_strength(world, (x, y, z), field, intensity);
+        // The strength went in through the game's own path; the age is the field's own state, restored here.
+        let mut query = world.query::<(Entity, &Position, &crate::Field)>();
+        let found = query
+            .iter(world)
+            .find(|(_, at, placed)| (at.x, at.y, at.z) == (x, y, z) && placed.id == field)
+            .map(|(entity, _, _)| entity);
+        if let Some(mut placed) = found.and_then(|entity| world.get_mut::<crate::Field>(entity)) {
+            placed.entry.set_age(age);
+        }
+    }
+    Ok(())
+}
+
 /// Reads a save back into an empty world, or says why it could not.
 ///
 /// # Errors
@@ -317,8 +378,42 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
     }
     let mut entities: Vec<Entity> = Vec::new();
     let mut current: Option<Entity> = None;
+    // **The fields are placed after the entities**, because placing one goes through `add_field_strength`, which
+    // builds the entry from the registry: the save carries strength and age, and the type's limits are the data's.
+    let mut fields: Vec<(i32, i32, i32, u32, i32, i64, i32)> = Vec::new();
     for line in lines {
         if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("field ") {
+            let mut parts = rest.split_whitespace();
+            fields.push((
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no square: {line}"))?,
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no square: {line}"))?,
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no square: {line}"))?,
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no type: {line}"))?,
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no strength: {line}"))?,
+                parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or_else(|| format!("a field with no age: {line}"))?,
+                0,
+            ));
             continue;
         }
         if let Some(rest) = line.strip_prefix("entity ") {
@@ -396,6 +491,7 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
             }
         }
     }
+    place_saved_fields(world, &fields)?;
     // **The index is derived, so it is not saved and it is not trusted to come back by itself.** A loaded world has
     // entities at squares and no index entry for any of them until this line; a world in that state answers "nothing
     // here" to every question that goes through the index. Rebuilding from the store is the only honest way to get it

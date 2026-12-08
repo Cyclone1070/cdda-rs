@@ -131,15 +131,22 @@ fn play(args: &[String]) {
     let turns = number(args, "--turns").unwrap_or(10);
     let seed = number(args, "--seed").unwrap_or(1);
     // **A generated world when asked for**, a hand-made demo otherwise: the same turn loop either way, which is the point of having both.
-    let mut world = worldgen_world(args, seed);
-    // **A saved world replaces the one just built**, which is what makes this a session rather than a demo: the file is
-    // the truth and the worldgen was only the fallback for a first run.
-    if let Some(path) = value_after(args, "--load") {
-        match cdda_sim::save::load_from_file(&mut world, std::path::Path::new(&path)) {
+    // **A loaded session is a session, not a demo with things added to it**: the save is read into a world of its own,
+    // and the data goes in first because a field in the file is rebuilt from the field table - the loader refuses a save
+    // full of fields it cannot give limits to rather than defaulting them.
+    let mut world = if let Some(path) = value_after(args, "--load") {
+        let mut loaded = World::new();
+        let _ = cdda_cli::install_field_data(&mut loaded);
+        let _ = cdda_cli::install_item_data(&mut loaded);
+        let _ = cdda_cli::install_emit_data(&mut loaded);
+        match cdda_sim::save::load_from_file(&mut loaded, std::path::Path::new(&path)) {
             Ok(count) => println!("loaded {count} thing(s) from {path}"),
             Err(error) => eprintln!("could not load {path}: {error}"),
         }
-    }
+        loaded
+    } else {
+        worldgen_world(args, seed)
+    };
     // **The hour is the player's**, because a scripted session at midnight is a session that can see nothing: the clock is part of what a playtest runs at.
     if let Some(hour) = number(args, "--hour") {
         cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
