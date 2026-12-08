@@ -179,6 +179,20 @@ impl Saved for crate::skills::Focus {
     }
 }
 
+impl Saved for crate::square::Furniture {
+    const NAME: &'static str = "furniture";
+
+    fn write(&self) -> String {
+        format!("{}", self.code)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self {
+            code: text.trim().parse().ok()?,
+        })
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -249,6 +263,14 @@ pub fn save(world: &mut World) -> String {
         }
         if let Some(focus) = world.get::<crate::skills::Focus>(entity) {
             let _ = writeln!(lines, "  {} {}", crate::skills::Focus::NAME, focus.write());
+        }
+        if let Some(furniture) = world.get::<crate::square::Furniture>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::square::Furniture::NAME,
+                furniture.write()
+            );
         }
         if !lines.is_empty() {
             numbered.push((entity, lines));
@@ -361,6 +383,11 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let focus = crate::skills::Focus::read(rest)
                     .ok_or_else(|| format!("focus this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(focus);
+            }
+            name if name == crate::square::Furniture::NAME => {
+                let furniture = crate::square::Furniture::read(rest)
+                    .ok_or_else(|| format!("furniture this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(furniture);
             }
             other => {
                 return Err(format!(

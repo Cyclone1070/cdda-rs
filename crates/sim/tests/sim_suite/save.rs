@@ -164,3 +164,18 @@ fn the_survivor_comes_back_with_his_state() {
         (stamina.cur - 900.0).abs() < f64::EPSILON && (stamina.max - 1000.0).abs() < f64::EPSILON
     );
 }
+
+/// A chair is part of the world: what is standing on a square comes back with it.
+#[test]
+fn the_furniture_comes_back() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 9, y: 9, z: 0 },
+        cdda_sim::square::Furniture { code: 12 },
+    ));
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<&cdda_sim::square::Furniture>();
+    assert_eq!(query.iter(&loaded).next().expect("the chair").code, 12);
+}
