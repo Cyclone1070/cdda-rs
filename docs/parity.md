@@ -16,6 +16,22 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The three biomes are three biomes (round 621)
+
+Plain woodland, thick forest and marsh are drawn by the **same pass** with a different palette, a different sparseness factor and a different
+feature list. A port that quietly wired one biome's settings to another's squares would still produce a plausible chunk - which is exactly why
+no single-chunk comparison can catch it.
+
+The chunk helper now takes the biome, its palette and its factor (`port_chunk_of`), and a test draws all three from the real region data:
+
+- **only the marsh is wet** - plain and thick woodland draw no water at all, and the marsh draws water squares;
+- **thick woodland is at least as wooded as plain woodland** (trees and underbrush counted);
+- **the marsh's own ground palette shows** - long and tall grass cover more of it than of plain woodland, because those two terrains belong to
+  no other biome's palette.
+
+That is the ordering the reference's own three dumps show (`reference-chunk-6049.json` thick, `reference-forest-chunk.json` plain,
+`reference-chunk-water.json` marsh) - and it is the ordering a mixed-up biome wiring breaks first.
+
 ## The marsh draws water, and the probe that cannot ask for it (round 620)
 
 `forest_water` is the part of the forest generator ordinary woodland never exercises: its own ground palette (long grass, tall grass, moss,

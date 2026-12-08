@@ -287,11 +287,18 @@ fn composition(cells: &[String]) -> Vec<(String, usize)> {
 }
 
 /// The port's own chunk: the same dice, border and neighbours the reference chunk was dumped with.
-fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
+/// The port's own chunk for one biome, drawn the way the game draws it: the pass, then the sweep.
+///
+/// `palette` is the biome's own ground palette, `factor` the sparseness the biome's own setting gives, and the neighbours are the same biome on
+/// the east and west - the shape of the reference chunk the forest comparison uses.
+fn port_chunk_of(
+    biome: &str,
+    palette: &str,
+    factor: f32,
+) -> Vec<cdda_content::overmap_build::ForestSquare> {
     let region = region();
-    let forest = read_forest_mapgen(&region, "forest").expect("forest settings");
-    let self_palette =
-        read_groundcover(&region, "t_region_groundcover_forest").expect("the palette");
+    let forest = read_forest_mapgen(&region, biome).expect("the biome's settings");
+    let self_palette = read_groundcover(&region, palette).expect("the palette");
     let default_palette = read_groundcover(&region, "t_region_groundcover").expect("the palette");
     let palettes = read_region_palettes(&region);
     let biomes = load_forest_mapgens(&region);
@@ -310,16 +317,14 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
         &forest.components,
         &palettes,
         f32::from(i16::try_from(max_sparseness(&region)).expect("a small factor")),
-        3.0,
-        [None, biomes.get("forest"), None, biomes.get("forest")],
+        factor,
+        [None, biomes.get(biome), None, biomes.get(biome)],
         &forest.terrain_furniture,
         &mut rolls,
     );
     // **The sweep the game runs**, in the same place: the pass draws pseudo terrains and the region resolves them afterwards
-    // (`src/mapgen.cpp:6020`), so a comparison against the reference's chunk compares the resolved chunk.
-    // **In the map's own order, which is not the pass's.** The pass walks columns (`for x { for y {`), and the sweep walks the chunk the way
-    // the map stores it - rows, `for y { for x {` (`map::points_on_zlevel`). Resolving in the pass's order gives every square after the
-    // first the die that belonged to a different square, which is a difference the dice make and not the rules.
+    // (`src/mapgen.cpp:6020`), so a comparison against the reference's chunk compares the resolved chunk. **In the map's own order, which is
+    // not the pass's**: the pass walks columns and the sweep walks rows (`map::points_on_zlevel`).
     let mut order: Vec<usize> = (0..ground.len()).collect();
     order.sort_by_key(|index| (index % 24, index / 24));
     let mut names: Vec<String> = order
@@ -332,6 +337,11 @@ fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
     }
     assert!(resolved > 0, "the chunk was drawn with pseudo terrains");
     ground
+}
+
+/// The plain woodland chunk the reference comparison uses.
+fn port_chunk() -> Vec<cdda_content::overmap_build::ForestSquare> {
+    port_chunk_of("forest", "t_region_groundcover_forest", 3.0)
 }
 
 /// **The marsh biome draws water and plants**, which is the part of the forest generator ordinary woodland never exercises: `forest_water` has
@@ -409,5 +419,55 @@ fn the_marsh_draws_water_and_plants() {
             .iter()
             .all(|square| !square.terrain.starts_with("t_region_")),
         "and the sweep resolved every pseudo terrain"
+    );
+}
+
+/// **The three biomes are three biomes**, which no single chunk can show: plain woodland, thick forest and marsh are drawn by the same pass with a
+/// different palette, a different sparseness and a different feature list, and a port that quietly wired one biome's settings to another's square
+/// would still produce a plausible chunk. The reference's own three dumps order them the same way - thick woodland is the wooded one, and only the
+/// marsh has water in it.
+///
+/// `corpus/maps/reference-chunk-6049.json` is thick forest, `reference-forest-chunk.json` is plain forest, and `reference-chunk-water.json` is the
+/// marsh; the ordering asserted here is the one those three files show.
+#[test]
+fn the_three_biomes_are_three_biomes() {
+    let treeish = |chunk: &[cdda_content::overmap_build::ForestSquare]| {
+        chunk
+            .iter()
+            .filter(|square| {
+                square.terrain.starts_with("t_tree") || square.terrain.starts_with("t_underbrush")
+            })
+            .count()
+    };
+    let wet = |chunk: &[cdda_content::overmap_build::ForestSquare]| {
+        chunk
+            .iter()
+            .filter(|square| square.terrain.starts_with("t_water"))
+            .count()
+    };
+    let plain = port_chunk_of("forest", "t_region_groundcover_forest", 3.0);
+    let thick = port_chunk_of("forest_thick", "t_region_groundcover_forest", 4.0);
+    let marsh = port_chunk_of("forest_water", "t_region_groundcover_swamp", 2.0);
+    // **Only the marsh is wet**, and thick woodland is the wooded one: the region's own three dumps order them this way.
+    assert_eq!(wet(&plain) + wet(&thick), 0, "dry woodland draws no water");
+    assert!(wet(&marsh) > 0, "the marsh does");
+    assert!(
+        treeish(&thick) >= treeish(&plain),
+        "thick woodland is at least as wooded as plain woodland: {} against {}",
+        treeish(&thick),
+        treeish(&plain)
+    );
+    // And the marsh's ground is the marsh's own: its **long grass** belongs to no other biome's palette.
+    let marsh_ground = marsh
+        .iter()
+        .filter(|square| square.terrain == "t_grass_long" || square.terrain == "t_grass_tall")
+        .count();
+    let plain_ground = plain
+        .iter()
+        .filter(|square| square.terrain == "t_grass_long" || square.terrain == "t_grass_tall")
+        .count();
+    assert!(
+        marsh_ground > plain_ground,
+        "the marsh's own palette is long and tall grass: {marsh_ground} against {plain_ground}"
     );
 }
