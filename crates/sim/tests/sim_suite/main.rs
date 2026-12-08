@@ -22,6 +22,7 @@ mod activities;
 mod activity_types;
 mod applied_effects;
 mod architecture;
+mod armor;
 mod armour_by_type;
 mod attack_spells;
 mod ballistics;

@@ -976,6 +976,40 @@ fn install_constructions(world: &mut World) {
     }
 }
 
+/// **What each kind covers and what it encumbers**, which is the data an item's encumbrance is made of.
+///
+/// Reference: `armor_portion_data` (`src/itype.h:337-400`) as `item::get_encumber` reads it (`src/item.cpp:8340-8428`). Read from the oracle's dump
+/// (`corpus/items/armor.json`), because the dump is what the reference resolved after inheritance and finalize.
+pub fn install_armor_data(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let text = std::fs::read(root.join("items/armor.json")).ok()?;
+    let value = cdda_json::parse(&text).ok()?;
+    let types = cdda_content::armor::load_dump(&value).ok()?;
+    let mut portions = Vec::new();
+    for armor in &types {
+        let Some(kind) = cdda_sim::item_registry::id_of(world, &armor.id) else {
+            continue;
+        };
+        let kept: Vec<cdda_sim::armor::Portion> = armor
+            .portions
+            .iter()
+            .map(|portion| cdda_sim::armor::Portion {
+                covers: portion.covers.clone(),
+                encumber: portion.encumber,
+                max_encumber: portion.max_encumber,
+                coverage: portion.coverage,
+                volume_encumber_modifier: portion.volume_encumber_modifier,
+            })
+            .collect();
+        if !kept.is_empty() {
+            portions.push((kind, kept));
+        }
+    }
+    let count = portions.len();
+    cdda_sim::armor::set_armor(world, &portions);
+    Some(count)
+}
+
 /// **Puts the kind predicates in the world**, which is how a container and a gun are recognised.
 ///
 /// Reference: `item::is_container` (`item.cpp:10238-10241`) is the `CONTAINER` pocket and `item::is_gun` (`:9867-9870`) is the type's gun definition. The two dumps are read with the
@@ -1844,6 +1878,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
         None => outcome
             .failures
             .push("the item dumps are not where the scenario expects them".to_owned()),
+    }
+    // **What a garment encumbers**, so a worn item can cost its wearer something.
+    match install_armor_data(world) {
+        Some(count) => parts.push(format!("{count} armored kinds")),
+        None => outcome
+            .failures
+            .push("the armor dump is not where the scenario expects it".to_owned()),
     }
     // **What the ground comes apart into**, so a scenario that takes a wall down gets the wall's own drop.
     match install_terrain_deconstructs(world) {
@@ -5109,6 +5150,46 @@ mod predicate_install_tests {
     #![allow(clippy::expect_used)]
 
     use bevy_ecs::prelude::World;
+
+    /// **The binary's world knows what a garment encumbers**, which is the number nine call sites were reading from nowhere.
+    ///
+    /// Reference: `item::get_encumber` (`src/item.cpp:8340-8428`) over the dump's portions. A hoodie is the case to pin: the data says six on the torso and six on each arm, and
+    /// its torso portion rises to twelve when the pockets fill while the arms do not - so a table that installed nothing answers zero, and one that installed the wrong
+    /// numbers answers twelve everywhere.
+    #[test]
+    fn the_binary_s_world_knows_what_a_garment_encumbers() {
+        let mut world = World::new();
+        cdda_sim::item_registry::set_item_types(
+            &mut world,
+            &[cdda_sim::item_registry::Kind {
+                id: "hoodie",
+                volume_ml: 2_500,
+                weight_g: 600,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            }],
+        );
+        let Some(count) = super::install_armor_data(&mut world) else {
+            eprintln!("skipped: the armor dump is not in this checkout");
+            return;
+        };
+        assert!(count >= 1, "**the hoodie resolved**: {count}");
+        let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
+        assert_eq!(
+            cdda_sim::armor::encumbrance_on(&world, hoodie, "torso", 1.0, false),
+            12,
+            "**twelve on the torso when full**"
+        );
+        assert_eq!(
+            cdda_sim::armor::encumbrance_on(&world, hoodie, "arm_l", 1.0, false),
+            6,
+            "and six on an arm"
+        );
+    }
 
     /// **The binary's world knows containers from guns**, which is what a rule asks before it gives a thing contents or a shot.
     ///

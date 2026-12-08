@@ -7,6 +7,7 @@
 pub mod activity_types;
 pub mod aim;
 pub mod applied_effects;
+pub mod armor;
 pub mod ballistics;
 pub mod bash;
 pub mod bionics;

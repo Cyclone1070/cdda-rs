@@ -27770,3 +27770,20 @@ repair rules. Nothing was lost (the file was restored from `HEAD` byte for byte,
 named after it**. Grepping for `can_contain` is what found the containment rules; the same grep for `repair` would have found the module, and it was run only afterwards.
 
 The roadmap now says what is there and names limits instead of a boundary. A record that understates the port is not honest in the safe direction: it invites re-porting what exists.
+## What a garment encumbers, and the line a reader skips (round 153)
+
+`item::get_encumber` (`src/item.cpp:8340-8428`) is four terms an item can answer alone, and the dump from the round before carries the data for three of them:
+
+| Term | Where it comes from |
+| --- | --- |
+| the portion's base | `armor_portion_data::encumber`, six for a hoodie's torso |
+| the filled-pockets rise | `ceil( fullness * ( max_encumber - encumber ) )`, which is why a full hoodie is twelve on the torso and still six on an arm |
+| the fit halving | `max( encumber / 2, encumber - 10 )` when the item is both `FIT` and `VARSIZE` |
+| the sizing multipliers, and the fault multipliers | **named as missing**: the first needs a character's size and the second the faults' own modifiers, neither of which is in the store |
+
+**The halving is the line worth reading twice.** It is not "half if it fits": it is the *larger* of half and ten less. A six-encumbrance garment halves to three; ten less would be
+under zero, so three is taken. A sixteen-encumbrance one halves to eight and ten less is six, so **eight** is taken - and a port that read it as plain halving would make that
+coat four. The test pins both sides of that choice (six to three, twelve to six) rather than one number that could pass by accident.
+
+Four sim tests hold the rule - the three portions of a hoodie, the full-pockets rise on the torso only, the fit halving, and a rock with no armor data answering zero - and one
+binary test proves the install reaches a real world from `corpus/items/armor.json`.
