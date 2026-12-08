@@ -16,7 +16,17 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
-## The ladder has its last rung (round 628)
+## Correction: the ladder's last rung already existed (round 629)
+
+Round 628 claimed `blood_field`'s fall-through was missing and added `bleed_type_of` to carry it. **That was wrong**: `bleed_field` (`crates/content/src/blood.rs`)
+has carried `get_bleed_type` - the `bleed_rate` gate, the first-species-that-bleeds rule and the `fd_null` answer - for rounds, and the CLI's monster installation
+already calls it. Round 628 added a **second copy** of a rule the port had, which is the failure this repository spends its gates on.
+
+`bleed_type_of` and its test are deleted; the ladder's doc points at `bleed_field` again. The record keeps the mistake rather than overwriting it, because the
+`--all` gate passed that round: nothing in the suite compares the two functions, and only reading the caller showed the duplication. **A green gate says the tests
+pass; it does not say the rule was needed.**
+
+## The ladder has its last rung (round 628) - CORRECTED BY ROUND 629
 
 `blood_field` ends in `None` where the reference ends in `get_bleed_type`, and its doc said why: the species `bleeds` field and the monster `bleed_rate` were not in
 the dump. The dump has carried both for rounds - `species_from_dump` reads `bleeds`, `load_species_paths` reads the whole table - so the rung was missing rather

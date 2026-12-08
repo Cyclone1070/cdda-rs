@@ -33,7 +33,7 @@ pub struct BloodTraits {
 /// **The order is the rule**: an acid-blooded monster made of flesh bleeds **acid**, not blood. A port that checked the material first would be right about most monsters and wrong about
 /// exactly the ones a player notices.
 ///
-/// `None` stands for the ladder falling through: `get_bleed_type` (`mtype.cpp:412-422`), ported beside this as `[bleed_type_of]`, which asks
+/// `None` stands for the ladder falling through: `get_bleed_type` (`mtype.cpp:412-422`), ported beside this as `bleed_field`, which asks
 /// the monster's `bleed_rate` and then the species' own `bleeds`.
 #[must_use]
 pub fn blood_field(traits: &BloodTraits, materials: &[&str]) -> Option<&'static str> {
@@ -119,20 +119,4 @@ pub fn bleed_field<'a>(
     } else {
         Some(found)
     }
-}
-
-/// What a monster bleeds when the ladder falls through to its species.
-///
-/// Reference: `mtype::get_bleed_type` (`mtype.cpp:412-422`): **a monster that does not bleed at all answers nothing** (`bleed_rate` at zero),
-/// and otherwise the **first** species whose `bleeds` is set answers, in the order the monster names its species. The last part is the rule: a monster in two
-/// species bleeds what the first one that bleeds says, not what the last one says.
-#[must_use]
-pub fn bleed_type_of<'a>(bleed_rate: i32, species_bleeds: &[&'a str]) -> Option<&'a str> {
-    if bleed_rate <= 0 {
-        return None;
-    }
-    species_bleeds
-        .iter()
-        .copied()
-        .find(|bleeds| !bleeds.is_empty())
 }
