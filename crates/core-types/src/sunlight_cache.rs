@@ -232,7 +232,14 @@ fn sunlight_from(
     if transparency <= 0.0 {
         return None;
     }
-    Some((light * TRANSPARENCY_OPEN_AIR / transparency).clamp(inside_light, light))
+    // **The formula lives in one place**, `sunlight_through`, which this function used to carry inline: the two had to agree, and a rule written twice is a rule that drifts.
+    Some(sunlight_through(
+        light,
+        transparency,
+        outside,
+        inside_light,
+        sight_penalty,
+    ))
 }
 
 impl Default for Sunlight {
@@ -249,9 +256,16 @@ impl Default for Sunlight {
 pub fn sunlight_through(
     above: f32,
     transparency: f32,
-    _outside: bool,
+    outside: bool,
     inside_light: f32,
-    _sight_penalty: f32,
+    sight_penalty: f32,
 ) -> f32 {
+    // **The weather is charged to the square above, not to this one** (`lightmap.cpp:412-418`): a square in the open divides its transparency by the sight penalty, which
+    // makes the square above *more* transparent to it. That looks backwards and is what the reference does.
+    let transparency = if outside && sight_penalty > 0.0 {
+        transparency / sight_penalty
+    } else {
+        transparency
+    };
     (above * TRANSPARENCY_OPEN_AIR / transparency).clamp(inside_light, above)
 }

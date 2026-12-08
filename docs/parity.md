@@ -16,6 +16,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A rule written twice is a rule that drifts (round 624)
+
+`sunlight_through` - `lightmap.cpp:419-420`'s through-transmission - sat in the core types with **no caller** and a ledger entry saying it waited
+for a single-square light query. It was not waiting: the formula it names was written **inline** in `sunlight_from`, the function the sun cache uses
+when a roofed square takes light from the level above. Two copies of one rule, one of them dead, is exactly the shape the port is not allowed to
+have.
+
+`sunlight_from` now calls `sunlight_through`, and the shared rule carries the weather adjustment the caller used to apply - a square in the open
+divides its transparency by the sight penalty, which makes the square above **more** transparent to it. That looks backwards and is what the
+reference does (`lightmap.cpp:412-418`). The ledger entry is gone; five rules wait instead of six.
+
+**The gate is the sun cache's own suite**: every sunlight test passed unchanged, which is what proves the call is the same arithmetic and not a
+rewrite dressed as one.
+
 ## The map is a stage, and the turn draws it (round 623)
 
 Chunk drawing lived in the **binary**: `cdda-cli play` called `mapgen_chunks::ensure_around` after each move. That put a rule about when the

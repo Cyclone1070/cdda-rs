@@ -23,7 +23,6 @@ ALLOWED = {
     "wielded_damage": "`Character::get_wielded_item`'s damage, waiting for the survivor's damage display",
     "gibs_scattered": "`mdeath::gib`'s scatter, waiting for the remains pipeline",
     "monster_spawn_attempts": "the spawn counter, waiting for the spawn schedule stage",
-    "sunlight_through": "`lightmap`'s through-transmission, waiting for a single-square light query",
     "load_species_paths": "the species loader, waiting for the content table that reads it",
 }
 
