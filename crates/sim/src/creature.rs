@@ -3550,21 +3550,6 @@ pub fn skill_level(world: &World, entity: Entity, skill: &str) -> i32 {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wielding(pub crate::ItemTypeId);
 
-/// How damaged the thing in a character's hand is, in the reference's own units - thousandths (`itype::damage_scale`, `itype.h:1588`).
-///
-/// Reference: `item::damage_`, which `item::inc_damage` raises by one scale (`item.cpp:9467-9470`). **A number about what is in the hand, and there is only ever one thing in the hand** - the
-/// reference's `wield` swaps, it does not stack. That is what makes a component on the holder an honest home for it while the port's item registry still files items by kind.
-#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct WieldedDamage(pub i32);
-
-/// How damaged the thing in the hand is, in thousandths.
-#[must_use]
-pub fn wielded_damage(world: &World, holder: Entity) -> i32 {
-    world
-        .get::<WieldedDamage>(holder)
-        .map_or(0, |damage| damage.0)
-}
-
 /// What a character swings with, worked out from what it holds.
 ///
 /// Reference: `Character::melee_attack_abstract` (`melee.cpp:625-630`) builds the blow from `used_weapon()`, which is the wielded item or `null_item_reference()`. The accuracy is

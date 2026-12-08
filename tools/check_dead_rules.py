@@ -19,8 +19,6 @@ import sys
 #: Rules that are ported and gated but whose caller is not written yet, with the reason they are allowed to be uncalled. Every entry is also named in `docs/parity.md`, because a
 #: ledger that lives only in a script is a second source of truth about what is missing.
 ALLOWED = {
-    "is_friendly": "the faction rule, waiting for a faction store",
-    "wielded_damage": "`Character::get_wielded_item`'s damage, waiting for the survivor's damage display",
     "gibs_scattered": "`mdeath::gib`'s scatter, waiting for the remains pipeline",
     "monster_spawn_attempts": "the spawn counter, waiting for the spawn schedule stage",
     "load_species_paths": "the species loader, waiting for the content table that reads it",
@@ -45,6 +43,13 @@ def main() -> int:
             # **Two is the threshold, not one**: the declaration itself is one occurrence, so a rule nothing calls has exactly one and a rule called once has two.
             if counts[name] <= 1 and name not in ALLOWED:
                 problems.append(f"{path}: pub fn {name} has no caller and no ledger entry")
+    # **A ledger entry that stopped being needed is an error**, which is the same discipline `#[expect]` gets from `unfulfilled_lint_expectations`: a list of
+    # exceptions nobody removes grows into a record of things that were once true. `is_friendly` sat here for rounds after the charm tests started calling it.
+    for name, reason in sorted(ALLOWED.items()):
+        if counts[name] > 1:
+            problems.append(
+                f"{name} now has a caller, so its ledger entry is stale: {reason}"
+            )
     for problem in problems:
         print(problem)
     if problems:

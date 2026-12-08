@@ -16,6 +16,23 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The ledger of waiting rules now deletes itself (round 625)
+
+`tools/check_dead_rules.py` held six rules with no caller and a reason each waited. Nobody ever pruned it, so it was also holding
+**`is_friendly`** — which the charm tests have called for rounds. A suppression list that only grows is a record of things that were once true, which is
+precisely what `#[expect]` was adopted to avoid for lints.
+
+The gate now fails on an entry whose rule has a caller, with the same words a stale expectation gets: the entry is stale, delete it. `is_friendly`
+was removed on the first run and the script rejects it from now on.
+
+**And `wielded_damage` was not waiting for anything: it was answering a component nobody writes.** `WieldedDamage` was declared, read by
+`wielded_damage`, and never written by any system in the port — a claim about the model with nothing behind it, while the rule it named (what the held
+weapon deals) is computed on demand by `blow_from_what_the_character_holds` from the item's own `melee_damage`. Both the component and its reader are
+deleted; the ledger is down from six entries to three, and each of those three is a rule whose caller genuinely does not exist yet.
+
+**Mutation check**: adding a caller to a ledgered rule now turns the gate red - that is the assertion the new loop makes, and it fired on
+`is_friendly` before the entry was removed.
+
 ## A rule written twice is a rule that drifts (round 624)
 
 `sunlight_through` - `lightmap.cpp:419-420`'s through-transmission - sat in the core types with **no caller** and a ledger entry saying it waited
