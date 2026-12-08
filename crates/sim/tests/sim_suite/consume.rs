@@ -143,3 +143,137 @@ fn nothing_and_no_amount_are_both_refused() {
         "**a refused spend changes nothing**"
     );
 }
+
+/// **How many uses are left**, which is charges divided by what one use costs - and a thousand for anything that costs nothing, the reference's own sentinel.
+#[test]
+fn uses_are_charges_divided_by_the_cost() {
+    let (mut world, tool, _, _) = world_with_a_tool();
+    let thing = cdda_sim::drop_item(&mut world, (0, 0), tool, 5);
+    assert_eq!(
+        cdda_sim::consume::uses_remaining(&world, thing),
+        2,
+        "**five charges at two a use is two whole uses**, and the odd charge is not a third"
+    );
+    assert!(cdda_sim::consume::has_enough_for(&world, thing, 2));
+    assert!(!cdda_sim::consume::has_enough_for(&world, thing, 3));
+}
+
+/// **A tool needs nothing says it can always be used**, because `ammo_required` is zero and `shots_remaining` answers a thousand.
+#[test]
+fn a_tool_that_costs_nothing_has_a_thousand_uses() {
+    let mut world = World::new();
+    set_item_types(
+        &mut world,
+        &[Kind {
+            id: "shovel",
+            volume_ml: 2_000,
+            weight_g: 1_500,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 5.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    let shovel = cdda_sim::item_registry::id_of(&mut world, "shovel").expect("a shovel");
+    set_predicates(&mut world, &[], &[], &["shovel".to_owned()]);
+    install_kind_facts(&mut world, &[(shovel, KindFacts::default())]);
+    let thing = cdda_sim::drop_item(&mut world, (0, 0), shovel, 1);
+    assert_eq!(cdda_sim::consume::uses_remaining(&world, thing), 1_000);
+    assert!(cdda_sim::consume::has_enough_for(&world, thing, 999));
+}
+
+/// **A food is eaten as a whole**, so it always answers yes - unless it is counted in charges, which takes the first branch and answers from its charges.
+#[test]
+fn a_comestible_always_has_enough_unless_it_is_counted_in_charges() {
+    let mut world = World::new();
+    set_item_types(
+        &mut world,
+        &[
+            Kind {
+                id: "sandwich",
+                volume_ml: 250,
+                weight_g: 200,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            Kind {
+                id: "water_clean",
+                volume_ml: 250,
+                weight_g: 250,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 1.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+        ],
+    );
+    let sandwich = cdda_sim::item_registry::id_of(&mut world, "sandwich").expect("a sandwich");
+    let water = cdda_sim::item_registry::id_of(&mut world, "water_clean").expect("water");
+    install_kind_facts(
+        &mut world,
+        &[
+            (
+                sandwich,
+                KindFacts {
+                    is_comestible: true,
+                    charges_to_use: 1,
+                    ..KindFacts::default()
+                },
+            ),
+            (
+                water,
+                KindFacts {
+                    is_comestible: true,
+                    count_by_charges: true,
+                    charges_to_use: 1,
+                    ..KindFacts::default()
+                },
+            ),
+        ],
+    );
+    let whole = cdda_sim::drop_item(&mut world, (0, 0), sandwich, 1);
+    assert!(
+        cdda_sim::consume::has_enough_for(&world, whole, 5),
+        "**one sandwich answers yes for five**, which is the reference's branch"
+    );
+    let counted = cdda_sim::drop_item(&mut world, (1, 0), water, 3);
+    assert!(cdda_sim::consume::has_enough_for(&world, counted, 3));
+    assert!(!cdda_sim::consume::has_enough_for(&world, counted, 4));
+}
+
+/// **A use that cannot be paid for changes nothing**, which is the point of asking before spending: a tool one charge short does not go to zero.
+#[test]
+fn a_use_that_cannot_be_paid_for_is_refused_without_spending() {
+    let (mut world, tool, _, _) = world_with_a_tool();
+    let thing = cdda_sim::drop_item(&mut world, (0, 0), tool, 1);
+    assert_eq!(
+        cdda_sim::consume::use_once(&mut world, thing),
+        Spent::Refused
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(thing)
+            .map(|item| item.charges),
+        Some(1),
+        "**the charge is still there**"
+    );
+    let rich = cdda_sim::drop_item(&mut world, (1, 0), tool, 4);
+    assert_eq!(
+        cdda_sim::consume::use_once(&mut world, rich),
+        Spent::Charges
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::GroundItem>(rich)
+            .map(|item| item.charges),
+        Some(2)
+    );
+}

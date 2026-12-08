@@ -27742,3 +27742,14 @@ because "spent a charge" and "the thing is gone" are not the same fact and a boo
 
 This is what `item::is_tool` (the round before this one) was for: the predicate existed and nothing asked it. Four tests hold the rule: a flashlight spends two of its five and lives, a
 sandwich eaten to its last charge is destroyed, a shovel that needs no charges is destroyed by the first use, and a rock or a zero amount is refused with the stack unchanged.
+## How many uses are left, and asking before spending (round 149)
+
+`item::shots_remaining` (`src/item.cpp:11322-11332`) answers `ammo_remaining / ammo_required`, and **a thousand** when `ammo_required` is zero - the sentinel that makes a
+tool which costs nothing "always sufficient", which is exactly why such a tool is destroyed by its first use rather than living forever.
+
+`item::ammo_sufficient` (`:11569-11582`) has three branches and the **order matters**: a thing counted in charges answers from its charges; a comestible answers **yes whatever is
+asked** (it is eaten whole); everything else answers from `shots_remaining`. A charge-counted food takes the first branch, not the second - water in charges can run out, a sandwich cannot.
+
+`use_once` is the pair in the order the reference uses them: ask `ammo_sufficient` first, then spend. A tool one charge short does nothing rather than going to zero, and the
+test asserts the charge is still there afterwards. Four tests: uses are charges divided by cost (5 at 2 a use is two uses, not three), a free tool has a thousand, the comestible
+branches do not collapse into one, and a refused use changes nothing.

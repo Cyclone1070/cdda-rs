@@ -56,3 +56,53 @@ pub fn consume_charges(world: &mut World, thing: Entity, amount: i32) -> Spent {
     }
     Spent::Charges
 }
+
+/// **How many uses are left in a thing**, with the reference's sentinel: a thousand for anything that needs no ammo.
+///
+/// Reference: `item::shots_remaining` (`src/item.cpp:11322-11332`) - `ammo_remaining / ammo_required`, and `1000` when `ammo_required` is zero, which is why a thing that spends
+/// nothing can always be "used" and is destroyed instead. `ammo_required` is `charges_to_use` (`src/item.cpp:11551`).
+#[must_use]
+pub fn uses_remaining(world: &World, thing: Entity) -> i32 {
+    let Some(item) = world.get::<crate::GroundItem>(thing) else {
+        return 0;
+    };
+    let required = crate::item_registry::charges_to_use(world, item.kind);
+    if required == 0 {
+        1000
+    } else {
+        item.charges / required
+    }
+}
+
+/// Whether a thing can pay for `qty` uses, by the reference's three branches.
+///
+/// Reference: `item::ammo_sufficient` (`src/item.cpp:11569-11582`): a thing counted in charges answers from its charges, a **comestible answers yes** whatever `qty` is (it is eaten as
+/// a whole), and everything else answers from [`uses_remaining`]. The order matters: a charge-counted food takes the first branch, not the second.
+#[must_use]
+pub fn has_enough_for(world: &World, thing: Entity, qty: i32) -> bool {
+    let Some(item) = world.get::<crate::GroundItem>(thing) else {
+        return false;
+    };
+    let (counted, edible) =
+        crate::item_registry::traits_of(world, item.kind).unwrap_or((false, false));
+    if counted {
+        return item.charges >= qty;
+    }
+    if edible {
+        return true;
+    }
+    uses_remaining(world, thing) >= qty
+}
+
+/// Uses a thing once: refused when the charges are not there, otherwise spent by [`consume_charges`].
+///
+/// Reference: `Character::invoke_item` asks `ammo_sufficient` before it spends anything, so a tool with a charge short does nothing rather than going negative.
+pub fn use_once(world: &mut World, thing: Entity) -> Spent {
+    let cost = world.get::<crate::GroundItem>(thing).map_or(0, |item| {
+        crate::item_registry::charges_to_use(world, item.kind)
+    });
+    if !has_enough_for(world, thing, 1) {
+        return Spent::Refused;
+    }
+    consume_charges(world, thing, cost.max(1))
+}
