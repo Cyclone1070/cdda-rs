@@ -35,6 +35,9 @@ pub struct BodyPartType {
     pub health_limit: i32,
     /// The encumbrance at which the part stops contributing its scores (`encumbrance_limit`, `bodypart.h:270`).
     pub encumbrance_limit: i32,
+    /// **How much encumbrance the part takes before its scores start to fall** (`encumbrance_threshold`, `bodypart.h:268`), which `bodypart::encumb_adjusted_limb_value`
+    /// (`bodypart.cpp:978-990`) subtracts before it scales: a torso takes six, a head ten, and a limb with a threshold of zero is hurt by the first point.
+    pub encumbrance_threshold: i32,
 }
 
 /// Reads one prototype.
@@ -138,6 +141,7 @@ pub fn read_prototype(
     };
     let health_limit = limited("health_limit", 1);
     let encumbrance_limit = limited("encumbrance_limit", 0);
+    let encumbrance_threshold = limited("encumbrance_threshold", 0);
     let whole = match object.get("base_hp") {
         Some(cdda_json::Value::Int(found)) => i32::try_from(*found).unwrap_or(0),
         _ => 0,
@@ -154,6 +158,7 @@ pub fn read_prototype(
         base_hp: whole,
         health_limit,
         encumbrance_limit,
+        encumbrance_threshold,
         id,
     })
 }

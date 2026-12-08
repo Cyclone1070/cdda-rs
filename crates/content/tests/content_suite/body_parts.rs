@@ -167,3 +167,33 @@ fn a_body_part_states_its_health() {
     assert_eq!(part(&parts, "head").base_hp, 60, "a head has sixty");
     assert_eq!(part(&parts, "torso").base_hp, 60, "and so does a torso");
 }
+
+/// **A part states how much encumbrance it takes before its scores start to fall**, which is the number the encumbrance adjustment subtracts.
+///
+/// Reference: `body_part_type::encumbrance_threshold` (`bodypart.h:268`), read by `bodypart::encumb_adjusted_limb_value` (`bodypart.cpp:978-990`). The figures are the data's and they are
+/// not uniform - a torso takes **six**, a head **ten**, an arm five, and the eyes none - so a loader that defaulted every part to the same number would pass a test that only looked at one.
+#[test]
+fn a_body_part_states_the_encumbrance_it_takes() {
+    let parts = loaded();
+    assert_eq!(
+        part(&parts, "torso").encumbrance_threshold,
+        6,
+        "**a torso takes six**"
+    );
+    assert_eq!(part(&parts, "head").encumbrance_threshold, 10, "a head ten");
+    assert_eq!(
+        part(&parts, "arm_l").encumbrance_threshold,
+        5,
+        "an arm five"
+    );
+    assert_eq!(
+        part(&parts, "eyes").encumbrance_threshold,
+        0,
+        "**the eyes are hurt by the first point**, which is why goggles cost so much"
+    );
+    assert_eq!(
+        part(&parts, "eyes").encumbrance_limit,
+        60,
+        "and stop contributing at sixty"
+    );
+}

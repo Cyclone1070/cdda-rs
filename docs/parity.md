@@ -27843,3 +27843,21 @@ The data itself is informative - a torso takes **six** points of encumbrance bef
 
 Two loader tests: 35 types with the torso at six and the head at ten (with its `LIMB_UPPER` flag and its 1.2 hit difficulty), and a dump shaped like something else **refused** rather than
 read as an empty body - a loader that answered "no parts" would zero every limb score silently.
+
+## The threshold was in the dump all along (round 157)
+
+The intended change was a new dump. It was not needed: `corpus/anatomy.json` already carried `encumbrance_threshold` on every part, and the loader simply never read it. The round that
+was going to add `--dump-bodyparts` ended by **deleting** that flag again, because a second dump of the same data is a second source of truth in the corpus.
+
+What shipped is one field and one test:
+
+| Number | Torso | Head | Arm | Eyes |
+| --- | --- | --- | --- | --- |
+| `encumbrance_threshold` | 6 | 10 | 5 | 0 |
+| `encumbrance_limit` | 100 | 100 | 100 | 60 |
+
+**The eyes matter most**: a threshold of zero means the first point of encumbrance already costs, which is why goggles over the eyes widen a throw (round 156) out of all proportion to their
+size. A loader that defaulted every part to the same threshold would have passed a test that looked at one part.
+
+The test pins four parts, not one, and checks a limit as well as a threshold, because the two numbers are read by different terms of `encumb_adjusted_limb_value` and only the limit is
+load-bearing in the over-limit branch.

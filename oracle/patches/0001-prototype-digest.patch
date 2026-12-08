@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 09:32:58
-@@ -0,0 +1,10326 @@
++++ oracle/src/src/harness.cpp	2026-12-09 10:31:02
+@@ -0,0 +1,10286 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -4048,46 +4048,6 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            break;
 +    }
 +    return "other";
-+}
-+
-+/// Writes every body part type the reference knows, with the numbers a limb's score is adjusted by.
-+///
-+/// The rule this feeds is `bodypart::get_limb_score` (`bodypart.cpp:584-640`), which asks the part type for an `encumbrance_threshold` and an `encumbrance_limit`: a limb starts losing its
-+/// score past the threshold and contributes **nothing** at the limit. Neither number is guessable from the item data, so this dump is where the port gets them.
-+void dump_bodyparts( const std::string &path )
-+{
-+    std::FILE *out = std::fopen( path.c_str(), "wb" );
-+    if( out == nullptr ) {
-+        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
-+        return;
-+    }
-+    std::fprintf( out, "{\"harness\":\"bodyparts\",\"version\":1,\"types\":[" );
-+    bool first_type = true;
-+    for( const body_part_type &part : body_part_type::get_all() ) {
-+        std::fprintf( out,
-+                      "%s{\"id\":\"%s\",\"main_part\":\"%s\",\"connected_to\":\"%s\",\"opposite_part\":\"%s\","
-+                      "\"base_hp\":%d,\"encumbrance_threshold\":%d,\"encumbrance_limit\":%d,\"health_limit\":%d,"
-+                      "\"hit_size\":%f,\"hit_difficulty\":%f,\"limb_types\":[",
-+                      first_type ? "" : ",", part.id.c_str(), part.main_part.c_str(), part.connected_to.c_str(),
-+                      part.opposite_part.c_str(), part.base_hp, part.encumbrance_threshold, part.encumbrance_limit,
-+                      part.health_limit, part.hit_size, part.hit_difficulty );
-+        bool first_kind = true;
-+        for( const std::pair<const body_part_type::type, float> &kind : part.limbtypes ) {
-+            std::fprintf( out, "%s[\"%s\",%f]", first_kind ? "" : ",", harness_limb_kind( kind.first ),
-+                          kind.second );
-+            first_kind = false;
-+        }
-+        std::fprintf( out, "],\"flags\":[" );
-+        bool first_flag = true;
-+        for( const json_character_flag &flag : part.flags ) {
-+            std::fprintf( out, "%s\"%s\"", first_flag ? "" : ",", flag.str().c_str() );
-+            first_flag = false;
-+        }
-+        std::fprintf( out, "]}" );
-+        first_type = false;
-+    }
-+    std::fprintf( out, "]}\n" );
-+    std::fclose( out );
 +}
 +
 +void dump_martial_arts( const std::string &path )
@@ -10688,8 +10648,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-09 09:32:58
-@@ -0,0 +1,461 @@
++++ oracle/src/src/harness.h	2026-12-09 10:31:02
+@@ -0,0 +1,460 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10856,7 +10816,6 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +void dump_run_cost( const std::string &path );
 +void dump_walk( const std::string &path );
 +void dump_limb_scores( const std::string &path );
-+void dump_bodyparts( const std::string &path );
 +void dump_stamina( const std::string &path );
 +void dump_vehicle_drive( const std::string &path );
 +void dump_vehicle_crash( const std::string &path );
@@ -11438,7 +11397,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-09 09:33:11
++++ oracle/src/src/main.cpp	2026-12-09 10:31:02
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11449,7 +11408,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,196 @@
+@@ -272,6 +275,195 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11631,7 +11590,6 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_run_cost;
 +    std::string dump_walk;
 +    std::string dump_limb_scores;
-+    std::string dump_bodyparts;
 +    std::string dump_stamina;
 +    std::string dump_vehicle_drive;
 +    std::string dump_vehicle_crash;
@@ -11646,7 +11604,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +493,1730 @@
+@@ -300,6 +492,1720 @@
                  }
              },
              {
@@ -11906,16 +11864,6 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_limb_scores = params[0];
-+                    return 1;
-+                }
-+            },
-+            {
-+                "--dump-bodyparts", "<file>",
-+                "Writes every body part type, with the encumbrance threshold and limit its score is adjusted by",
-+                section_default,
-+                1,
-+                [&result]( int, const char **params ) -> int {
-+                    result.dump_bodyparts = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13377,7 +13325,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2703,1095 @@
+@@ -786,6 +2692,1083 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13718,18 +13666,6 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                exit_handler( 2 );
 +            }
 +            harness::dump_limb_scores( cli.dump_limb_scores );
-+            exit_handler( 0 );
-+        }
-+
-+        if( !cli.dump_bodyparts.empty() ) {
-+            std::string error;
-+            test_mode = true;
-+            g->check_mod_data( { mod_id( "dda" ) } );
-+            if( !harness::start_headless_game( "harness-fixed", "", error ) ) {
-+                std::fprintf( stderr, "harness: %s\n", error.c_str() );
-+                exit_handler( 2 );
-+            }
-+            harness::dump_bodyparts( cli.dump_bodyparts );
 +            exit_handler( 0 );
 +        }
 +

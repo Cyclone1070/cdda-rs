@@ -18,7 +18,6 @@ pub mod anatomies;
 pub mod armour;
 pub mod blood;
 pub mod body_parts;
-pub mod bodyparts;
 pub mod books;
 pub mod catalog;
 pub mod comestible;
