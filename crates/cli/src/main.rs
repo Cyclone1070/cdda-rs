@@ -132,6 +132,14 @@ fn play(args: &[String]) {
     let seed = number(args, "--seed").unwrap_or(1);
     // **A generated world when asked for**, a hand-made demo otherwise: the same turn loop either way, which is the point of having both.
     let mut world = worldgen_world(args, seed);
+    // **A saved world replaces the one just built**, which is what makes this a session rather than a demo: the file is
+    // the truth and the worldgen was only the fallback for a first run.
+    if let Some(path) = value_after(args, "--load") {
+        match cdda_sim::save::load_from_file(&mut world, std::path::Path::new(&path)) {
+            Ok(count) => println!("loaded {count} thing(s) from {path}"),
+            Err(error) => eprintln!("could not load {path}: {error}"),
+        }
+    }
     // **The hour is the player's**, because a scripted session at midnight is a session that can see nothing: the clock is part of what a playtest runs at.
     if let Some(hour) = number(args, "--hour") {
         cdda_sim::calendar::set_turn(&mut world, i64::from(hour.clamp(0, 23)) * 3_600);
@@ -218,6 +226,22 @@ fn play(args: &[String]) {
             }
         );
     }
+    // **The session ends where it is written down**: without this a player world dies with the process, which is the one
+    // thing a desktop game cannot do.
+    if let Some(path) = value_after(args, "--save") {
+        match cdda_sim::save::save_to_file(&mut world, std::path::Path::new(&path)) {
+            Ok(()) => println!("the world is saved to {path}"),
+            Err(error) => eprintln!("could not save {path}: {error}"),
+        }
+    }
+}
+
+/// The text after a flag, when the flag is there.
+fn value_after(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|arg| arg == flag)
+        .and_then(|at| args.get(at + 1))
+        .cloned()
 }
 
 /// **The world `play` runs in**: a generated region with the player standing in one of its houses, or the hand-made demo.
