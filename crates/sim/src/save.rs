@@ -137,6 +137,48 @@ impl Saved for crate::Player {
     }
 }
 
+impl Saved for crate::creature::Moves {
+    const NAME: &'static str = "moves";
+
+    fn write(&self) -> String {
+        format!("{}", self.left)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self {
+            left: text.trim().parse().ok()?,
+        })
+    }
+}
+
+impl Saved for crate::creature::Stamina {
+    const NAME: &'static str = "stamina";
+
+    fn write(&self) -> String {
+        format!("{} {}", self.cur, self.max)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        Some(Self {
+            cur: parts.next()?.parse().ok()?,
+            max: parts.next()?.parse().ok()?,
+        })
+    }
+}
+
+impl Saved for crate::skills::Focus {
+    const NAME: &'static str = "focus";
+
+    fn write(&self) -> String {
+        format!("{}", self.0)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self(text.trim().parse().ok()?))
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -188,6 +230,25 @@ pub fn save(world: &mut World) -> String {
         }
         if world.get::<crate::Player>(entity).is_some() {
             let _ = writeln!(lines, "  {}", crate::Player::NAME);
+        }
+        if let Some(moves) = world.get::<crate::creature::Moves>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::creature::Moves::NAME,
+                moves.write()
+            );
+        }
+        if let Some(stamina) = world.get::<crate::creature::Stamina>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::creature::Stamina::NAME,
+                stamina.write()
+            );
+        }
+        if let Some(focus) = world.get::<crate::skills::Focus>(entity) {
+            let _ = writeln!(lines, "  {} {}", crate::skills::Focus::NAME, focus.write());
         }
         if !lines.is_empty() {
             numbered.push((entity, lines));
@@ -285,6 +346,21 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let marker = crate::Player::read(rest)
                     .ok_or_else(|| format!("a player marker this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(marker);
+            }
+            name if name == crate::creature::Moves::NAME => {
+                let moves = crate::creature::Moves::read(rest)
+                    .ok_or_else(|| format!("moves this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(moves);
+            }
+            name if name == crate::creature::Stamina::NAME => {
+                let stamina = crate::creature::Stamina::read(rest)
+                    .ok_or_else(|| format!("stamina this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(stamina);
+            }
+            name if name == crate::skills::Focus::NAME => {
+                let focus = crate::skills::Focus::read(rest)
+                    .ok_or_else(|| format!("focus this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(focus);
             }
             other => {
                 return Err(format!(

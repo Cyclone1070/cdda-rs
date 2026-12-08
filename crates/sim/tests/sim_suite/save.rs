@@ -137,3 +137,30 @@ fn the_survivor_is_still_the_survivor() {
         "the survivor came back"
     );
 }
+
+/// **The survivor comes back with his state**, not just his position: what he can spend this turn, what he has in him,
+/// and what he is paying attention with.
+#[test]
+fn the_survivor_comes_back_with_his_state() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 0, y: 0, z: 0 },
+        cdda_sim::creature::Moves { left: 87 },
+        cdda_sim::creature::Stamina {
+            cur: 900.0,
+            max: 1000.0,
+        },
+        cdda_sim::skills::Focus(42),
+    ));
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<(&cdda_sim::creature::Moves, &cdda_sim::skills::Focus)>();
+    let (moves, focus) = query.iter(&loaded).next().expect("the survivor");
+    assert_eq!((moves.left, focus.0), (87, 42));
+    let mut stamina = loaded.query::<&cdda_sim::creature::Stamina>();
+    let stamina = stamina.iter(&loaded).next().expect("his stamina");
+    assert!(
+        (stamina.cur - 900.0).abs() < f64::EPSILON && (stamina.max - 1000.0).abs() < f64::EPSILON
+    );
+}
