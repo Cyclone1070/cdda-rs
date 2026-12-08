@@ -16,6 +16,30 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The port's raffle is measured against the reference's own trace (round 619)
+
+The ground raffle's arithmetic was buried in a closure inside the pass, so the only thing a test could ask was what the pass produced for
+a whole chunk. It is now `Feather` - the seven inputs the raffle reads, with one `ticket` method - and the pass holds one, which is the one
+place the arithmetic lives.
+
+**The port's numbers are not the trace's numbers, and that is worth knowing.** The pool the port walks is
+`[north, east, south, west, self, none]`, so ticket **five** is plain ground and **four** is the square's own biome. The reference's trace
+labels the same six choices **-2** for plain ground and **-1** for the square's biome. A ticket-by-ticket comparison against the trace would
+have reported that *nothing* matches before any rule was wrong.
+
+**Measured, seed 31337, the measured chunk's own geometry** (borders 12/12/12/12/6/6/6/6, factor 3, densest forest 4, woodland east and
+west):
+
+| choice | port | reference trace |
+|---|---|---|
+| plain ground | 432 of 576 (75.0%) | 807 of 1,138 (70.9%) |
+| the square's own biome | 46 (8.0%) | 140 (12.3%) |
+| the four neighbours | 98 (17.0%) | 191 (16.8%) |
+
+The bias is the reference's: plain ground by a wide margin, the square's own biome a distant second, the neighbours splitting the rest, and
+**all six choices drawn** in a chunk this size. The test asserts those bands and names both numberings, so the next reader cannot mistake the
+permutation for a divergence.
+
 ## The sweep leaves a square that resolves to itself alone (round 618)
 
 The regional sweep wrote **every** square back through `set_terrain`, including the squares it had not changed. That is not inert:

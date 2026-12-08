@@ -114,6 +114,54 @@ pub fn forest_ground_pass(
     )
 }
 
+/// **The feathered-ground raffle's inputs**, in one place because the same seven numbers decide every square's ticket.
+///
+/// The raffle is `get_feathered_groundcover` (`src/mapgen_functions.cpp`): the four edges' depths, this square's own weight, the factor the
+/// region's sparseness sets, and whether each neighbour is woodland at all. A test can build one without a world, which is how the ticket's
+/// bias is measured against the reference's own trace.
+pub struct Feather<'a> {
+    /// Squares a side.
+    pub side: i32,
+    /// The four edges' depths, eight numbers.
+    pub perimeter: &'a [i32],
+    /// The region's sparseness factor.
+    pub factor: f32,
+    /// The densest forest's factor, which the pool is clamped to.
+    pub max_factor: f32,
+    /// This square's own weight, which the biome's sparseness sets.
+    pub self_weight: f32,
+    /// Whether each of the four neighbours has a biome at all.
+    pub owns_biome: [bool; 4],
+    /// The neighbours' own sparseness factors, zero where they have no biome.
+    pub neighbour_factors: [f32; 4],
+}
+
+impl Feather<'_> {
+    /// **One raffle, one die**: the ticket for a square, which decides whose ground cover it takes.
+    pub fn ticket(&self, square: (i32, i32), depth_offset: f32, rolls: &mut Rolls) -> usize {
+        let weights = nesw_weights(
+            square,
+            self.side,
+            self.perimeter,
+            depth_offset,
+            self.owns_biome,
+        )
+        .map(|weight| weight * self.factor);
+        let net: f32 = weights.iter().sum();
+        let pool = feather_pool(
+            weights,
+            self.self_weight,
+            net,
+            self.max_factor,
+            self.factor,
+            self.neighbour_factors,
+        );
+        // The reference draws this raffle with a raw 32-bit value and walks the tickets; a real-valued draw consumes a
+        // different amount of the engine's state and puts every later square on different dice.
+        cdda_core_types::overmap::pick_real_ticket(rolls.rng_bits(), &pool)
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::cast_sign_loss)]
 fn forest_pass_inner(
     side: i32,
@@ -151,21 +199,17 @@ fn forest_pass_inner(
             f32::from(i16::try_from(biome.sparseness_adjacency_factor).unwrap_or(0))
         })
     });
+    let feather = Feather {
+        side,
+        perimeter,
+        factor,
+        max_factor,
+        self_weight,
+        owns_biome,
+        neighbour_factors,
+    };
     let raffle = |rolls: &mut Rolls, square: (i32, i32), depth_offset: f32| -> usize {
-        let weights = nesw_weights(square, side, perimeter, depth_offset, owns_biome)
-            .map(|weight| weight * factor);
-        let net: f32 = weights.iter().sum();
-        let pool = feather_pool(
-            weights,
-            self_weight,
-            net,
-            max_factor,
-            factor,
-            neighbour_factors,
-        );
-        // The reference draws this raffle with a raw 32-bit value and walks the tickets; a real-valued draw consumes a
-        // different amount of the engine's state and puts every later square on different dice.
-        cdda_core_types::overmap::pick_real_ticket(rolls.rng_bits(), &pool)
+        feather.ticket(square, depth_offset, rolls)
     };
 
     // **Columns, not rows** - `for( int x = 0; x < SEEX * 2; x++ ) { for( int y = 0; y < SEEY * 2; y++ )` (`mapgen_functions.cpp:1120-1121`). It matters because the dice are a

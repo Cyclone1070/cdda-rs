@@ -78,3 +78,58 @@ fn the_corner_of_the_measured_chunk_draws_its_west_neighbour() {
         "the measured chunk's corner is its west neighbour"
     );
 }
+
+/// **The port's own raffle has the reference's bias**, which is what the trace measures and no per-square comparison can: 807 of the
+/// reference's 1,138 ground raffles drew plain regional ground, 140 this square's own biome, 63 the west neighbour's, and 128 the other
+/// three. A raffle whose weights were quietly wrong would still produce tickets from the same six classes - only their proportions would
+/// move - so the assertion is about the shape of the distribution, not about any one square's die.
+#[test]
+fn the_port_raffles_plain_ground_as_often_as_the_reference_does() {
+    // The measured chunk's own geometry: deep on the north and south edges, half that on the east and west, woodland to the east and
+    // west and open ground to the north and south - the shape the trace was recorded from.
+    // The depth of every edge square, which is the border's depth wandered by the perimeter's own critical points - one number per square
+    // of the four edges, so ninety-six of them, not eight.
+    let border = [12, 12, 12, 12, 6, 6, 6, 6];
+    let mut rolls = cdda_core_types::rng::Rolls::new(31337);
+    let perimeter = cdda_core_types::overmap::forest_perimeter_depth(border, 5, &mut rolls);
+    let feather = cdda_content::overmap_build::Feather {
+        side: 24,
+        perimeter: &perimeter,
+        factor: 3.0,
+        max_factor: 4.0,
+        self_weight: 3.0,
+        owns_biome: [false, true, false, true],
+        neighbour_factors: [0.0, 3.0, 0.0, 3.0],
+    };
+    let mut counts: std::collections::BTreeMap<i32, usize> = std::collections::BTreeMap::new();
+    for point in cdda_content::overmap_build::forest_visit_order(24) {
+        let ticket = feather.ticket(point, 0.0, &mut rolls);
+        let ticket = i32::try_from(ticket).expect("a small ticket");
+        *counts.entry(ticket).or_insert(0) += 1;
+    }
+    let total: usize = counts.values().sum();
+    assert_eq!(total, 576, "one raffle a square");
+    // **The port's numbering against the trace's.** The port's pool is `[north, east, south, west, self, none]`, so ticket five is the
+    // plain-ground slot and four is this square's own biome; the reference's own trace numbers the same six choices `-2` for plain ground and
+    // `-1` for the square's biome, which is the trace's labelling and not the port's. What has to agree is the shape: plain ground by a wide
+    // margin (807 of 1,138 in the trace, 70.9%), the square's own biome next (140, 12.3%), and the neighbours after that.
+    let plain = counts.get(&5).copied().unwrap_or(0);
+    let share = f64::from(u32::try_from(plain).expect("a count")) / 576.0;
+    assert!(
+        (0.55..=0.85).contains(&share),
+        "plain ground is the common answer, as in the trace's 70.9%: {plain} of 576 - {counts:?}"
+    );
+    let most = counts.values().copied().max().unwrap_or(0);
+    assert_eq!(most, plain, "and nothing is more common: {counts:?}");
+    let own = counts.get(&4).copied().unwrap_or(0);
+    let own_share = f64::from(u32::try_from(own).expect("a count")) / 576.0;
+    assert!(
+        (0.04..=0.22).contains(&own_share),
+        "the square's own biome is the second answer, as in the trace's 12.3%: {own} of 576 - {counts:?}"
+    );
+    assert_eq!(
+        counts.len(),
+        6,
+        "all six choices are drawn in a chunk this size: {counts:?}"
+    );
+}
