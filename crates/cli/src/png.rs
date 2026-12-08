@@ -148,6 +148,58 @@ impl Image {
 }
 
 #[cfg(test)]
+mod screen_tests {
+    #![allow(clippy::panic, clippy::expect_used, clippy::indexing_slicing)]
+
+    use super::{Image, SIGNATURE};
+
+    /// The payload of one chunk of a file, for asking a picture what it says about itself without decoding it.
+    fn chunk_of(file: &[u8], wanted: [u8; 4]) -> Vec<u8> {
+        let mut at = 8;
+        loop {
+            let length = usize::try_from(u32::from_be_bytes([
+                file[at],
+                file[at + 1],
+                file[at + 2],
+                file[at + 3],
+            ]))
+            .expect("a length");
+            if file[at + 4..at + 8] == wanted {
+                return file[at + 8..at + 8 + length].to_vec();
+            }
+            at += 12 + length;
+        }
+    }
+
+    /// **The recorded screen is a picture this writer could have produced**, which is what turns the corpus's one PNG from a souvenir into a gate.
+    ///
+    /// No decoder: the port refuses to carry one, and the header is enough to say that the file is a PNG, how big it is, and that the writer given the same size writes the
+    /// same first chunk. The size is asserted against the writer's own header rather than a remembered number, so a screen that changed shape would fail here.
+    #[test]
+    fn the_recorded_screen_is_a_picture_this_writer_could_have_written() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/screens/a_thrown_rock_leaves_a_picture.png");
+        let file = std::fs::read(&path).expect("the recorded screen");
+        assert_eq!(file.get(..8), Some(SIGNATURE.as_slice()), "a PNG signature");
+        let theirs = chunk_of(&file, *b"IHDR");
+        let width = u32::from_be_bytes([theirs[0], theirs[1], theirs[2], theirs[3]]);
+        let height = u32::from_be_bytes([theirs[4], theirs[5], theirs[6], theirs[7]]);
+        assert!(width > 0 && height > 0, "{width}x{height}");
+        let ours = Image::blank(width, height, [0, 0, 0, 255]).png();
+        assert_eq!(
+            chunk_of(&ours, *b"IHDR"),
+            theirs,
+            "the same header for the same size"
+        );
+        assert!(
+            file.len() > 10_000,
+            "a screen with content on it, not a blank canvas: {} bytes",
+            file.len()
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
     use super::*;

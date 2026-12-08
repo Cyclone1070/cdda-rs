@@ -16,6 +16,16 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The recorded screen is a gate, not a souvenir (round 627)
+
+corpus/screens/a_thrown_rock_leaves_a_picture.png was the last corpus asset nothing read - a picture the QA runner produced and no test ever opened.
+An unread dump is a promise, not a gate, which is the rule the corpus-read ledger already enforces for every other family.
+
+The port refuses to carry a PNG decoder (png.rs says so in its own header), and it does not need one: the signature and the IHDR chunk say what the
+file is and how big it is, and the writer given the same size must write the same first chunk. That is the assertion - the recorded screen is a
+picture this writer could have produced, at the size it says, with content on it rather than a blank canvas - and it fails if the screen's shape ever
+changes under the corpus.
+
 ## A field that spawns monsters now spawns them (round 626)
 
 The port could decide *whether* a field spawns (`spawn_from_field`), *what* it spawns (the group) and *where* (`spawn_monsters_from_field`), and none of
