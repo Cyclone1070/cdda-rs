@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-07 21:32:35
-@@ -0,0 +1,10243 @@
++++ oracle/src/src/harness.cpp	2026-12-09 05:07:15
+@@ -0,0 +1,10286 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -4841,6 +4841,49 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                          pocket->get_pocket_data()->sealed_data ? "true" : "false",
 +                          accepts.c_str(), flags_allowed.c_str(), materials_allowed.c_str() );
 +            first_pocket = false;
++        }
++        std::fprintf( out, "]}" );
++        first = false;
++    }
++    std::fprintf( out, "\n]}\n" );
++    std::fclose( out );
++}
++
++
++/// Every item type's **armor portions**: what each one covers, what it encumbers, and how much it encumbers when full.
++///
++/// Reference: `armor_portion_data` (`src/itype.h:337-400`), reached through `itype::armor` and read by `item::get_encumber` (`src/item.cpp:8340-8428`). The port needs four
++/// numbers per portion to make the same answer: the base encumbrance, the encumbrance when the pockets are full, the coverage, and the volume modifier that turns
++/// carried volume into encumbrance. `max_encumber` is dumped **after finalize**, which is what resolves the data's `-1` into a real figure (`src/item_factory.cpp:1013-1025`).
++void dump_armor( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"armor\",\"version\":1,\n\"types\":[\n" );
++    bool first = true;
++    for( const itype *proto : item_controller->all() ) {
++        if( !proto->armor ) {
++            continue;
++        }
++        std::fprintf( out, "%s{\"id\":\"%s\",\"portions\":[", first ? "" : ",\n",
++                      harness_escape( proto->id.str() ).c_str() );
++        bool first_portion = true;
++        for( const armor_portion_data &portion : proto->armor->data ) {
++            std::string covers;
++            if( portion.covers ) {
++                for( const bodypart_str_id &covered : *portion.covers ) {
++                    covers += std::string( covers.empty() ? "" : "," ) + "\"" + harness_escape( covered.str() ) + "\"";
++                }
++            }
++            std::fprintf( out,
++                          "%s{\"covers\":[%s],\"encumber\":%d,\"max_encumber\":%d,\"coverage\":%d,\"volume_encumber_modifier\":%g}",
++                          first_portion ? "" : ",", covers.c_str(), portion.encumber,
++                          portion.max_encumber, portion.coverage,
++                          static_cast<double>( portion.volume_encumber_modifier ) );
++            first_portion = false;
 +        }
 +        std::fprintf( out, "]}" );
 +        first = false;
@@ -10605,8 +10648,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-04 06:37:53
-@@ -0,0 +1,459 @@
++++ oracle/src/src/harness.h	2026-12-09 05:07:15
+@@ -0,0 +1,460 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10826,6 +10869,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +
 +/** Writes every item type's pockets: what each holds, how much, and what it refuses. */
 +void dump_pockets( const std::string &path );
++void dump_armor( const std::string &path );
 +
 +/** Writes every ammo effect the content defines. */
 +void dump_ammo_effects_registry( const std::string &path );
@@ -11353,7 +11397,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-04 06:37:53
++++ oracle/src/src/main.cpp	2026-12-09 05:07:23
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11364,7 +11408,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,194 @@
+@@ -272,6 +275,195 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11440,6 +11484,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_item_measures;
 +    std::string dump_pocket_session;
 +    std::string dump_pockets;
++    std::string dump_armor;
 +    std::string dump_accepts;
 +    std::string dump_corpse_volume;
 +    std::string dump_damage;
@@ -11559,7 +11604,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +491,1710 @@
+@@ -300,6 +492,1720 @@
                  }
              },
              {
@@ -12320,6 +12365,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_pockets = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-armor", "<file>",
++                "Writes every item type's armor portions: what each covers and what it encumbers",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_armor = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13270,7 +13325,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2681,1077 @@
+@@ -786,6 +2692,1083 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13981,6 +14036,12 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +            test_mode = true;
 +            g->check_mod_data( { mod_id( "dda" ) } );
 +            harness::dump_pockets( cli.dump_pockets );
++            exit_handler( 0 );
++        }
++        if( !cli.dump_armor.empty() ) {
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            harness::dump_armor( cli.dump_armor );
 +            exit_handler( 0 );
 +        }
 +        if( !cli.dump_ammo_effect_registry.empty() ) {
@@ -14869,7 +14930,7 @@ diff -ruN references/Cataclysm-DDA/src/mapdata.h oracle/src/src/mapdata.h
          }
 diff -ruN references/Cataclysm-DDA/src/mapgen_functions.cpp oracle/src/src/mapgen_functions.cpp
 --- references/Cataclysm-DDA/src/mapgen_functions.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/mapgen_functions.cpp	2026-12-07 22:57:14
++++ oracle/src/src/mapgen_functions.cpp	2026-12-08 11:56:05
 @@ -5,6 +5,7 @@
  #include <cmath>
  #include <cstdint>
