@@ -289,3 +289,27 @@ fn a_turn_banks_the_avatar_its_moves() {
         "**a turn of a hundred-speed avatar is a hundred moves**"
     );
 }
+
+/// **The turn draws the map**, which is the stage's whole reason to exist: `game::update_map` runs at the top of `do_turn`, before anything reads a square. A player who spawns on
+/// an overmap nobody has drawn yet stands on ground that does not exist until the first turn brings it.
+#[test]
+fn a_turn_draws_the_map_around_the_avatar() {
+    let mut world = a_world_with_two_tiles();
+    let avatar = cdda_sim::creature::spawn_creature(&mut world, "me", (12, 12, 0));
+    cdda_sim::missions::set_avatar(&mut world, avatar);
+    assert!(
+        !cdda_sim::mapgen_chunks::is_drawn(&mut world, (0, 0)),
+        "nothing is drawn before the first turn"
+    );
+    cdda_sim::turn::run_turn(&mut world);
+    assert!(
+        cdda_sim::mapgen_chunks::is_drawn(&mut world, (0, 0)),
+        "**the turn draws the avatar's tile**"
+    );
+    // **A square the mapgen actually paints**, which is the chunk's own top-left corner: these fixtures draw two rows of two and fill nothing else, so the
+    // avatar's square is inside the drawn tile but outside the painted part.
+    assert!(
+        cdda_sim::square::terrain_at(&world, (0, 0, 0)).is_some(),
+        "and the drawn tile has ground on it"
+    );
+}

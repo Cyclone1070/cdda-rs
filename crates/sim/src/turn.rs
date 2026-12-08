@@ -15,6 +15,11 @@ use cdda_core_types::rng::Rolls;
 /// The stages of an environment turn, in the order they run.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TurnStage {
+    /// **The map is brought up to date before anything reads it.**
+    ///
+    /// Reference: `game::update_map` runs at the top of `do_turn`, before the events, the fields or a creature, because every later stage reads squares: a chunk that has
+    /// not been drawn yet has no ground for a creature to stand on and no furniture for a field to burn. The port draws the ring of chunks around the avatar.
+    Map,
     /// The effects whose turn has come run first.
     ///
     /// Reference: `game::process_events` runs before the map and the creatures take their turn (`do_turn.cpp`), so a timed event that changes the world is already in
@@ -55,7 +60,8 @@ impl TurnStage {
     ///
     /// Reference: `do_turn.cpp:642-655`, whose own comments depend on the sequence. A port that let the order live in the shape of a tuple literal would have nothing to check
     /// it against.
-    pub const ORDER: [Self; 9] = [
+    pub const ORDER: [Self; 10] = [
+        Self::Map,
         Self::Scheduled,
         Self::Scent,
         Self::Sounds,
@@ -143,6 +149,7 @@ pub type Stage = (&'static str, fn(&mut World), TurnStage);
 /// The order of this list is not free: it must not go backwards through [`TurnStage::ORDER`], because the profiler runs the entries directly while the schedule runs them by set,
 /// and an entry out of place makes the two disagree about what a turn is. `a_turn_has_one_order` is the gate that checks it.
 pub const STAGES: &[Stage] = &[
+    ("map", map_stage, TurnStage::Map),
     ("scheduled", scheduled_stage, TurnStage::Scheduled),
     ("scent", scent_stage, TurnStage::Scent),
     ("sounds", sounds_stage, TurnStage::Sounds),
@@ -641,6 +648,22 @@ fn burn_whoever_stands_in_fire(world: &mut World, rolls: &mut Rolls) {
     }
 }
 
+/// **Brings the map up to date around the avatar**, which is `game::update_map`'s job at the top of a turn.
+///
+/// A tile already drawn is not drawn again, and a tile that came into reach is; with no overmap, or a terrain with no mapgen, nothing is drawn and nothing is recorded - the
+/// stage is safe in a world that has only a store.
+fn map_stage(world: &mut World) {
+    note(world, TurnStage::Map);
+    let Some(avatar) = crate::missions::avatar(world) else {
+        return;
+    };
+    let Some(position) = world.get::<crate::Position>(avatar) else {
+        return;
+    };
+    let square = (position.x, position.y);
+    crate::mapgen_chunks::ensure_around(world, square, 1);
+}
+
 fn light_stage(world: &mut World) {
     note(world, TurnStage::Light);
     crate::clear_light(world);
@@ -653,7 +676,7 @@ impl TurnStage {
     /// **The declaration is [`Self::ORDER`]**, not a copy of it: this used to repeat the list, so a stage added to one and not the other made the schedule and the gate that
     /// guards it disagree.
     #[must_use]
-    pub fn order() -> [Self; 9] {
+    pub fn order() -> [Self; 10] {
         Self::ORDER
     }
 }

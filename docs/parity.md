@@ -16,6 +16,23 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The map is a stage, and the turn draws it (round 623)
+
+Chunk drawing lived in the **binary**: `cdda-cli play` called `mapgen_chunks::ensure_around` after each move. That put a rule about when the
+world grows outside the schedule - the objective's one store, one schedule, no hidden state - and it meant a world driven by anything other than
+that binary never grew at all.
+
+`TurnStage::Map` is now the **first** stage: the ring of chunks around the avatar is drawn as the turn begins, which is `game::update_map`'s job
+at the top of `do_turn` and the reason it runs before anything reads a square - a chunk that has not been drawn has no ground for a creature to
+stand on and no furniture for a field to burn.
+
+The stage is safe in a world that has only a store: no avatar, no position, no overmap or a terrain with no mapgen all draw nothing and record
+nothing. `TurnStage::ORDER` now names ten stages, `STAGES` fourteen systems, and the gates that count them were updated with the stage rather than
+after it - the schedule's own: the declared order (hand-written), the executed order, and the counts.
+
+**Test**: a world with two overmap tiles and an avatar that has not seen them; nothing is drawn before the first turn, the avatar's tile is drawn
+by `run_turn`, and the drawn tile has ground on it. The CLI's duplicate call is gone, so there is one answer to when the map grows.
+
 ## The feature rate is measured against two reference chunks, not one (round 622)
 
 `corpus/maps/reference-chunk-forest.json` was a dump nothing read - the fourth forest chunk in the corpus and the only orphan. It is now the

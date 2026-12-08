@@ -189,17 +189,8 @@ fn play(args: &[String]) {
             }
             _ => false,
         };
-        // **The neighbourhood follows the player** (`mapgen_chunks::ensure_around`): a tile already drawn is not drawn again, and one that came into reach is. This is the
-        // reference's `map::shift` in the smallest form the port can have while a chunk is never unloaded.
-        let at = me
-            .and_then(|me| world.get::<cdda_sim::Position>(me))
-            .map(|position| (position.x, position.y));
-        if let Some(at) = at {
-            let drew = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
-            if drew > 0 {
-                println!("  {drew} chunk(s) drawn around {at:?}");
-            }
-        }
+        // **The neighbourhood follows the player in the schedule, not here**: `TurnStage::Map` draws the ring of chunks around the avatar as the turn begins, which is
+        // `game::update_map`'s job. A second call in the binary would be a second answer to when the map grows.
         if show
             && let (Some(me), Some(at)) = (
                 me,

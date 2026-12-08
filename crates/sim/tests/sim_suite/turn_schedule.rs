@@ -27,6 +27,9 @@ fn the_declared_order_is_the_one_the_reference_names() {
     assert_eq!(
         TurnStage::order(),
         [
+            // **The map is brought up to date first**, the way `game::update_map` runs at the top of `do_turn`: every later stage reads squares, and a chunk that has not
+            // been drawn has no ground in it.
+            TurnStage::Map,
             // Events that have come due run before the world's own stages, the way `game::process_events` does (`do_turn.cpp`).
             TurnStage::Scheduled,
             TurnStage::Scent,
