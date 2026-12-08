@@ -27753,3 +27753,20 @@ asked** (it is eaten whole); everything else answers from `shots_remaining`. A c
 `use_once` is the pair in the order the reference uses them: ask `ammo_sufficient` first, then spend. A tool one charge short does nothing rather than going to zero, and the
 test asserts the charge is still there afterwards. Four tests: uses are charges divided by cost (5 at 2 a use is two uses, not three), a free tool has a thousand, the comestible
 branches do not collapse into one, and a refused use changes nothing.
+## The record was stale, and it nearly cost a module (round 150)
+
+`docs/05-roadmap.md` still said P3's item model had "no predicate layer yet", that "a container's contents and a tool's charges have nowhere to live", that `is_tool` "waits on a dump
+field the reference does not record", and that "repairs and the container model wait on it". Four claims, and by this round **all four were false**:
+
+| Claim | What was actually there |
+| --- | --- |
+| no predicate layer | `KindPredicates` with containers, guns and (this round before) tools |
+| contents have nowhere to live | `containment.rs` - `ContainedIn`, `InWhichPocket`, `put_in_pocket` through `check_in` |
+| `is_tool` waits on a dump | it answers from the data's `TOOL` subtype, and always did |
+| repairs wait on it | `repair.rs` - chances, the roll, one level per success, which patch is spent (854ce3a7) |
+
+**The near-miss is the point.** Reading the stale paragraph, this round wrote a new `crates/sim/src/repair.rs` from the reference - and overwrote the real one, which is 378 lines of ported
+repair rules. Nothing was lost (the file was restored from `HEAD` byte for byte, and the draft is in `/tmp`), but the lesson is a procedure one: **search for the concept before writing a module
+named after it**. Grepping for `can_contain` is what found the containment rules; the same grep for `repair` would have found the module, and it was run only afterwards.
+
+The roadmap now says what is there and names limits instead of a boundary. A record that understates the port is not honest in the safe direction: it invites re-porting what exists.
