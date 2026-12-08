@@ -996,8 +996,17 @@ pub fn install_kind_predicates(world: &mut World) -> Option<usize> {
     cdda_sim::item_registry::set_pockets(world, &specs);
     let guns = cdda_content::guns::load_dump(&guns).ok()?;
     let gun_ids: Vec<String> = guns.into_iter().map(|gun| gun.id).collect();
+    let tool_ids: Vec<String> = item_types().map_or_else(Vec::new, |types| {
+        types
+            .iter()
+            .filter(|kind| kind.is_tool())
+            .map(|kind| kind.id.clone())
+            .collect()
+    });
+    // **The returned count is the two dumps' own**, 1,146 and 406: the tool set is the port's reading of the data's TOOL subtype and no dump pins its size yet, so it is installed
+    // and not counted rather than asserted against a number this port chose.
     let count = containers.len() + gun_ids.len();
-    cdda_sim::item_registry::set_predicates(world, &containers, &gun_ids);
+    cdda_sim::item_registry::set_predicates(world, &containers, &gun_ids, &tool_ids);
     Some(count)
 }
 

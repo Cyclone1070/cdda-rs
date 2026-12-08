@@ -1162,6 +1162,8 @@ pub struct KindPredicates {
     pub containers: std::collections::BTreeSet<ItemTypeId>,
     /// The kinds the data gives a gun definition.
     pub guns: std::collections::BTreeSet<ItemTypeId>,
+    /// The kinds that are tools, which is what makes them spend charges.
+    pub tools: std::collections::BTreeSet<ItemTypeId>,
 }
 
 /// Marks the entity holding the predicates.
@@ -1171,16 +1173,18 @@ pub struct TheKindPredicates;
 /// Installs the predicates, resolving the dump's names to the store's codes.
 ///
 /// A name the store does not know is **skipped**, not guessed: inventing a code would put the predicate on the wrong kind.
-pub fn set_predicates(world: &mut World, containers: &[String], guns: &[String]) {
+pub fn set_predicates(world: &mut World, containers: &[String], guns: &[String], tools: &[String]) {
     let holder = singletons::singleton::<KindPredicates, TheKindPredicates>(world);
     let codes: Vec<ItemTypeId> = containers
         .iter()
         .filter_map(|name| id_of(world, name))
         .collect();
     let gun_codes: Vec<ItemTypeId> = guns.iter().filter_map(|name| id_of(world, name)).collect();
+    let tool_codes: Vec<ItemTypeId> = tools.iter().filter_map(|name| id_of(world, name)).collect();
     world.entity_mut(holder).insert(KindPredicates {
         containers: codes.into_iter().collect(),
         guns: gun_codes.into_iter().collect(),
+        tools: tool_codes.into_iter().collect(),
     });
 }
 
@@ -1190,6 +1194,14 @@ pub fn is_container(world: &World, kind: ItemTypeId) -> bool {
     singletons::holder::<TheKindPredicates>(world)
         .and_then(|holder| world.get::<KindPredicates>(holder))
         .is_some_and(|table| table.containers.contains(&kind))
+}
+
+/// Whether the kind is a tool, which is the reference's `item::is_tool`: the thing that makes it spend charges.
+#[must_use]
+pub fn is_tool(world: &World, kind: ItemTypeId) -> bool {
+    singletons::holder::<TheKindPredicates>(world)
+        .and_then(|holder| world.get::<KindPredicates>(holder))
+        .is_some_and(|table| table.tools.contains(&kind))
 }
 
 /// Whether the kind is a gun, which is the reference's `item::is_gun`.

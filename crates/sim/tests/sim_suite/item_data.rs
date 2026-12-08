@@ -183,6 +183,17 @@ fn a_container_is_the_pocket_and_a_gun_is_the_definition() {
                 to_hit: 0,
             },
             cdda_sim::item_registry::Kind {
+                id: "screwdriver",
+                volume_ml: 250,
+                weight_g: 300,
+                pockets: &[],
+                thrown_damage: 0.0,
+                melee_bash: 2.0,
+                melee_cut: 0.0,
+                melee_stab: 0.0,
+                to_hit: 0,
+            },
+            cdda_sim::item_registry::Kind {
                 id: "glock_19",
                 volume_ml: 500,
                 weight_g: 600,
@@ -199,10 +210,13 @@ fn a_container_is_the_pocket_and_a_gun_is_the_definition() {
         &mut world,
         &["backpack".to_owned()],
         &["glock_19".to_owned()],
+        &["screwdriver".to_owned()],
     );
     let backpack = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("the backpack");
     let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("the rock");
     let glock = cdda_sim::item_registry::id_of(&mut world, "glock_19").expect("the glock");
+    let screwdriver =
+        cdda_sim::item_registry::id_of(&mut world, "screwdriver").expect("the driver");
     assert!(
         cdda_sim::item_registry::is_container(&world, backpack),
         "**a backpack holds things**"
@@ -219,10 +233,19 @@ fn a_container_is_the_pocket_and_a_gun_is_the_definition() {
         !cdda_sim::item_registry::is_gun(&world, backpack),
         "**a backpack is not**"
     );
+    assert!(
+        cdda_sim::item_registry::is_tool(&world, screwdriver),
+        "**a screwdriver is a tool**"
+    );
+    assert!(
+        !cdda_sim::item_registry::is_tool(&world, rock),
+        "**a rock is not**"
+    );
     // **A name the store cannot number is skipped, not guessed**: it would put the predicate on the wrong kind.
     cdda_sim::item_registry::set_predicates(
         &mut world,
         &["backpack".to_owned(), "not_a_kind".to_owned()],
+        &[],
         &[],
     );
     assert!(
