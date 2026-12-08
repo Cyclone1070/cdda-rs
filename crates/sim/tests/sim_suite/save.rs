@@ -100,3 +100,19 @@ fn the_things_on_the_ground_come_back() {
         (77, 3, 40, 2)
     );
 }
+
+/// **The derived index is rebuilt, not saved**: a loaded world answers "who is on this square" again.
+#[test]
+fn a_loaded_world_has_its_index_back() {
+    let mut world = World::new();
+    world.spawn(Position { x: 3, y: 4, z: 0 });
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let index = cdda_sim::singletons::index(&loaded).expect("a rebuilt index");
+    assert_eq!(
+        index.at_level(3, 4, 0).len(),
+        1,
+        "the survivor is on his square"
+    );
+}

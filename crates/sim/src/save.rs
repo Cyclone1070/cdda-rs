@@ -254,5 +254,10 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
             }
         }
     }
+    // **The index is derived, so it is not saved and it is not trusted to come back by itself.** A loaded world has
+    // entities at squares and no index entry for any of them until this line; a world in that state answers "nothing
+    // here" to every question that goes through the index. Rebuilding from the store is the only honest way to get it
+    // back, and it is cheap because it reads what was just written.
+    crate::PositionIndex::rebuild(world);
     Ok(entities.len())
 }
