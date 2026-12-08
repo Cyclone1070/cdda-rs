@@ -7975,7 +7975,7 @@ pub fn corpse_rotten_away(world: &mut World, item: Entity, can_revive: bool) -> 
 }
 
 /// How big a creature was, which decides the base cost of cutting it up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CreatureSize {
     /// A cat.
     Tiny,

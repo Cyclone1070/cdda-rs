@@ -6090,3 +6090,20 @@ fn killing_a_body_practises_what_its_families_teach() {
         "**a killed body teaches its family's proficiency a minute**, and the port never had to ask who hit it last"
     );
 }
+
+/// **A bigger body leaves more gibs, and it spends its own dice to say how many.**
+///
+/// Reference: `mdeath::gib` (`mondeath.cpp:143-150`): the splatter count is `gib_count` and a body of medium size or larger adds `rng(1, 6)` on top.
+/// The death path used to call `gib_count` alone, so a large monster scattered exactly what a cat did.
+#[test]
+fn a_larger_body_scatters_extra_gibs() {
+    use cdda_sim::creature::{gib_count, gibs_scattered};
+    let base = gib_count(2.5, 40);
+    let small = gibs_scattered(2.5, 40, false, &mut cdda_core_types::rng::Rolls::new(7));
+    assert_eq!(small, base, "a small body is the base count exactly");
+    let big = gibs_scattered(2.5, 40, true, &mut cdda_core_types::rng::Rolls::new(7));
+    assert!(
+        (base + 1..=base + 6).contains(&big),
+        "a medium-or-larger body adds one to six: {big} against a base of {base}"
+    );
+}

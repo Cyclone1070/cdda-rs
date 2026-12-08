@@ -2651,7 +2651,21 @@ pub fn reap_dead_creatures_as_corpses(
                     .as_deref()
                     .and_then(|name| crate::field_registry::id_of(world, name))
                 {
-                    let scattered = gib_count(corpse_damage(*hp, *max_hp), *max_hp).max(1);
+                    // **The whole rule, not its base**: a body of medium size or larger scatters extra gibs on its own dice
+                    // (`mdeath::gib`, `mondeath.cpp:143-150`), which is what `gibs_scattered` adds to `gib_count` - and what the death path
+                    // was missing while the rule sat unwired.
+                    let medium_or_bigger = crate::monster_registry::size_of(world, *kind)
+                        >= crate::CreatureSize::Medium;
+                    let mut rolls = crate::singletons::take_rolls(world)
+                        .unwrap_or_else(|| cdda_core_types::rng::Rolls::new(0));
+                    let scattered = gibs_scattered(
+                        corpse_damage(*hp, *max_hp),
+                        *max_hp,
+                        medium_or_bigger,
+                        &mut rolls,
+                    )
+                    .max(1);
+                    crate::singletons::put_rolls(world, rolls);
                     for _ in 0..scattered {
                         crate::add_field_strength(world, *square, field, 1);
                     }

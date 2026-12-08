@@ -16,6 +16,18 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The splatter spends its own dice (round 630)
+
+`gibs_scattered` - `mdeath::gib`'s count plus the `rng(1, 6)` a medium-or-larger body adds (`mondeath.cpp:143-150`) - sat in the ledger waiting "for the
+remains pipeline". The pipeline exists: `reap_dead_creatures_as_corpses` scatters gibs for a pulverized body. It called **`gib_count`**, the base of the rule, so
+a hulking corpse scattered exactly what a cat did and the scatter's dice were never spent.
+
+The death path now calls `gibs_scattered` with the body's size from the registry, taking the world's dice for the roll and putting them back - the reaper has
+no rolls of its own, and a rule that needs dice must not invent them. `CreatureSize` gained `PartialOrd, Ord`, which its declaration already meant: the
+variants are the reference's own order from a cat to something you need a ladder for.
+
+**Ledger: one entry left** (`load_species_paths`). **Test**: a small body is the base count exactly, a medium-or-larger one adds one to six on the same dice.
+
 ## Correction: the ladder's last rung already existed (round 629)
 
 Round 628 claimed `blood_field`'s fall-through was missing and added `bleed_type_of` to carry it. **That was wrong**: `bleed_field` (`crates/content/src/blood.rs`)
