@@ -113,6 +113,30 @@ impl Saved for crate::GroundItem {
     }
 }
 
+impl Saved for crate::missions::TheAvatar {
+    const NAME: &'static str = "the_avatar";
+
+    fn write(&self) -> String {
+        String::new()
+    }
+
+    fn read(_text: &str) -> Option<Self> {
+        Some(Self)
+    }
+}
+
+impl Saved for crate::Player {
+    const NAME: &'static str = "player";
+
+    fn write(&self) -> String {
+        String::new()
+    }
+
+    fn read(_text: &str) -> Option<Self> {
+        Some(Self)
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -158,6 +182,12 @@ pub fn save(world: &mut World) -> String {
         }
         if let Some(item) = world.get::<crate::GroundItem>(entity) {
             let _ = writeln!(lines, "  {} {}", crate::GroundItem::NAME, item.write());
+        }
+        if world.get::<crate::missions::TheAvatar>(entity).is_some() {
+            let _ = writeln!(lines, "  {}", crate::missions::TheAvatar::NAME);
+        }
+        if world.get::<crate::Player>(entity).is_some() {
+            let _ = writeln!(lines, "  {}", crate::Player::NAME);
         }
         if !lines.is_empty() {
             numbered.push((entity, lines));
@@ -218,9 +248,8 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
         }
         let entity = current.ok_or_else(|| format!("a component before any entity: {line}"))?;
         let trimmed = line.trim_start();
-        let (name, rest) = trimmed
-            .split_once(' ')
-            .ok_or_else(|| format!("a component with no value: {line}"))?;
+        // A marker has a name and nothing after it, so the split is allowed to find no space at all.
+        let (name, rest) = trimmed.split_once(' ').unwrap_or((trimmed, ""));
         match name {
             name if name == Position::NAME => {
                 let position = Position::read(rest)
@@ -246,6 +275,16 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let item = crate::GroundItem::read(rest)
                     .ok_or_else(|| format!("an item this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(item);
+            }
+            name if name == crate::missions::TheAvatar::NAME => {
+                let marker = crate::missions::TheAvatar::read(rest)
+                    .ok_or_else(|| format!("an avatar marker this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(marker);
+            }
+            name if name == crate::Player::NAME => {
+                let marker = crate::Player::read(rest)
+                    .ok_or_else(|| format!("a player marker this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(marker);
             }
             other => {
                 return Err(format!(

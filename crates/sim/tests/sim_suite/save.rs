@@ -116,3 +116,24 @@ fn a_loaded_world_has_its_index_back() {
         "the survivor is on his square"
     );
 }
+
+/// **A loaded world has a player in it**: the markers that say "this one is the survivor" survive the trip.
+#[test]
+fn the_survivor_is_still_the_survivor() {
+    let mut world = World::new();
+    let avatar = world
+        .spawn((
+            Position { x: 1, y: 1, z: 0 },
+            cdda_sim::missions::TheAvatar,
+            cdda_sim::Player,
+        ))
+        .id();
+    let _ = avatar;
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    assert!(
+        cdda_sim::missions::avatar(&loaded).is_some(),
+        "the survivor came back"
+    );
+}
