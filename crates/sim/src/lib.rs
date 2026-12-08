@@ -185,6 +185,7 @@ pub mod noise;
 pub mod ownership;
 pub mod recipes_known;
 pub mod revert;
+pub mod save;
 pub mod scent;
 pub mod scent_table;
 pub mod temperature;

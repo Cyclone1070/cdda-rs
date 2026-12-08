@@ -16,6 +16,24 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A world survives being saved (round 633)
+
+P1 has said "save format" for the whole port and had none: a session lived and died inside one process. Blocker B2
+settled the shape - the port writes its own format and reads no reference save - and this is the first inch of it.
+
+`crates/sim/src/save.rs` writes a world as text: a version header, one numbered line per entity, and one line per
+component under it. A component takes part by answering two questions, how it is written and how it is read back, and a
+component that answers neither is **absent from the save** rather than written as a default, because a save that invents
+a zero is worse than one that admits a gap. Today the table holds `Position`; every later component joins it the same
+way.
+
+The loader refuses a save it cannot read whole - a wrong header, a malformed entity line, an unknown component - because
+a half-loaded world is a world that lies about what it contains. That refusal is the second test.
+
+**Invariant I9** is the point of the round: a survivor and a rock on different levels, written out and read back into an
+empty world, come back where they were. The reference has no save tests at all (B2 verified it), so this promise is the
+port's own and is tested by the port.
+
 ## One gate per tree, enforced (round 632)
 
 The gate was advice, and advice lost: nineteen full runs in one session, ten minutes each, for changes a focused run

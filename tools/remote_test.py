@@ -545,7 +545,9 @@ def main() -> int:
             capture_output=True, text=True, check=False,
         ).stdout.strip()
         suite, skipped = "?", "?"
-        found = re.search(r"(\d+) tests run: (\d+) passed, (\d+) skipped", summary)
+        # The line reads "3527 tests run: 3527 passed (11 slow), 13 skipped": the slow parenthetical is why the first
+        # version of this matched nothing and every receipt said "?".
+        found = re.search(r"(\d+) tests run: (\d+) passed.*?(\d+) skipped", summary)
         if found:
             suite, skipped = found.group(2), found.group(3)
         momentum.write_receipt({

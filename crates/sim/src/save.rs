@@ -1,0 +1,121 @@
+//! Saving a world and loading it back.
+//!
+//! The reference writes its own save graph, and blocker B2 settled that the port does not read it: the format here is
+//! the port's own, it is written in text so a person can read a save, and its only promise is **round-trip identity** -
+//! a world saved and loaded says the same thing it said before (invariant I9, [`crate::digest`]).
+//!
+//! It grows one component at a time, and a component takes part by answering two questions: how it is written, and how
+//! it is read back. That is the whole extension point, and it is why a component that is not in the table is *absent
+//! from the save* rather than written as a default - a save that invents a zero is worse than one that admits a gap.
+
+use crate::Position;
+use bevy_ecs::prelude::*;
+use std::fmt::Write as _;
+
+/// The first line of every save, so a reader knows what it is holding.
+pub const HEADER: &str = "cdda-world 1";
+
+/// A component that can be written to a line and read back from one.
+///
+/// `read` returns `None` when the text is not this component's, which is what makes the loader refuse a save it does
+/// not understand instead of guessing.
+pub trait Saved: Component + Sized {
+    /// The name a save writes the component under, which must never change once written.
+    const NAME: &'static str;
+
+    /// The component, as one line of text after its name.
+    fn write(&self) -> String;
+
+    /// The component, from the text that followed its name.
+    fn read(text: &str) -> Option<Self>;
+}
+
+impl Saved for Position {
+    const NAME: &'static str = "position";
+
+    fn write(&self) -> String {
+        format!("{} {} {}", self.x, self.y, self.z)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let x = parts.next()?.parse().ok()?;
+        let y = parts.next()?.parse().ok()?;
+        let z = parts.next()?.parse().ok()?;
+        Some(Self { x, y, z })
+    }
+}
+
+/// Writes the world as text: one line per entity, each component on its own line under it.
+///
+/// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
+/// A save is not a stable format across versions - there is no migration path in this port and no reader for the
+/// reference's - so the header carries the version and a mismatch is a refusal.
+#[must_use]
+pub fn save(world: &mut World) -> String {
+    let mut out = String::new();
+    out.push_str(HEADER);
+    out.push('\n');
+    let mut numbered: Vec<(Entity, String)> = Vec::new();
+    let mut query = world.query::<Entity>();
+    for entity in query.iter(world) {
+        let mut lines = String::new();
+        if let Some(position) = world.get::<Position>(entity) {
+            let _ = writeln!(lines, "  {} {}", Position::NAME, position.write());
+        }
+        if !lines.is_empty() {
+            numbered.push((entity, lines));
+        }
+    }
+    for (number, (_entity, lines)) in numbered.iter().enumerate() {
+        let _ = write!(out, "entity {number}\n{lines}");
+    }
+    out
+}
+
+/// Reads a save back into an empty world, or says why it could not.
+///
+/// # Errors
+///
+/// When the header is not this format, an entity line is malformed, or a component name is unknown: a save that cannot
+/// be read whole is refused whole, because a half-loaded world is a world that lies about what it contains.
+pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
+    let mut lines = text.lines();
+    let header = lines.next().ok_or_else(|| "the save is empty".to_owned())?;
+    if header != HEADER {
+        return Err(format!("not a save this port wrote: {header}"));
+    }
+    let mut entities: Vec<Entity> = Vec::new();
+    let mut current: Option<Entity> = None;
+    for line in lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("entity ") {
+            rest.parse::<usize>()
+                .map_err(|_| format!("an entity line that is not a number: {line}"))?;
+            let entity = world.spawn_empty().id();
+            entities.push(entity);
+            current = Some(entity);
+            continue;
+        }
+        let entity = current.ok_or_else(|| format!("a component before any entity: {line}"))?;
+        let trimmed = line.trim_start();
+        let (name, rest) = trimmed
+            .split_once(' ')
+            .ok_or_else(|| format!("a component with no value: {line}"))?;
+        match name {
+            name if name == Position::NAME => {
+                let position = Position::read(rest)
+                    .ok_or_else(|| format!("a position this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(position);
+            }
+            other => {
+                return Err(format!(
+                    "the save carries a component this port does not know: {other}"
+                ));
+            }
+        }
+    }
+    Ok(entities.len())
+}
