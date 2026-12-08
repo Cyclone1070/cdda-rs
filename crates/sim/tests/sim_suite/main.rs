@@ -83,6 +83,7 @@ mod field_ids;
 mod field_merge;
 mod field_processors;
 mod field_session;
+mod field_spawns_monsters;
 mod field_spread;
 mod field_turn;
 mod field_turns;

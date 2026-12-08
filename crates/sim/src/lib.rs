@@ -2563,6 +2563,33 @@ fn fire_discharge(
         }
     }
 }
+/// One field asking for its monsters, recorded in the sweep's own order.
+///
+/// Reference: `field_processor_monster_spawn` (`map_field.cpp:762-786`) runs inside `process_fields_in_submap`,
+/// so the gate is rolled in field order even though the monsters are placed afterwards. The request is what lets the sweep record the ask without holding the group table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSpawn {
+    /// The group to draw from.
+    pub group: String,
+    /// The chance in a hundred that this level spawns at all.
+    pub chance: i32,
+    /// How many monsters the group is asked for when it does.
+    pub count: i32,
+    /// How far from the field they may appear.
+    pub radius: i32,
+    /// The square the field stands on.
+    pub square: (i32, i32, i32),
+}
+
+/// What one field sweep asked for.
+///
+/// A return value, not an out-parameter: the sweep used to drop these on the floor at a hook that did nothing, and a caller that does not care can still ignore it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FieldSweep {
+    /// The spawns the fields asked for, in the order their turns came.
+    pub spawns: Vec<PendingSpawn>,
+}
+
 /// The field sweep: fires, then incendiaries, then gases, then the ageing of what the sweep found.
 ///
 /// Reference: `map::process_fields` (`src/map_field.cpp:164-184`), submap by submap in ascending
@@ -2573,7 +2600,8 @@ pub fn run_field_sweep(
     windpower: i32,
     can_take: impl Fn((i32, i32, i32), (i32, i32, i32)) -> bool + Copy,
     rolls: &mut cdda_core_types::rng::Rolls,
-) {
+) -> FieldSweep {
+    let mut spawns: Vec<PendingSpawn> = Vec::new();
     // **The sweep, submap by submap in the reference's own order** (`map::process_fields`, `src/map_field.cpp:164-184`): ascending `(z, x, y)`, each submap's fires,
     // then its gases, then the ageing of every field the sweep found there. A field born in a submap the sweep has already passed waits for the next turn, which is why
     // a gas that falls keeps the age it was born with while one that spreads forward is aged in the same turn. A cursor rather than a list, because a field born in a
@@ -2655,11 +2683,24 @@ pub fn run_field_sweep(
                     0,
                     rolls,
                     |_field| None,
-                    |_turn, _square, _rolls| {},
+                    |turn, (x, y), _rolls| {
+                        // **The field's own turn, recorded rather than acted on.** The spawn needs the group table and the creatures, which the sweep holds no handle to while
+                        // it walks the store; collecting the request in the field order the reference spends its dice in is what keeps that order.
+                        if turn.spawn_chance > 0 && !turn.spawn_group.is_empty() {
+                            spawns.push(PendingSpawn {
+                                group: turn.spawn_group.clone(),
+                                chance: turn.spawn_chance,
+                                count: turn.spawn_count,
+                                radius: turn.spawn_radius,
+                                square: (x, y, key.0),
+                            });
+                        }
+                    },
                 );
             }
         }
     }
+    FieldSweep { spawns }
 }
 
 /// Runs one environment turn against a map the caller supplies.
@@ -4042,31 +4083,6 @@ pub fn nuke_gas_effect(
     GasEffect {
         damage,
         moves_penalty,
-    }
-}
-
-/// How many spawn attempts a field asks for this turn, and whether it is allowed any at all.
-///
-/// Reference: `field_processor_monster_spawn` (`src/map_field.cpp:763-787`). A level needs a positive
-/// count and a positive chance, and then a single `one_in(chance)` decides; the count is how many
-/// monsters the group will be asked for, not how many separate rolls happen.
-///
-/// The port stops here, at the gate, and says so: turning a monster group into actual creatures needs
-/// the group loader and a deferred spawn list, and neither exists yet. What is ported is the part the
-/// data decides - 15 for the Tindalos rift, 600 for the fatigue tear.
-#[must_use]
-pub fn monster_spawn_attempts(
-    spawn_chance: i32,
-    spawn_count: i32,
-    rolls: &mut cdda_core_types::rng::Rolls,
-) -> i32 {
-    if spawn_chance <= 0 || spawn_count <= 0 {
-        return 0;
-    }
-    if rolls.one_in(spawn_chance) {
-        spawn_count
-    } else {
-        0
     }
 }
 

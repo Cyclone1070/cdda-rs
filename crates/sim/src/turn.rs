@@ -535,13 +535,18 @@ fn fields_stage(world: &mut World) {
     let refusing = singletons::refusing_gas(world);
     let mut rolls = singletons::take_rolls(world).unwrap_or_else(|| Rolls::new(0));
     // **No snapshot**: the sweep asks the store, one question at a time, so a fire that burns a plank changes what the next square's answer says. `None` is the production path.
-    crate::run_field_sweep(
+    let sweep = crate::run_field_sweep(
         world,
         None,
         windpower,
         |_, to| !refusing.contains(&to),
         &mut rolls,
     );
+    // **What the fields asked for, placed after the sweep.** The reference defers the same way - the processor records the request and
+    // map::spawn_monsters puts the monsters down once processing is over - because the group table and the creatures are not the sweep's to hold.
+    for pending in &sweep.spawns {
+        crate::monster_spawning::spawn_the_monsters_a_field_asked_for(world, pending, &mut rolls);
+    }
     burn_whoever_stands_in_fire(world, &mut rolls);
     singletons::put_rolls(world, rolls);
 }

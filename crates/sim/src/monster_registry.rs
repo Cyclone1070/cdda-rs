@@ -491,6 +491,17 @@ pub fn set_monster_types(world: &mut World, kinds: &[MonsterKind<'_>]) {
     });
 }
 
+/// The hit points a kind starts with.
+///
+/// Reference: `mtype::hp` (`mtype.h`), read when a monster is made (`monster::monster`) - the field spawn is the first caller that has an id and no creature yet.
+#[must_use]
+pub fn hp_of(world: &mut World, kind: crate::MonsterKindId) -> Option<i32> {
+    let entity = singletons::singleton::<MonsterTypes, TheMonsterTypes>(world);
+    world
+        .get::<MonsterTypes>(entity)
+        .and_then(|registry| registry.hit_points.get(kind.0 as usize).copied())
+}
+
 /// The kind a name refers to.
 #[must_use]
 pub fn id_of(world: &mut World, name: &str) -> Option<MonsterKindId> {

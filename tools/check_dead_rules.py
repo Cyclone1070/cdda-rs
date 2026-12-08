@@ -20,7 +20,6 @@ import sys
 #: ledger that lives only in a script is a second source of truth about what is missing.
 ALLOWED = {
     "gibs_scattered": "`mdeath::gib`'s scatter, waiting for the remains pipeline",
-    "monster_spawn_attempts": "the spawn counter, waiting for the spawn schedule stage",
     "load_species_paths": "the species loader, waiting for the content table that reads it",
 }
 

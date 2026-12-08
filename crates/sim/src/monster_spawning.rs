@@ -61,3 +61,65 @@ pub fn hallucinations(world: &World) -> Vec<Entity> {
     };
     query.iter(world).map(|(entity, _)| entity).collect()
 }
+
+/// **The monsters a field asked for**, placed where the reference places them.
+///
+/// Reference: `field_processor_monster_spawn` (`map_field.cpp:762-786`) asks the group on the field's own turn and defers the placement
+/// (`get_deferred_spawn_monster`); `map::spawn_monsters` then puts each one on a random passable square within the level's radius. The gate, the
+/// group and the square are the content layer's rule (`cdda_content::fields::spawn_monsters_from_field`) - this only hands it the world's group table
+/// and turns each answer into a creature.
+///
+/// A group table the world does not have spawns nothing, which is the honest answer rather than an invented monster.
+pub fn spawn_the_monsters_a_field_asked_for(
+    world: &mut bevy_ecs::prelude::World,
+    pending: &crate::PendingSpawn,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> Vec<bevy_ecs::prelude::Entity> {
+    let groups = crate::singletons::holder::<crate::monster_groups::TheMonsterGroups>(world)
+        .and_then(|holder| world.get::<crate::monster_groups::MonsterGroups>(holder))
+        .map_or_else(Vec::new, |groups| groups.0.clone());
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let (x, y, _z) = pending.square;
+    let (terrain, codes) = crate::singletons::prototypes(world).map_or_else(
+        || {
+            (
+                crate::terrain_table::TerrainTable::new(),
+                std::collections::BTreeMap::new(),
+            )
+        },
+        |prototypes| {
+            (
+                prototypes.terrain.clone(),
+                crate::square::terrain_by_square(world),
+            )
+        },
+    );
+    // Passable is a positive move cost (`map::passable`), which is the part of the rule a spawner can answer without a creature to move.
+    let accepts = |x: i32, y: i32| {
+        codes
+            .get(&(x, y))
+            .and_then(|code| terrain.move_cost(*code))
+            .is_some_and(|cost| cost > 0)
+    };
+    let planted = cdda_content::fields::spawn_monsters_from_field(
+        pending.chance,
+        pending.count,
+        &pending.group,
+        (x, y),
+        pending.radius.max(1),
+        &groups,
+        accepts,
+        rolls,
+    );
+    let mut made = Vec::new();
+    for (id, square) in planted {
+        let Some(kind) = crate::monster_registry::id_of(world, &id) else {
+            continue;
+        };
+        let hp = crate::monster_registry::hp_of(world, kind).unwrap_or(0);
+        made.push(crate::spawn_monster(world, square, kind, hp));
+    }
+    made
+}

@@ -16,6 +16,20 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## A field that spawns monsters now spawns them (round 626)
+
+The port could decide *whether* a field spawns (`spawn_from_field`), *what* it spawns (the group) and *where* (`spawn_monsters_from_field`), and none of
+it reached the world: the sweep called its per-field hook with an empty closure, and the sim carried a second copy of the gate (`monster_spawn_attempts`)
+that nothing called.
+
+`run_field_sweep` now **returns** a `FieldSweep` whose `spawns` are the fields that asked, recorded in the reference's own order - the gate is rolled on
+the field's turn, inside `process_fields_in_submap`, and the placement is deferred the way `get_deferred_spawn_monster` and `map::spawn_monsters` defer
+it. `fields_stage` resolves them after the sweep: the content rule picks and places, `monster_spawning` turns each answer into a creature with the kind's
+own hit points. A world with no group table spawns nothing rather than inventing a monster.
+
+The duplicate gate is deleted and its ledger entry with it - the ledger is down to **two**. **Tests**: a field that triggers puts three creatures on the
+map inside the level's radius, and a world without groups answers an empty list.
+
 ## The ledger of waiting rules now deletes itself (round 625)
 
 `tools/check_dead_rules.py` held six rules with no caller and a reason each waited. Nobody ever pruned it, so it was also holding
