@@ -22,6 +22,7 @@ mod ammo_effect_registry;
 mod ammo_effects;
 mod ammo_rules;
 mod anatomies;
+mod armor;
 mod armour;
 mod bash_info;
 mod body_parts;

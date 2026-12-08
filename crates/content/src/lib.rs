@@ -15,6 +15,7 @@ pub mod activity_types;
 pub mod ammo;
 pub mod ammo_effects;
 pub mod anatomies;
+pub mod armor;
 pub mod armour;
 pub mod blood;
 pub mod body_parts;
