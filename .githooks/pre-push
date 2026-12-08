@@ -1,0 +1,4 @@
+#!/bin/sh
+# A push is only allowed for a tree the full gate has already passed.
+# Set MOMENTUM_UNVERIFIED=1 when the build host is down: CI is then the authority.
+exec python3 "$(git rev-parse --show-toplevel)/tools/momentum.py" hook

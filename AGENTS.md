@@ -104,6 +104,20 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 - **One question per round**, written down before the code. If a gate takes ten minutes, the fix is usually to make
   the *change* smaller, not to run the gate less often.
 
+### One gate per tree, enforced
+
+`tools/momentum.py` turns "never re-run a green gate" from advice into a mechanism. The full gate writes a receipt when
+it passes (`--all --receipt`), keyed by the **tree** it tested, captured before anything is copied. `momentum push`
+refuses to push a tree without one and costs nothing when the tree has one; `.githooks/pre-push` asks the same question,
+so `git push` cannot skip it by accident. `git config core.hooksPath .githooks` installs the hook.
+
+A focused gate is the edit loop and mints nothing: only `--all` may write a receipt, because a receipt for a tree says
+the whole workspace passed on exactly that content. When the build host is down, `MOMENTUM_UNVERIFIED=1` pushes and lets
+CI be the authority, and the run log records that it happened.
+
+`python3 tools/momentum.py status` answers "is this tree already green" in a second. `python3 tools/remote_test.py
+--preflight` answers "is the host alive" in ten, and exits 2 when it is not, instead of letting a gate wait out its
+timeout on a dead link.
 ## What CI must run
 
 `.github/workflows/foundation.yml`, on every push and pull request:

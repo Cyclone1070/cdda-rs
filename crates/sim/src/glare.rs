@@ -3,8 +3,6 @@
 //! Reference: `glare` (`src/weather.cpp:100-138`). The reference runs it from the weather's own turn pass, over the player only - its comment says "todo npcs, also" - and the port
 //! keeps the rule rather than the sweep: a caller asks what glare a creature would take, and the creature's own state is handed in rather than read from a global character.
 
-use bevy_ecs::prelude::Component;
-
 /// The sun's brightness at which a **winter** sun glares: `irradiance::moderate` (`weather.h:64-66`), the sun at 35 degrees on a clear day.
 const MODERATE: f32 = 573.0;
 
@@ -74,10 +72,3 @@ pub fn glare_of(
     }
     Some((effect, duration))
 }
-
-/// Marks a creature that glare is currently burning.
-///
-/// Reference: `effect_glare` and `effect_snow_glare` are effects like any other, so the port keeps them in the effect store. This component exists only so a reader can see the two
-/// effect names the rule produces in one place; it carries no state of its own.
-#[derive(Component, Debug, Clone, Copy, Default)]
-pub struct SunGlared;

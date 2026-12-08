@@ -6526,15 +6526,6 @@ pub enum CraftError {
     },
 }
 
-/// What a craft produced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Crafted {
-    /// The item that appeared on the square.
-    pub result: Entity,
-    /// How many of it.
-    pub count: i32,
-}
-
 /// How many of one kind lie on a square.
 #[must_use]
 pub fn count_on_square(world: &mut World, square: (i32, i32), kind: ItemTypeId) -> i32 {
@@ -6892,15 +6883,6 @@ pub struct FrameSquare {
     pub items: i32,
     /// Ambient light at the square.
     pub light: f32,
-}
-
-/// What a square looks like before anything is drawn on it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SquareAppearance {
-    /// The terrain's own glyph.
-    pub glyph: char,
-    /// The furniture's glyph, when something is standing there.
-    pub furniture: Option<char>,
 }
 
 /// Draws the view around a centre.

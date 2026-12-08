@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import base64
+import momentum
 import re
 import os
 import pathlib
@@ -418,9 +419,23 @@ def main() -> int:
     parser.add_argument("--sync", action="store_true", help="sync only")
     parser.add_argument("--jobs", type=int, default=0, help="test binaries at once, default the remote cores less one")
     parser.add_argument("--remote", default=REMOTE, help="user@host to run on")
+    parser.add_argument("--preflight", action="store_true", help="only check that the build host answers, then exit")
+    parser.add_argument("--receipt", action="store_true", help="record what this full gate proved, for momentum.py push")
     options = parser.parse_args()
     REMOTE = options.remote
 
+    # **The link is checked before any work happens.** A dead host used to cost the sync retry ladder and then a poll
+    # that waited out GATE_TIMEOUT: forty minutes to learn one sentence. Ten seconds here answers it, and exit 2 says
+    # "the host is down" rather than "the work is broken", which is a different decision for the caller.
+    if not momentum.preflight(REMOTE):
+        print(f"\n=== {REMOTE} does not answer; the gate was not run", flush=True)
+        return 2
+    if options.preflight:
+        print(f"{REMOTE} answers")
+        return 0
+    if options.receipt and not options.all:
+        print("--receipt describes a full gate: it needs --all", flush=True)
+        return 1
     named = options.tests or options.docs or options.clippy or options.oracle or options.fmt or options.sync
     # **The default is the focused gate**, because it is the one a person runs dozens of times a day; `--all` is the one
     # that runs before a push that matters. Everything named explicitly behaves as before, over the whole workspace.
@@ -430,6 +445,11 @@ def main() -> int:
     packages = changed_packages() if focused else []
     wants_big = options.all or (focused and ("cdda-content" in packages or big_sync_needed(changed)))
 
+    # **The tree this gate is testing, captured before a byte is copied**: a receipt written from the worktree as it is
+    # at the *end* would certify content the gate never ran against, and editing during a background gate is the habit.
+    tested_tree = momentum.tree_of()
+    tested_mode = "all" if options.all else "focused"
+    started_dirty = momentum.dirty()
     sync(SYNC + (BIG_SYNC if wants_big else []))
     if wants_big:
         subprocess.run([*ssh_args(), f"date > {BIG_STAMP}"], capture_output=True, check=False)
@@ -516,6 +536,30 @@ def main() -> int:
         print(f"FAILED: {', '.join(failed)}")
         return 1
     print(f"all green on {REMOTE} ({jobs} jobs)")
+    if options.receipt:
+        if momentum.tree_of() != tested_tree or momentum.dirty() != started_dirty:
+            print("the tree changed during the gate: no receipt written", flush=True)
+            return 0
+        summary = subprocess.run(
+            [*ssh_args(), "grep -h Summary /tmp/cve-gate-*.log | tail -1"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()
+        suite, skipped = "?", "?"
+        found = re.search(r"(\d+) tests run: (\d+) passed, (\d+) skipped", summary)
+        if found:
+            suite, skipped = found.group(2), found.group(3)
+        momentum.write_receipt({
+            "tree": tested_tree,
+            "sha": momentum.git("rev-parse", "HEAD"),
+            "when": time.time(),
+            "mode": tested_mode,
+            "slow": options.slow,
+            "host": REMOTE,
+            "suite": suite,
+            "skipped": skipped,
+        })
+        momentum.record("gate", {"tree": tested_tree, "mode": tested_mode, "slow": options.slow})
+        print(f"receipt written for {tested_tree[:12]} ({suite} passed, {skipped} skipped)")
     return 0
 
 

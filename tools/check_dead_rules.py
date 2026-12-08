@@ -23,6 +23,7 @@ ALLOWED = {
 
 DECLARATION = re.compile(r"^pub fn ([a-z_][a-z0-9_]*)", re.M)
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+TYPE_DECLARATION = re.compile(r"^pub (struct|enum) ([A-Z][A-Za-z0-9_]*)", re.M)
 
 
 def main() -> int:
@@ -49,9 +50,19 @@ def main() -> int:
             )
     for problem in problems:
         print(problem)
+    # **Unused public types too**, which the rule scan above cannot see: a struct nobody builds is the same claim about the model as a function nobody
+    # calls, and three of them sat in the tree - a marker component nothing inserted, and two shapes nothing constructed.
+    for path, text in sources.items():
+        if "/tests/" in path or path.endswith("/tests.rs"):
+            continue
+        for kind, name in TYPE_DECLARATION.findall(text):
+            if counts[name] <= 1:
+                problems.append(f"{path}: pub {kind} {name} has no user")
     if problems:
+        for problem in problems:
+            print(problem)
         print(
-            f"\n{len(problems)} uncalled rule(s). Either call it, delete it, or add it to ALLOWED here **and** to docs/parity.md with the reason it waits.",
+            f"\n{len(problems)} dead declaration(s). Either call it, delete it, or add it to ALLOWED here **and** to docs/parity.md with the reason it waits.",
             file=sys.stderr,
         )
         return 1

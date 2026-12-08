@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""The momentum tools: gate once per pushed tree, never per brick.
+
+Why this exists. The full gate (remote_test.py --all) costs minutes on the build host. Running it for every one-file edit
+turns a day of work into a handful of bricks, and rounds were lost to a gate that hung on a dead link instead of failing.
+The fix is not discipline: it is a receipt the gate writes itself, keyed by the **tree** it tested, so pushing a tree that
+has already passed costs nothing and pushing one that has not is refused.
+
+Commands
+    status    what the gate knows about HEAD, and whether it is worth running
+    push      preflight, refuse or go, then push every ref
+    receipt   read the receipt, or write one from what the gate just proved
+    log       read the run log, and the numbers that come out of it
+    selftest  prove the receipt logic without a host
+
+Python 3.9 is the floor: a hook environment may hand this file /usr/bin/python3 on macOS, which is 3.9.6, and a
+SyntaxError there would fail closed on every push.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def git(*args):
+    """The stdout of one git command, stripped, or empty when it fails."""
+    done = subprocess.run(
+        ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip()
+
+
+def state_dir():
+    """The git directory's momentum folder, which a linked worktree places somewhere else entirely."""
+    path = git("rev-parse", "--git-path", "momentum")
+    if not path:
+        return os.path.join(ROOT, ".git", "momentum")
+    return path if os.path.isabs(path) else os.path.join(ROOT, path)
+
+
+def receipt_path():
+    """Where the one receipt lives."""
+    return os.path.join(state_dir(), "receipt.json")
+
+
+def runs_path():
+    """Where the run log lives."""
+    return os.path.join(state_dir(), "runs.jsonl")
+
+
+def tree_of(rev="HEAD"):
+    """The tree a revision points at: what the receipt is keyed by, because an amend keeps it."""
+    return git("rev-parse", rev + "^{tree}")
+
+
+def dirty():
+    """The paths the worktree has changed, which a receipt may not cover."""
+    return [line for line in git("status", "--porcelain").splitlines() if line]
+
+
+def read_receipt():
+    """The last receipt, or nothing when the gate has never written one."""
+    try:
+        with open(receipt_path(), encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def write_receipt(entry):
+    """Records what the gate tested."""
+    os.makedirs(state_dir(), exist_ok=True)
+    with open(receipt_path(), "w", encoding="utf-8") as handle:
+        json.dump(entry, handle, indent=2, sort_keys=True)
+        handle.write(chr(10))
+    return entry
+
+
+def remote():
+    """The build host, from the environment so a test can point somewhere harmless."""
+    return os.environ.get("MOMENTUM_REMOTE", "cyc@elitedesk")
+
+
+def preflight(host=None, timeout=15):
+    """Whether the build host answers at all, in seconds rather than in a gate's own twenty minutes."""
+    if shutil.which("ssh") is None:
+        return False
+    try:
+        done = subprocess.run(
+            [
+                "ssh",
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=10",
+                "-o", "ServerAliveInterval=5",
+                "-o", "ServerAliveCountMax=1",
+                host or remote(),
+                "true",
+            ],
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+        return done.returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def gate_advice():
+    """What the gate would have to do for HEAD, in one line a reader can act on."""
+    tree = tree_of()
+    changed = dirty()
+    receipt = read_receipt()
+    if changed:
+        return "needs gate: the worktree has " + str(len(changed)) + " changed path(s)"
+    if receipt and receipt.get("tree") == tree:
+        minutes = max(0, (time.time() - receipt.get("when", 0)) / 60.0)
+        return (
+            "already green for this tree - skip the gate ("
+            + str(round(minutes))
+            + " min old, "
+            + str(receipt.get("suite", "?"))
+            + " tests)"
+        )
+    if receipt:
+        return "needs gate: the receipt is for another tree"
+    return "needs gate: no receipt has ever been written"
+
+
+def record(kind, detail):
+    """Appends one line to the run log, which is the only place momentum can be read from."""
+    os.makedirs(state_dir(), exist_ok=True)
+    line = {"when": time.time(), "kind": kind}
+    line.update(detail)
+    with open(runs_path(), "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(line, sort_keys=True) + chr(10))
+
+
+def command_status(_argv):
+    """Prints what the gate knows, which is what a reader needs before paying minutes."""
+    receipt = read_receipt()
+    print("HEAD tree:    " + (tree_of() or "?"))
+    print("origin/main:  " + (tree_of("origin/main") or "?"))
+    if receipt:
+        age = max(0, (time.time() - receipt.get("when", 0)) / 60.0)
+        print("receipt:      " + str(receipt.get("tree", "?")) + "  " + str(round(age)) + " min old")
+        print("  tested:     " + str(receipt.get("mode", "?")) + " on " + str(receipt.get("host", "?")))
+        print("  counts:     " + str(receipt.get("suite", "?")) + " passed, " + str(receipt.get("skipped", "?")) + " skipped")
+    else:
+        print("receipt:      none")
+    changed = dirty()
+    print("dirty:        " + (str(len(changed)) + " path(s)" if changed else "clean"))
+    for line in changed[:8]:
+        print("  " + line)
+    print("")
+    print(gate_advice())
+    return 0
+
+
+def command_push(argv):
+    """The one way to push: prove the tree first, then push every ref."""
+    if "--unverified" not in argv and not preflight():
+        print("the build host does not answer. Queue the work, or pass --unverified to let CI decide.")
+        return 2
+    advice = gate_advice()
+    print(advice)
+    if advice.startswith("needs gate") and "--unverified" not in argv:
+        print("run: python3 tools/remote_test.py --all --receipt")
+        return 3
+    if "--unverified" in argv:
+        record("push", {"ok": None, "unverified": True, "tree": tree_of()})
+    done = subprocess.run(["git", "push", *[a for a in argv if a.startswith("-") is False and a != "--unverified"]],
+                          cwd=ROOT, capture_output=True, text=True, check=False)
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr)
+    record("push", {"ok": done.returncode == 0, "tree": tree_of()})
+    return done.returncode
+
+
+def command_receipt(argv):
+    """Reads the receipt, or writes one from what the gate just proved."""
+    if not argv:
+        print(json.dumps(read_receipt() or {}, indent=2, sort_keys=True))
+        return 0
+    fields = {}
+    for item in argv:
+        key, _, value = item.partition("=")
+        fields[key] = value
+    # Only a full gate may write a receipt, and only for the tree it was handed: a focused run minting receipts would
+    # make every push look proven.
+    if fields.get("mode") != "all":
+        print("a receipt needs mode=all: a focused gate proves nothing about the whole workspace")
+        return 4
+    entry = {
+        "tree": fields.get("tree", tree_of()),
+        "sha": fields.get("sha", git("rev-parse", "HEAD")),
+        "when": time.time(),
+        "mode": fields.get("mode"),
+        "slow": fields.get("slow") == "1",
+        "host": fields.get("host", remote()),
+        "rustc": fields.get("rustc", ""),
+        "reference_head": fields.get("reference_head", ""),
+        "suite": fields.get("suite", "?"),
+        "skipped": fields.get("skipped", "?"),
+        "checks": fields.get("checks", ""),
+    }
+    write_receipt(entry)
+    record("gate", {"tree": entry["tree"], "mode": entry["mode"], "slow": entry["slow"]})
+    print("receipt written for " + entry["tree"])
+    return 0
+
+
+def command_log(_argv):
+    """Prints the momentum numbers: gate runs per push, and what a tree cost."""
+    lines = []
+    try:
+        with open(runs_path(), encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    lines.append(json.loads(line))
+    except OSError:
+        print("no runs recorded yet")
+        return 0
+    gates = [entry for entry in lines if entry.get("kind") == "gate"]
+    pushes = [entry for entry in lines if entry.get("kind") == "push"]
+    print("gate runs: " + str(len(gates)))
+    print("pushes:    " + str(len(pushes)))
+    if pushes:
+        print("gates per push: " + str(round(len(gates) / float(len(pushes)), 2)))
+    return 0
+
+
+def command_selftest(_argv):
+    """Proves the receipt logic without a host: the tree key, the dirty refusal, and the mode rule."""
+    failures = []
+    tree = tree_of()
+    if not tree:
+        failures.append("HEAD has no tree")
+    saved = read_receipt()
+    try:
+        write_receipt({"tree": tree, "when": time.time(), "mode": "all", "suite": "1", "skipped": "0"})
+        advice = gate_advice()
+        if dirty():
+            if not advice.startswith("needs gate"):
+                failures.append("a dirty worktree was called green")
+        elif not advice.startswith("already green"):
+            failures.append("a receipt for HEAD's tree did not satisfy the gate")
+        if command_receipt(["mode=fast"]) != 4:
+            failures.append("a focused run minted a receipt")
+        write_receipt({"tree": "deadbeef", "when": time.time(), "mode": "all"})
+        if not gate_advice().startswith("needs gate"):
+            failures.append("a receipt for another tree satisfied the gate")
+    finally:
+        if saved is None:
+            try:
+                os.remove(receipt_path())
+            except OSError:
+                pass
+        else:
+            write_receipt(saved)
+    if failures:
+        for failure in failures:
+            print("FAIL: " + failure)
+        return 1
+    print("momentum selftest: ok")
+    return 0
+
+
+def command_hook(_argv):
+    """The pre-push check: every ref being pushed must have a receipt for its own tree.
+
+    Git hands the hook one line per ref: local sha, remote sha, ref name. A delete has an all-zero local sha and needs no
+    receipt. A tag points at a commit and is judged by that commit's tree. MOMENTUM_UNVERIFIED=1 lets a push through when
+    the gate host is down, and records that it did.
+    """
+    unverified = os.environ.get("MOMENTUM_UNVERIFIED") == "1"
+    lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+    if not lines:
+        return 0
+    problems = []
+    for parts in lines:
+        if len(parts) < 3:
+            continue
+        local, _remote_sha, ref = parts[0], parts[1], parts[2]
+        if set(local) == {"0"}:
+            continue
+        tree = git("rev-parse", local + "^{tree}")
+        if not tree:
+            problems.append("cannot resolve " + local + " for " + ref)
+            continue
+        receipt = read_receipt()
+        if receipt is None or receipt.get("tree") != tree:
+            problems.append(ref + " at " + local[:8] + " has no receipt for tree " + tree[:12])
+    if problems and not unverified:
+        for problem in problems:
+            print("momentum: " + problem)
+        print("")
+        print("gate it once:  python3 tools/remote_test.py --all --receipt")
+        print("or let CI:     MOMENTUM_UNVERIFIED=1 git push")
+        return 1
+    if problems:
+        record("push", {"ok": None, "unverified": True, "problems": len(problems)})
+        print("momentum: pushing unverified, CI is the authority")
+    return 0
+
+
+COMMANDS = {
+    "status": command_status,
+    "push": command_push,
+    "receipt": command_receipt,
+    "log": command_log,
+    "selftest": command_selftest,
+    "hook": command_hook,
+}
+
+
+def main(argv):
+    """Dispatches one command, or prints the ones there are."""
+    if len(argv) < 2:
+        print(__doc__)
+        return 0
+    handler = COMMANDS.get(argv[1])
+    if handler is None:
+        print("unknown command: " + argv[1])
+        return 1
+    return handler(argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

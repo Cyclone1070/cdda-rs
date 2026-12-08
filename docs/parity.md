@@ -16,6 +16,25 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## One gate per tree, enforced (round 632)
+
+The gate was advice, and advice lost: nineteen full runs in one session, ten minutes each, for changes a focused run
+answered in twenty seconds. Three rounds then died on a link that had gone quiet, because a dead host cost the sync
+retry ladder and a poll that waited out `GATE_TIMEOUT`.
+
+`tools/momentum.py` makes the rule mechanical. A full gate writes a receipt keyed by the **tree** it tested - captured
+before anything is copied - and only --all may write one, because a focused run proves nothing about the workspace.
+`.githooks/pre-push` asks the same question for every ref on stdin, so `git push` cannot skip it by accident, and a
+delete needs no receipt at all. `momentum status` answers "is this tree already green" in a second.
+
+`remote_test.py --preflight` checks the link before any work and exits 2 when the host is down: 0.2 s instead of forty
+minutes. It is the first thing the gate does, so no sync, no poll and no timeout can run against a machine that is not
+there.
+
+Three dead declarations went with it, found by extending the dead-rule sweep to pub struct and pub enum: a marker
+component nothing inserted, and two shapes nothing built. The sweep had scanned functions only, so a component made of
+nothing but intent was invisible to it.
+
 ## The ledger is empty (round 631)
 
 The last waiting rule was `load_species_paths` - the species loader, "waiting for the content table that reads it". The table reader existed: the CLI read
