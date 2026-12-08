@@ -16,6 +16,15 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The ladder has its last rung (round 628)
+
+`blood_field` ends in `None` where the reference ends in `get_bleed_type`, and its doc said why: the species `bleeds` field and the monster `bleed_rate` were not in
+the dump. The dump has carried both for rounds - `species_from_dump` reads `bleeds`, `load_species_paths` reads the whole table - so the rung was missing rather
+than unavailable.
+
+`bleed_type_of` (`mtype.cpp:412-422`) is that rung: a monster that does not bleed answers nothing, and otherwise the **first** species whose `bleeds` is set answers,
+in the order the monster names its species. The order is the rule - a monster in two species bleeds what the first one that bleeds says, not what the last one says -
+and the test pins it, along with the zero rate that silences the species entirely.
 ## The recorded screen is a gate, not a souvenir (round 627)
 
 corpus/screens/a_thrown_rock_leaves_a_picture.png was the last corpus asset nothing read - a picture the QA runner produced and no test ever opened.

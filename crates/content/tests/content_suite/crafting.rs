@@ -437,3 +437,23 @@ fn proficiencies_carry_their_bonuses() {
         "and none of them claims to be a strength bonus"
     );
 }
+
+/// **A monster that does not bleed answers nothing, and one that does answers its first species that bleeds.**
+///
+/// Reference: `mtype::get_bleed_type` (`mtype.cpp:412-422`). Two things are worth pinning: a `bleed_rate` of zero silences the species
+/// entirely, and the **first** species with a `bleeds` field wins - a port that took the last, or merged them, would be wrong about a monster in two species.
+#[test]
+fn the_species_answers_only_when_the_monster_bleeds() {
+    assert_eq!(cdda_content::blood::bleed_type_of(0, &["fd_blood"]), None);
+    assert_eq!(cdda_content::blood::bleed_type_of(1, &[""]), None);
+    assert_eq!(
+        cdda_content::blood::bleed_type_of(1, &["fd_blood_insect", "fd_blood"]),
+        Some("fd_blood_insect"),
+        "the first species that bleeds, not the last"
+    );
+    assert_eq!(
+        cdda_content::blood::bleed_type_of(1, &["", "fd_blood"]),
+        Some("fd_blood"),
+        "a species with nothing to say is skipped"
+    );
+}
