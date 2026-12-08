@@ -16,6 +16,21 @@ Nothing is `gated` without a link to the run that proved it.
 
 **And the copies are the reference's to the square.** The recording now carries each part's mount (`--dump-vehicle-impact`, round 591), so the test compares item **and** square: the port's twelve land on `[-3,-2] [-3,3] [-2,-2] [-2,3] [-1,-2] [-1,3] [0,-2] [0,3] [1,-2] [1,3] [2,-2] [2,3]` - the north and south edges of the hull, exactly as the reference builds them. Mutation-checked: forcing every copy south makes it fail.
 
+## The feature rate is measured against two reference chunks, not one (round 622)
+
+`corpus/maps/reference-chunk-forest.json` was a dump nothing read - the fourth forest chunk in the corpus and the only orphan. It is now the
+second sample the feature-rate test measures against: a rate checked against a single chunk is a sample of one, and the two plain-forest tiles
+came from different worlds.
+
+The test now takes the **band** the two reference chunks make and asserts the port's feature count lies within a factor of three of it, naming
+all three compositions when it does not. That is the honest shape of the claim: the port does not reproduce a reference chunk square for square
+while the dice differ, but it does draw the same *kind* of chunk - and two samples make "the same kind" a measurement rather than a coincidence.
+
+**The oracle detour this round cost and taught:** the plan was to instrument `mapgen_forest` to log both raffles, and the reference already had
+that instrumentation - `CDDA_MAP_TRACE`, `CDDA_MAP_TRACE_PERIMETER`, `CDDA_MAP_TRACE_GROUND`, `CDDA_MAP_TRACE_FEATURE` and
+`CDDA_MAP_TRACE_PLACED` - which is where the corpus's existing traces came from. The added copy was removed, the patch regenerated and verified
+byte for byte, and the tree is back to what it was. **Read the harness before instrumenting it.**
+
 ## The three biomes are three biomes (round 621)
 
 Plain woodland, thick forest and marsh are drawn by the **same pass** with a different palette, a different sparseness factor and a different

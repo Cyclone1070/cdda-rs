@@ -29,9 +29,11 @@ fn region() -> cdda_json::Value {
     cdda_json::parse(&std::fs::read(&path).expect("the region")).expect("valid json")
 }
 
-fn chunk() -> Vec<String> {
+/// The cells of one reference chunk, by file name.
+fn chunk_of(file: &str) -> Vec<String> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../corpus/maps/reference-forest-chunk.json");
+        .join("../../corpus/maps")
+        .join(file);
     let cdda_json::Value::Object(root) =
         cdda_json::parse(&std::fs::read(&path).expect("the chunk")).expect("valid json")
     else {
@@ -53,6 +55,11 @@ fn chunk() -> Vec<String> {
         }
     }
     cells
+}
+
+/// The measured chunk: the plain-forest tile the comparison scores against.
+fn chunk() -> Vec<String> {
+    chunk_of("reference-forest-chunk.json")
 }
 
 #[test]
