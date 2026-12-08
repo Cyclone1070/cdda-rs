@@ -2,7 +2,7 @@
 
 //! A saved world is a world that comes back.
 
-#![allow(clippy::panic, clippy::expect_used)]
+#![allow(clippy::panic, clippy::expect_used, clippy::indexing_slicing)]
 
 use bevy_ecs::prelude::*;
 use cdda_sim::Position;
@@ -217,4 +217,55 @@ fn a_fire_cannot_be_rebuilt_without_its_table() {
         panic!("a save full of fields loaded without the table that gives them limits");
     };
     assert!(error.contains("field table is not installed"), "{error}");
+}
+
+/// A wall that has been hit is still a wall that has been hit: damage is state between hits, not a property of the square.
+#[test]
+fn a_damaged_square_comes_back_damaged() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 6, y: 6, z: 0 },
+        cdda_sim::square::BashDamage(37),
+    ));
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<&cdda_sim::square::BashDamage>();
+    assert_eq!(query.iter(&loaded).next().expect("the damage").0, 37);
+}
+
+/// **A burned creature is still burned**: the effects a creature is wearing come back with their strength and their
+/// time left, and a permanent one comes back permanent.
+#[test]
+fn the_effects_a_creature_wears_come_back() {
+    let mut world = World::new();
+    world.spawn((
+        Position { x: 0, y: 0, z: 0 },
+        cdda_sim::applied_effects::AppliedEffects(vec![
+            cdda_sim::effects::ActiveEffect {
+                id: "bite".to_owned(),
+                intensity: 2,
+                duration: 5,
+                permanent: false,
+            },
+            cdda_sim::effects::ActiveEffect {
+                id: "bleed".to_owned(),
+                intensity: 1,
+                duration: 0,
+                permanent: true,
+            },
+        ]),
+    ));
+    let saved = cdda_sim::save::save(&mut world);
+    let mut loaded = World::new();
+    cdda_sim::save::load(&mut loaded, &saved).expect("the save this port wrote");
+    let mut query = loaded.query::<&cdda_sim::applied_effects::AppliedEffects>();
+    let effects = query.iter(&loaded).next().expect("the effects");
+    assert_eq!(effects.0.len(), 2);
+    assert_eq!(effects.0[0].id, "bite");
+    assert_eq!((effects.0[0].intensity, effects.0[0].duration), (2, 5));
+    assert!(
+        effects.0[1].permanent,
+        "the permanent one is still permanent"
+    );
 }

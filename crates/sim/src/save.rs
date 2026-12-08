@@ -193,6 +193,51 @@ impl Saved for crate::square::Furniture {
     }
 }
 
+impl Saved for crate::square::BashDamage {
+    const NAME: &'static str = "bash_damage";
+
+    fn write(&self) -> String {
+        format!("{}", self.0)
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        Some(Self(text.trim().parse().ok()?))
+    }
+}
+
+impl Saved for crate::applied_effects::AppliedEffects {
+    const NAME: &'static str = "effects";
+
+    // **One line per creature, effects separated by a semicolon**: an effect's id has no colon or semicolon in it
+    // (they are snake_case data names), so the line stays readable and unambiguous.
+    fn write(&self) -> String {
+        self.0
+            .iter()
+            .map(|effect| {
+                format!(
+                    "{}:{}:{}:{}",
+                    effect.id, effect.intensity, effect.duration, effect.permanent
+                )
+            })
+            .collect::<Vec<String>>()
+            .join(";")
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let mut effects = Vec::new();
+        for piece in text.trim().split(';').filter(|piece| !piece.is_empty()) {
+            let mut parts = piece.split(':');
+            effects.push(crate::effects::ActiveEffect {
+                id: parts.next()?.to_owned(),
+                intensity: parts.next()?.parse().ok()?,
+                duration: parts.next()?.parse().ok()?,
+                permanent: parts.next()? == "true",
+            });
+        }
+        Some(Self(effects))
+    }
+}
+
 /// Writes the world as text: one line per entity, each component on its own line under it.
 ///
 /// Entities are numbered in the order the store hands them out, and the number is what the loader recreates them as.
@@ -284,6 +329,25 @@ pub fn save(world: &mut World) -> String {
         }
         if let Some(focus) = world.get::<crate::skills::Focus>(entity) {
             let _ = writeln!(lines, "  {} {}", crate::skills::Focus::NAME, focus.write());
+        }
+        if let Some(effects) = world
+            .get::<crate::applied_effects::AppliedEffects>(entity)
+            .filter(|effects| !effects.0.is_empty())
+        {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::applied_effects::AppliedEffects::NAME,
+                effects.write()
+            );
+        }
+        if let Some(damage) = world.get::<crate::square::BashDamage>(entity) {
+            let _ = writeln!(
+                lines,
+                "  {} {}",
+                crate::square::BashDamage::NAME,
+                damage.write()
+            );
         }
         if let Some(furniture) = world.get::<crate::square::Furniture>(entity) {
             let _ = writeln!(
@@ -478,6 +542,16 @@ pub fn load(world: &mut World, text: &str) -> Result<usize, String> {
                 let focus = crate::skills::Focus::read(rest)
                     .ok_or_else(|| format!("focus this port cannot read: {rest}"))?;
                 world.entity_mut(entity).insert(focus);
+            }
+            name if name == crate::applied_effects::AppliedEffects::NAME => {
+                let effects = crate::applied_effects::AppliedEffects::read(rest)
+                    .ok_or_else(|| format!("effects this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(effects);
+            }
+            name if name == crate::square::BashDamage::NAME => {
+                let damage = crate::square::BashDamage::read(rest)
+                    .ok_or_else(|| format!("bash damage this port cannot read: {rest}"))?;
+                world.entity_mut(entity).insert(damage);
             }
             name if name == crate::square::Furniture::NAME => {
                 let furniture = crate::square::Furniture::read(rest)
