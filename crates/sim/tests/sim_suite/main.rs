@@ -157,6 +157,7 @@ mod light_emitters;
 mod light_replay;
 mod light_session;
 mod light_system;
+mod limb_block;
 mod limbs;
 mod line_rules;
 mod liquid_source;

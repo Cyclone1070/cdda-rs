@@ -4270,6 +4270,58 @@ pub fn limb_score_with(
     f64::from(total)
 }
 
+/// **One limb type's share of a score**, which is what a limb block asks about.
+///
+/// Reference: `Character::get_limb_score( score, body_part_type::type )` (`character_modifier.cpp:222-266`): only the parts that carry that limb type contribute, each weighted by
+/// `limbtypes.at( type )`, with the same wound and encumbrance adjustments the anatomy-wide sum applies. A body with no part of that type answers zero, which is the reference's own floor.
+#[must_use]
+pub fn limb_score_of_type(world: &World, entity: Entity, name: &str, kind: &str) -> f64 {
+    let Some(body) = world.get::<Body>(entity) else {
+        return 0.0;
+    };
+    let wounds_count = crate::limbs::wounds_move(world, name);
+    let encumbrance_counts = crate::limbs::encumbrance_moves(world, name);
+    let mut figures: Vec<(f32, f32)> = Vec::new();
+    for part in &body.parts {
+        let Some(weight) = part
+            .limb_types
+            .iter()
+            .find(|(limb, _)| limb == kind)
+            .map(|(_, weight)| *weight)
+        else {
+            continue;
+        };
+        let figure = part
+            .limb_scores
+            .iter()
+            .find(|(score, _, _)| score == name)
+            .map_or(0.0, |(_, value, _)| *value);
+        let figure = if wounds_count {
+            let wound = wound_on(world, entity, &part.id);
+            crate::limbs::wound_adjusted_limb_value(
+                figure,
+                (part.base_hp - wound).max(0),
+                part.base_hp,
+            )
+        } else {
+            figure
+        };
+        let figure = if encumbrance_counts {
+            let load = crate::encumbrance::part_encumbrance(world, entity, &part.id);
+            crate::limbs::encumb_adjusted_limb_value(
+                figure,
+                load,
+                part.encumbrance_threshold,
+                load >= part.encumbrance_limit,
+            )
+        } else {
+            figure
+        };
+        figures.push((figure, weight));
+    }
+    f64::from(crate::limbs::limb_score_total(&figures))
+}
+
 /// A part's figure in one limb score, as `(value, max)`; zero for both when it carries none.
 fn score_figure(part: &crate::hit_location::BodyPart, name: &str) -> (f32, f32) {
     part.limb_scores

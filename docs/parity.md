@@ -28344,3 +28344,17 @@ mistake again.
 | --- | --- | --- |
 | tests | 3,607 | 3,609 |
 | melee accuracy | base and weapon | base, weapon and stance |
+
+## Whether a limb may block at all (round 218)
+
+`character_martial_arts::can_arm_block` and `can_leg_block` (`martialarts.cpp:1652-1690`): a style states the **unarmed skill it takes** to block with an arm or a leg
+(`arm_block`, `leg_block`), and the limb itself must still be worth `get_limb_score( block, type ) >= 0.5` in the limbs of that type. Aikido asks nothing for an arm
+and forbids the leg; ninjutsu asks three points; and an arm with a third of a block refuses even aikido.
+
+`creature::limb_score_of_type` is the new arithmetic: the anatomy-wide `limb_score_with` sums every part, and a limb block asks only about the limbs of one type, each
+weighted by its `limbtypes` share, with the same wound and encumbrance adjustments. **Two bionic exceptions are declared rather than assumed**:
+`arm_block_with_bio_armor_arms` and `bio_cqb`'s unarmed level of five, which the port has no bionic path for in this rule.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,609 | 3,612 |

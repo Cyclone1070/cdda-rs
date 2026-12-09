@@ -535,6 +535,8 @@ fn the_store_answers_which_move_a_striker_makes() {
     let style = Style {
         id: "style_test".to_owned(),
         buffs: Vec::new(),
+        arm_block: 99,
+        leg_block: 99,
         techniques: vec![
             Technique {
                 id: "tec_ordinary".to_owned(),
@@ -729,6 +731,8 @@ fn the_swing_asks_the_style_and_leaves_the_move_it_made() {
     };
     world.entity_mut(survivor).insert(Practising {
         style: Style {
+            arm_block: 99,
+            leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {
@@ -940,6 +944,8 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
     };
     world.entity_mut(survivor).insert(Practising {
         style: Style {
+            arm_block: 99,
+            leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {
@@ -1473,6 +1479,8 @@ fn the_swing_leaves_the_aim_it_took() {
     };
     let styled = |vectors: Vec<Vector>| Practising {
         style: Style {
+            arm_block: 99,
+            leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {

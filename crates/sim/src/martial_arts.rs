@@ -318,6 +318,10 @@ pub struct Practising {
 pub struct Style {
     /// Which style.
     pub id: String,
+    /// The unarmed skill it takes to block with an arm, in percent (`arm_block`).
+    pub arm_block: i32,
+    /// The unarmed skill it takes to block with a leg (`leg_block`).
+    pub leg_block: i32,
     /// The stances it offers, each with what it needs and what it is worth.
     pub buffs: Vec<Buff>,
     /// The moves it offers.
@@ -523,6 +527,59 @@ pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::
     flat_bonus(world, creature, "hit")
 }
 
+/// Which limb a stance would block with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limb {
+    /// The arm, and everything the data counts as one (`arm_block`).
+    Arm,
+    /// The leg (`leg_block`).
+    Leg,
+}
+
+impl Limb {
+    /// The id the label data gives the limb type, which is what a body's parts are weighted by.
+    const fn kind(self) -> &'static str {
+        match self {
+            Self::Arm => "arm",
+            Self::Leg => "leg",
+        }
+    }
+
+    /// The percent the style states for it.
+    const fn needed(self, style: &Style) -> i32 {
+        match self {
+            Self::Arm => style.arm_block,
+            Self::Leg => style.leg_block,
+        }
+    }
+}
+
+/// **Whether a creature's stance lets it block with a limb, and whether the limb is worth it.**
+///
+/// Reference: `character_martial_arts::can_arm_block` and `can_leg_block` (`martialarts.cpp:1652-1690`): the style's percent is the **unarmed skill it takes**, and a body of standard
+/// anatomy must still have `get_limb_score( limb_score_block, type ) >= 0.5f` in the limbs of that type - so a stance can permit a block and a wrecked arm can still refuse it.
+///
+/// The two bionic exceptions (`arm_block_with_bio_armor_arms`, `bio_cqb`) are not ported and are declared in `docs/parity.md` rather than assumed away.
+#[must_use]
+pub fn can_block_with(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    limb: Limb,
+) -> bool {
+    let Some(style) = world
+        .get::<Practising>(creature)
+        .map(|style| style.style.clone())
+    else {
+        return false;
+    };
+    let unarmed = crate::skills_of::level_of(world, creature, "unarmed");
+    if unarmed < limb.needed(&style) {
+        return false;
+    }
+    // Reference: `get_limb_score( limb_score_block, body_part_type::type::arm ) >= 0.5f` - the limbs of that type, not the whole body.
+    crate::creature::limb_score_of_type(world, creature, "block", limb.kind()) >= 0.5
+}
+
 /// The data's styles, kept where a creature can learn one.
 ///
 /// Reference: `martialart` objects live in the reference's own registry (`martialarts.cpp:71`), and a character's `martial_arts_data` names one by id. The port keeps them the same way every other
@@ -554,6 +611,8 @@ pub fn install(world: &mut bevy_ecs::prelude::World, styles: &cdda_content::mart
 pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
     Style {
         id: style.id.clone(),
+        arm_block: style.arm_block,
+        leg_block: style.leg_block,
         buffs: style
             .static_buffs
             .iter()
