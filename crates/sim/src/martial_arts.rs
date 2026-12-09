@@ -469,9 +469,10 @@ pub fn bonuses_of(
 /// intensity is one. The answer is a **percentage**, which `Character::crit_chance` divides by a hundred (`melee.cpp:1119`) - so the port keeps the reference's unit here and converts at the
 /// place that multiplies.
 #[must_use]
-pub fn critical_hit_chance_bonus(
+pub fn flat_bonus(
     world: &bevy_ecs::prelude::World,
     creature: bevy_ecs::prelude::Entity,
+    stat: &str,
 ) -> f64 {
     let Some(practising) = world
         .get::<Practising>(creature)
@@ -496,13 +497,30 @@ pub fn critical_hit_chance_bonus(
         .buffs
         .iter()
         .filter(|buff| applies(&buff.requirement, hands, &borrowed))
-        .map(|buff| {
-            flat_of(
-                &bonuses_of(world, creature, &buff.bonuses),
-                "critical_hit_chance",
-            )
-        })
+        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.bonuses), stat))
         .sum()
+}
+
+/// **The critical chance a creature's stance is worth**, as the reference asks it before a swing.
+///
+/// Reference: `Character::mabuff_critical_hit_chance_bonus` (`martialarts.cpp:1864-1870`): every active martial-art buff adds `intensity *
+/// critical_hit_chance_bonus`, and a static buff's intensity is one. The answer is a **percentage**, which `Character::crit_chance` divides by a hundred
+/// (`melee.cpp:1119`) - so the port keeps the reference's unit here and converts at the place that multiplies.
+#[must_use]
+pub fn critical_hit_chance_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> f64 {
+    flat_bonus(world, creature, "critical_hit_chance")
+}
+
+/// **The accuracy a creature's stance is worth**, in the reference's own hit points.
+///
+/// Reference: `Character::mabuff_tohit_bonus` (`martialarts.cpp:1856-1862`), added to `Character::get_melee_hit_base` (`melee.cpp:383`). Its unit is the
+/// same float the base is measured in, so a caller that keeps tenths multiplies by ten rather than adding the figure as if it were one.
+#[must_use]
+pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> f64 {
+    flat_bonus(world, creature, "hit")
 }
 
 /// The data's styles, kept where a creature can learn one.

@@ -3620,7 +3620,9 @@ pub fn blow_from_what_the_character_holds(world: &World, holder: Entity) -> crat
     let whole = |amount: f64| amount as i32;
     crate::melee::Attack {
         accuracy_tenths: crate::melee::hit_base_tenths(effective_dexterity(world, holder))
-            + crate::melee::hit_weapon_tenths(weapon_level, melee_level, to_hit),
+            + crate::melee::hit_weapon_tenths(weapon_level, melee_level, to_hit)
+            // **The stance steadies the hand** (`melee.cpp:383`, `mabuff_tohit_bonus`): the buffs answer hit points, and this card keeps tenths.
+            + tenths(crate::martial_arts::hit_bonus(world, holder)),
         #[allow(clippy::cast_possible_truncation)]
         fixed: crate::melee::Damage {
             bash: whole(bash),
@@ -3631,6 +3633,16 @@ pub fn blow_from_what_the_character_holds(world: &World, holder: Entity) -> crat
         dice: 0,
         sides: 0,
     }
+}
+
+/// A hit-point bonus as the tenths the blow is kept in.
+fn tenths(points: f64) -> i32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a stance's accuracy is a small number of points"
+    )]
+    let tenths = (points * 10.0) as i32;
+    tenths
 }
 
 /// Swings whatever a character is holding at a creature, and answers what it did to it.

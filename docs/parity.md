@@ -28328,3 +28328,19 @@ Two test lessons, both caught by the mutation rather than by reading:
 | --- | --- | --- |
 | tests | 3,605 | 3,607 |
 | `crit_chance` | stance bonus always zero | the stance own buffs |
+
+## A stance steadies the hand (round 217)
+
+`Character::mabuff_tohit_bonus` (`martialarts.cpp:1856-1862`) is the third term of `get_melee_hit_base` (`melee.cpp:383`), after the base and the weapon: the
+active stances' `hit` bonuses added up. The data states one plainly - the snake style is **+1 accuracy** - so a character practising it with an empty hand
+aims a point better than the same character with no style, and the same character holding a club aims no better at all, because the snake style is
+unarmed-only.
+
+The refactor is the lesson: `critical_hit_chance_bonus` and `hit_bonus` were the same rule over a different stat, so the round split out one
+`flat_bonus(world, creature, stat)` and left the two named rules as one-line callers. A second copy of the requirement gate would have been the round-1358
+mistake again.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,607 | 3,609 |
+| melee accuracy | base and weapon | base, weapon and stance |
