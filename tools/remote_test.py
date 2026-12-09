@@ -247,6 +247,23 @@ def changed_packages() -> list[str]:
 #: them, so they are covered without costing every edit ten minutes.
 SLOW_MODULES = ("eoc_programs",)
 
+#: **The cases that cost minutes each, by name, skipped by a focused run only.** They are the `cdda-cli` scenario and frame
+#: tests: each builds a world, runs turns and compares pictures, and eight of them take 60-180 s with five cores between
+#: them. A full run keeps them and CI always runs them, but a focused run exists to answer whether an edit broke its own
+#: package, in seconds.
+SLOW_CASES = (
+    "a_house_is_furnished",
+    "a_scripted_walk_keeps_its_pictures",
+    "a_scripted_walk_replays_cell_for_cell",
+    "every_scenario_in_the_repository_passes",
+    "the_player_can_see_the_world",
+    "the_same_seed_replays_to_the_same_digest",
+    "the_window_shows_what_the_viewer_can_see",
+    "a_field_is_drawn_at_its_intensity",
+    "a_creature_is_drawn_by_its_glyph",
+    "a_trap_is_drawn_and_known",
+)
+
 
 def test_filters(changed: set[str]) -> list[str]:
     """The test modules a change is likely to have touched.
@@ -276,11 +293,15 @@ def test_filters(changed: set[str]) -> list[str]:
     return sorted(filters)
 
 
-def nextest_expression(filters: list[str], slow: bool) -> str:
+def nextest_expression(filters: list[str], slow: bool, focused: bool = False) -> str:
     """A nextest filter expression: the touched modules, minus the slow ones unless they were asked for."""
     parts = [f"test(/{'|'.join(filters)}/)" if filters else "all()"]
     if not slow:
         parts.extend(f"not test(/{module}/)" for module in SLOW_MODULES)
+        # **A focused run also drops the named slow cases.** A full run keeps them, because a whole workspace that skips
+        # ten of its own cases is not the whole workspace.
+        if focused:
+            parts.append("not test(/" + "|".join(SLOW_CASES) + "/)")
     return " and ".join(parts)
 
 
@@ -288,23 +309,40 @@ def nextest_expression(filters: list[str], slow: bool) -> str:
 STAGE_SECONDS: dict[str, float] = {}
 
 
+def clippy_stamp_path() -> pathlib.Path:
+    """Where the lint inputs' fingerprint lives: momentum's state directory, which a linked worktree places elsewhere."""
+    return pathlib.Path(momentum.state_dir()) / "clippy-stamp"
+
+
 def clippy_inputs_changed() -> bool:
-    """Whether the lint inputs moved, which is the only time the touch sweep buys anything."""
+    """Whether the lint inputs moved, which is the only time the touch sweep buys anything.
+
+    **The stamp is written only after the sweep and the lints both pass.** Writing it here recorded the *intent* to check,
+    so a run that died during the sweep never swept again: the next full gate would skip the touch and report a clean
+    lint over crates nobody had re-checked.
+    """
     try:
         toml = (ROOT / "clippy.toml").read_bytes()
     except OSError:
         toml = b""
     code, version = ssh_quiet("cargo +1.98.0 --version; rustc --version")
     stamp = hashlib.sha256(toml + version.encode()).hexdigest()
-    path = ROOT / ".git" / "momentum" / "clippy-stamp"
     try:
-        if path.read_text(encoding="utf-8").strip() == stamp:
-            return False
+        return clippy_stamp_path().read_text(encoding="utf-8").strip() != stamp
     except OSError:
-        pass
+        return True
+
+
+def mark_clippy_inputs() -> None:
+    """Records the lint inputs a clean sweep has just covered."""
+    try:
+        toml = (ROOT / "clippy.toml").read_bytes()
+    except OSError:
+        toml = b""
+    code, version = ssh_quiet("cargo +1.98.0 --version; rustc --version")
+    path = clippy_stamp_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(stamp, encoding="utf-8")
-    return True
+    path.write_text(hashlib.sha256(toml + version.encode()).hexdigest(), encoding="utf-8")
 def big_sync_needed(changed: set[str]) -> bool:
     """Whether the big directories have to be copied: never copied before, asked for, or a change inside them."""
     if any(
@@ -529,10 +567,13 @@ def main() -> int:
         # re-emit: a crate whose fingerprint has not moved is not re-checked, and its warnings are never printed for
         # `-D warnings` to fail on. That only matters when the lints themselves changed - a new `clippy.toml`, a new
         # toolchain - and doing it on every full run made every full run a cold build of the entire workspace.
-        if clippy_inputs_changed():
+        swept = clippy_inputs_changed()
+        if swept:
             run("find crates -name '*.rs' -exec touch {} +", "touch every source file on the build machine", jobs)
         if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
             failed.append("clippy")
+        elif swept:
+            mark_clippy_inputs()
     elif options.clippy or focused:
         if packages:
             selector = " ".join(f"-p {name}" for name in packages)
@@ -541,6 +582,18 @@ def main() -> int:
         elif options.clippy:
             if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
                 failed.append("clippy")
+
+    if failed:
+        # **A lint failure stops here**, before the nine-minute suite: the point of running lints first is that the
+        # cheap answer arrives cheaply, and running the suite anyway spends the minutes and changes nothing.
+        print("\n=== the suite is skipped: " + ", ".join(failed) + " is already red")
+        momentum.record("run", {
+            "mode": tested_mode, "slow": options.slow, "ok": False, "failed": failed,
+            "trigger": "receipt" if options.receipt else "manual", "stages": dict(STAGE_SECONDS),
+            "tree": tested_tree, "dirty": bool(started_dirty), "when": time.time(),
+        })
+        print(f"FAILED: {', '.join(failed)}")
+        return 1
 
     if options.all or options.tests:
         # **The full suite is the whole workspace minus the slow modules.** `--slow` is what puts them back, and CI runs
@@ -553,7 +606,7 @@ def main() -> int:
         if packages:
             selector = " ".join(f"-p {name}" for name in packages)
             filters = test_filters(changed)
-            expression = nextest_expression(filters, options.slow)
+            expression = nextest_expression(filters, options.slow, focused=True)
             label = f"the tests of {', '.join(packages)}" + (f" matching {filters}" if filters else "")
             if run(f"cargo nextest run {selector} -E '{expression}' --no-fail-fast", label, jobs) != 0:
                 failed.append("tests")
@@ -597,8 +650,15 @@ def main() -> int:
         found = re.search(r"(\d+) tests run: (\d+) passed.*?(\d+) skipped", summary)
         if found:
             suite, skipped = found.group(2), found.group(3)
+        reference = subprocess.run(
+            ["git", "-C", "references/Cataclysm-DDA", "rev-parse", "HEAD"],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        ).stdout.strip()
         momentum.write_receipt({
             "tree": tested_tree,
+            # **What the tree cannot say.** The reference checkout is gitignored and 149 tests read it, so a receipt that
+            # named only the port's tree would certify data it never looked at.
+            "reference": reference,
             "sha": momentum.git("rev-parse", "HEAD"),
             "when": time.time(),
             "mode": tested_mode,

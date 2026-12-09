@@ -47,9 +47,10 @@ def state_dir():
     return path if os.path.isabs(path) else os.path.join(ROOT, path)
 
 
-def receipt_path():
-    """Where the one receipt lives."""
-    return os.path.join(state_dir(), "receipt.json")
+def receipt_path(tree=""):
+    """Where a receipt lives: **one file per tree**. A push of two refs judges two trees, and a single file meant the
+    second gate overwrote the first, so the first ref could never be pushed."""
+    return os.path.join(state_dir(), "receipts", (tree or "latest") + ".json")
 
 
 def runs_path():
@@ -63,23 +64,34 @@ def tree_of(rev="HEAD"):
 
 
 def dirty():
-    """The paths the worktree has changed, which a receipt may not cover."""
-    return [line for line in git("status", "--porcelain").splitlines() if line]
+    """The paths the worktree has changed, which a receipt may not cover.
+
+    **A git that cannot answer is not a clean tree.** git() turns any failure into empty output, and empty output used to
+    read as "nothing changed", so a locked index or an unreadable repository minted a receipt for content nobody saw.
+    """
+    done = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        return ["git status failed: the worktree cannot be shown to be clean"]
+    return [line for line in done.stdout.splitlines() if line]
 
 
-def read_receipt():
-    """The last receipt, or nothing when the gate has never written one."""
-    try:
-        with open(receipt_path(), encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return None
+def read_receipt(tree=""):
+    """The receipt for a tree, or the last one written, or nothing when the gate has never written one."""
+    for path in (receipt_path(tree), receipt_path()):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                entry = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if not tree or entry.get("tree") == tree:
+            return entry
+    return None
 
 
 def write_receipt(entry):
-    """Records what the gate tested."""
-    os.makedirs(state_dir(), exist_ok=True)
-    with open(receipt_path(), "w", encoding="utf-8") as handle:
+    """Records what the gate tested, under the tree it tested."""
+    os.makedirs(os.path.dirname(receipt_path(entry.get("tree", ""))), exist_ok=True)
+    with open(receipt_path(entry.get("tree", "")), "w", encoding="utf-8") as handle:
         json.dump(entry, handle, indent=2, sort_keys=True)
         handle.write(chr(10))
     return entry
@@ -118,7 +130,7 @@ def gate_advice():
     """What the gate would have to do for HEAD, in one line a reader can act on."""
     tree = tree_of()
     changed = dirty()
-    receipt = read_receipt()
+    receipt = read_receipt(tree)
     if changed:
         return "needs gate: the worktree has " + str(len(changed)) + " changed path(s)"
     if receipt and receipt.get("tree") == tree:
@@ -187,11 +199,35 @@ def command_push(argv):
         return 2
     advice = gate_advice()
     print(advice)
+    # **Every ref named on the command line is judged, not just HEAD.** `momentum push origin otherbranch` used to check
+    # whatever HEAD happened to be, which is the one tree it was not pushing.
+    named = [argument for argument in rest if not argument.startswith("-")]
+    wanted = []
+    for spec in named[1:]:
+        source = spec.split(":")[0]
+        sha = git("rev-parse", "--verify", source + "^{commit}")
+        if sha:
+            wanted.append(sha)
+    if not wanted:
+        head = git("rev-parse", "HEAD")
+        wanted = [head] if head else []
+    missing = [
+        sha for sha in wanted
+        if (read_receipt(git("rev-parse", sha + "^{tree}")) or {}).get("tree") != git("rev-parse", sha + "^{tree}")
+    ]
     head = git("rev-parse", "HEAD")
-    if reason and head not in reason:
+    if reason and any(not reason.startswith(sha + ":") for sha in wanted):
+        print("a reason must name every sha it is about, as <sha>:<why>, one sentence each")
+        return 5
+    if reason and head not in reason and head:
         print("a reason must name the sha it is about: --reason " + head + ":<why>")
         return 5
-    if advice.startswith("needs gate") and not reason:
+    if missing and not reason:
+        for sha in missing:
+            print("momentum: no receipt for " + sha[:8] + ", which this push would move")
+        print("run: python3 tools/remote_test.py --all --receipt")
+        return 3
+    if advice.startswith("needs gate") and not reason and not missing:
         print("run: python3 tools/remote_test.py --all --receipt")
         return 3
     if reason:
@@ -375,7 +411,7 @@ def command_hook(_argv):
         if not tree:
             problems.append("cannot resolve " + local + " for " + ref)
             continue
-        receipt = read_receipt()
+        receipt = read_receipt(tree)
         if receipt is None or receipt.get("tree") != tree:
             problems.append(ref + " at " + local[:8] + " has no receipt for tree " + tree[:12])
     pushed = [parts[1] for parts in lines if len(parts) >= 4 and set(parts[1]) != {"0"}]

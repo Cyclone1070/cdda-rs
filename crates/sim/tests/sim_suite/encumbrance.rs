@@ -320,3 +320,96 @@ fn a_piece_that_encumbers_nothing_does_not_join_the_layer() {
         "and it did not make the layer conflicting"
     );
 }
+
+/// **Street clothes cost nothing**, which is the reference's own worked example: a t-shirt, a shirt and a jacket are on three layers, so no layer ever holds two garments.
+///
+/// Reference: the comment above `outfit::item_encumb` (`character_attire.cpp:908-927`) says exactly this - *"A T-shirt, shirt, jacket on torso/arms ... being on a different layer ... therefore
+/// accumulating no encumbrance"*.
+#[test]
+fn street_clothes_do_not_stack() {
+    use cdda_sim::encumbrance::part_layer_penalty;
+    // skintight 5, normal 6, outer 8, worn in the order a survivor dresses.
+    assert_eq!(part_layer_penalty(&[(1, 5), (2, 6), (4, 8)]), 0);
+}
+
+/// **Two shirts in one layer cost the second**, which is the rule the layer penalty exists for: the first is the layer's free piece and the second is charged.
+#[test]
+fn two_shirts_in_one_layer_cost_the_second() {
+    use cdda_sim::encumbrance::part_layer_penalty;
+    assert_eq!(
+        part_layer_penalty(&[(2, 5), (2, 5)]),
+        5,
+        "**the second shirt is what the layer costs**"
+    );
+    assert_eq!(
+        part_layer_penalty(&[(2, 5)]),
+        0,
+        "**one shirt costs nothing**"
+    );
+}
+
+/// **A jacket over a shirt is free; a shirt put on over a jacket is not.** The second is the reference's `item_layer < highest_layer_so_far` case: a garment worn inside something that is
+/// already outside it makes the inside layer conflict, and a conflicting layer charges its pieces.
+#[test]
+fn the_order_garments_are_worn_in_decides_the_penalty() {
+    use cdda_sim::encumbrance::part_layer_penalty;
+    assert_eq!(
+        part_layer_penalty(&[(2, 5), (4, 8)]),
+        0,
+        "**shirt then jacket**"
+    );
+    assert_eq!(
+        part_layer_penalty(&[(4, 8), (2, 5)]),
+        5,
+        "**jacket then shirt**"
+    );
+}
+
+/// **A garment costs the layer between two and ten**, which is the reference's clamp and the reason a heavy coat cannot burden a survivor without limit.
+#[test]
+fn a_garment_costs_every_layer_between_two_and_ten() {
+    use cdda_sim::encumbrance::layering_encumbrance;
+    assert_eq!(layering_encumbrance(0), 2, "**nothing still costs two**");
+    assert_eq!(layering_encumbrance(1), 2);
+    assert_eq!(layering_encumbrance(7), 7);
+    assert_eq!(
+        layering_encumbrance(40),
+        10,
+        "**a heavy coat costs at most ten**"
+    );
+}
+
+/// **Two of the same garment cost the second**, through the store: a hoodie put on twice pays its encumbrance once as armour and once as the layer it breaks.
+///
+/// Reference: `outfit::item_encumb` (`character_attire.cpp:930-970`) - the armour figure is `armor_encumbrance` and the stacking penalty is `layer_penalty`, and both end up in the
+/// number a limb score reads.
+#[test]
+fn two_hoodies_cost_the_second_through_the_store() {
+    use cdda_sim::creature::{Garment, Wore, wear};
+    let mut world = World::new();
+    cdda_sim::item_registry::set_item_types(&mut world, &[kind("hoodie")]);
+    let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
+    set_armor(&mut world, &[(hoodie, vec![portion("torso", 6, 12)])]);
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    cdda_sim::creature::give_moves(&mut world, survivor, 10_000);
+    let put_on = |world: &mut World| {
+        let garment = cdda_sim::drop_item(world, (0, 0), hoodie, 1);
+        world.entity_mut(garment).insert(Garment::default());
+        world
+            .entity_mut(garment)
+            .insert(cdda_sim::creature::Carried(survivor));
+        assert_eq!(wear(world, survivor, garment), Wore::Worn);
+    };
+    put_on(&mut world);
+    assert_eq!(
+        cdda_sim::encumbrance::worn_layer_penalty(&world, survivor, "torso"),
+        0,
+        "**one hoodie breaks no layer**"
+    );
+    put_on(&mut world);
+    assert_eq!(
+        cdda_sim::encumbrance::worn_layer_penalty(&world, survivor, "torso"),
+        6,
+        "**the second hoodie is what the layer costs**"
+    );
+}

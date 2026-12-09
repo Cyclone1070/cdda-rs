@@ -528,6 +528,14 @@ pub fn armour_on(world: &World, entity: Entity, part: &str, damage_type: Option<
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WornBy(pub Entity);
 
+/// **When a garment was put on**, which is what decides whether it conflicts with the layer under it.
+///
+/// Reference: `outfit::item_encumb` walks `worn` **in the order it was dressed** (`character_attire.cpp:938-947`), because a
+/// garment put on inside something already outside it is the conflict the layer penalty charges for. The store has no
+/// order of its own - a query returns whatever the archetype holds - so the order is a fact written when it happens.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WornOrder(pub u64);
+
 /// The flags a worn thing carries, which is how the reference asks what a survivor has on.
 ///
 /// Reference: `outfit::item_worn_with_flag` (`character_attire.cpp:1045-1056`) walks the worn items asking `has_flag`. The port keeps the flags on the **item** for the same reason the wearer
@@ -2117,6 +2125,17 @@ fn put_on(world: &mut World, wearer: Entity, item: Entity) -> Wore {
         return Wore::AlreadyWorn;
     }
     world.entity_mut(item).insert(WornBy(wearer));
+    // **The next place in the dressing order**, taken from what is already worn rather than from a counter: a counter would
+    // be a global, and this is a fact about one creature's outfit.
+    let mut next = 0;
+    if let Some(mut query) = world.try_query::<(Entity, &WornBy, &WornOrder)>() {
+        for (_, worn_by, order) in query.iter(world) {
+            if worn_by.0 == wearer {
+                next = next.max(order.0 + 1);
+            }
+        }
+    }
+    world.entity_mut(item).insert(WornOrder(next));
     world.entity_mut(item).remove::<InPocket>();
     world.entity_mut(item).remove::<WieldedBy>();
     dress(world);

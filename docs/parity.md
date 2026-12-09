@@ -27922,3 +27922,26 @@ a garment arrived out of order.
 
 **One test was wrong and the code was right**, which is worth recording: I wrote that four, six and two give ten, expecting the four and the two to count. They give **six** - twelve
 minus the free six. The rule had been ported correctly from the reference and my expectation had not. The failure message named the number, so the mistake took one line to see.
+
+## The layer penalty reaches the survivor (round 161)
+
+`LayerStack` and `part_layer_penalty` were the arithmetic; this round gave them a caller and a fact the store did not have.
+
+**The store has no order, and the rule is about order.** The reference walks `worn` in the order a survivor dressed
+(`character_attire.cpp:938-947`), because a garment put on *under* something already worn is the conflict. A query
+returns whatever the archetype holds, so the order had to become a fact: `WornOrder(u64)`, written by `put_on` from the
+highest order already worn - not a counter, which would be a global, and not a position, which would be a pointer.
+
+| Term | Where it comes from |
+| --- | --- |
+| the piece cost | `clamp(encumber, 2, 10)`, the reference's own clamp |
+| the layer | the armour dump's `layers` (round 160), mapped to the reference enum order |
+| the conflict | a lower layer after a higher one, or a second garment in a layer already holding one |
+| the total | armour encumbrance **plus** the layer penalty, which is one number in the reference (`encumbrance`) |
+
+The test that proves it end to end: one hoodie costs nothing, two hoodies cost the second's six.
+
+**A second velocity discovery**, measured rather than guessed: the focused gate took ten minutes because a `src/` change
+runs its package's whole suite, and ten `cdda-cli` scenario and frame cases cost 60-180 s each. A focused run now
+drops those ten by name; the full run keeps them and CI always runs them. The same focused run fell from **537 s to
+225 s**, and a lint failure now stops before the suite at all.

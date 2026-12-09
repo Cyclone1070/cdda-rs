@@ -95,8 +95,9 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 - **Two gates, two jobs.** The focused run (~10–25 s) is the edit loop; `--all` (~7–13 min) is only for before a
   push. Never run `--all` to answer a question the focused run can answer.
 - **Long gates run in the background**, then you read the tail. A ten-minute gate must not block the next edit.
-- **`--sync`, then `touch`** the files you changed on the remote — otherwise cargo rebuilds nothing and you read a
-  **stale** result. This is the most expensive silent failure in the repo.
+- **A lint needs a sweep, not a sync.** `cargo clippy -D warnings` only fails on diagnostics it *emits*, and a crate
+  whose fingerprint has not moved is not re-checked, so the full gate touches the sources **when `clippy.toml` or the
+  toolchain changed** - and only then, because sweeping every run made every run a cold build.
 - **Read the exit status.** `… > log 2>&1; echo "exit=$?"`. A piped gate reports the pipe's status.
 - **Commit early, push once.** A commit is instant; a push starts a 10–15 minute CI run.
 - **Never re-run a green gate** whose inputs did not change.
@@ -114,10 +115,10 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 | Layer | Mechanism | Defeated by |
 | --- | --- | --- |
 | formatting at commit | `.githooks/pre-commit` checks the **index snapshot** (`git checkout-index`), locally, offline, <2 s | `--no-verify` |
-| the push | `.githooks/pre-push` runs `tools/momentum.py` **from the pushed commit**, not the worktree | `--no-verify` |
+| the push | `.githooks/pre-push` judges **every ref** with the checker from **origin/main**, not from the commit being pushed | `--no-verify` |
 | the receipt | written only by `remote_test.py --all --receipt`; a dirty worktree mints none, and no command can type one | a doctored gate |
 | the bypass | `CDDA_PUSH_REASON=<full sha>:<why>` must name the sha it is about, and is recorded in the run log | an untrue reason |
-| the server | CI runs the suite, clippy and the documents on every push | main is not protected: a `--no-verify` push can land red |
+| the server | a ruleset refuses deletion and force-push on `main`; CI runs the suite, clippy and the documents on every push | a `--no-verify` push can still land **red** on main: the check is not required |
 
 The first four keep the habit honest; **only the last one stops a lie**, and it only does that once `main` requires
 the check. Nothing local is bulletproof, and anything that says otherwise is a promise, not a mechanism.
@@ -130,8 +131,10 @@ refuses to push a tree without one and costs nothing when the tree has one; `.gi
 so `git push` cannot skip it by accident. `git config core.hooksPath .githooks` installs the hook.
 
 A focused gate is the edit loop and mints nothing: only `--all` may write a receipt, because a receipt for a tree says
-the whole workspace passed on exactly that content. When the build host is down, `MOMENTUM_UNVERIFIED=1` pushes and lets
-CI be the authority, and the run log records that it happened.
+the whole workspace passed on exactly that content - and a tree with uncommitted changes mints none, because a receipt
+for HEAD would certify content that never ran. Receipts are kept per tree, so a push of two refs is judged on both.
+When the build host is down, `CDDA_PUSH_REASON=<full sha>:<why>` pushes and lets CI be the authority: the reason must
+name every pushed sha, so it cannot be set once and forgotten, and the run log records each use.
 
 `python3 tools/momentum.py status` answers "is this tree already green" in a second. `python3 tools/remote_test.py
 --preflight` answers "is the host alive" in ten, and exits 2 when it is not, instead of letting a gate wait out its

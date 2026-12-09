@@ -1,25 +1,36 @@
 #!/bin/sh
 # A push is only allowed for a tree the full gate has already passed.
 #
-# **The check runs the pushed commit's momentum, not the worktree's.** A tracked file the pusher can edit is not an
-# enforcement: one line of sys.exit(0) in the worktree copy used to disable every push.
+# **The checker is the one on the remote-tracking branch, not the one in the commit being pushed.** Running the pushed
+# commit's copy closed the hole where a doctored worktree copy greened a push, and opened the same hole one level up: a
+# commit that edits the checker would authorise itself. The copy that judges a push is the one already merged.
+#
+# **Every ref is judged, not the first.** Git writes one line per ref; reading only the first let `git push origin :gone
+# main` through with an ungated main, because the first line was a delete.
 set -eu
 root=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/refs"
-sha=$(head -n 1 "$tmp/refs" | cut -d' ' -f2)
-case "$sha" in
-  000000*)
-    echo "momentum: a branch delete needs no gate"
+
+# A push of nothing but deletes needs no gate: there is no new content to test.
+if ! awk '{ if (substr($2, 1, 40) != "0000000000000000000000000000000000000000") { found = 1 } } END { exit found ? 0 : 1 }' "$tmp/refs"; then
+    echo "momentum: a push of deletes only needs no gate"
     exit 0
-    ;;
-esac
-if git show "$sha:tools/momentum.py" > "$tmp/momentum.py" 2>/dev/null; then
-    export CDDA_REPO_ROOT="$root"
-    python3 "$tmp/momentum.py" hook < "$tmp/refs"
-    exit $?
 fi
-echo "momentum: $sha predates tools/momentum.py, so there is nothing to ask it"
-echo "push it with CDDA_PUSH_REASON=$sha:<why>, and read the diff first"
-exit 1
+
+checker=""
+for ref in origin/main origin/master; do
+    if git show "$ref:tools/momentum.py" > "$tmp/momentum.py" 2>/dev/null; then
+        checker="$tmp/momentum.py"
+        break
+    fi
+done
+if [ -z "$checker" ]; then
+    echo "momentum: no remote-tracking branch carries tools/momentum.py, so the push cannot be checked"
+    echo "fetch one first: git fetch origin main"
+    exit 1
+fi
+export CDDA_REPO_ROOT="$root"
+python3 "$checker" hook < "$tmp/refs"
+exit $?

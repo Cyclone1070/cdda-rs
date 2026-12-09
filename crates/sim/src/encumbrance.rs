@@ -176,7 +176,10 @@ pub fn encumbrance_stage(world: &mut World) {
     for wearer in wearers {
         let mut per_part = std::collections::BTreeMap::new();
         for (_, part) in parts.iter().filter(|(owner, _)| *owner == wearer) {
-            per_part.insert(part.clone(), worn_encumbrance(world, wearer, part));
+            // **The reference calls the sum `encumbrance`: the armour figure plus the layer penalty** (`character_attire.cpp:953-970`).
+            let armour = worn_encumbrance(world, wearer, part);
+            let layers = worn_layer_penalty(world, wearer, part);
+            per_part.insert(part.clone(), armour + layers);
         }
         world.entity_mut(wearer).insert(Encumbrance(per_part));
     }
@@ -228,4 +231,114 @@ impl LayerStack {
     pub fn penalty(&self) -> i32 {
         if self.conflicting { self.total } else { 0 }
     }
+}
+
+/// **What a garment costs the layer it joins**, which is the reference's own clamp: a garment that encumbers nothing for this purpose still costs two, and one that encumbers a lot costs
+/// at most ten.
+///
+/// Reference: `int layering_encumbrance = clamp( encumber_val, 2, 10 );` (`character_attire.cpp:841`). The clamp is why a heavy coat cannot stack-burden a survivor without limit.
+#[must_use]
+pub fn layering_encumbrance(encumber: i32) -> i32 {
+    encumber.clamp(2, 10)
+}
+
+/// **What an ordered pile of garments costs one body part in layer penalties.**
+///
+/// Reference: `layer_item` (`character_attire.cpp:830-906`). Walking the worn list **in the order it was put on**:
+///
+/// - each garment has one or more layers on that part;
+/// - it **conflicts** when its layer is below the highest already worn there (*worn inside something already outside*) or when that layer already holds a garment on this part (the reference
+///   asks `add_sub_location`, which answers yes for the second garment covering the same sub-part);
+/// - it is charged to **every layer from its own up to the highest so far**, which is how a shirt under a jacket makes the jacket cost a layer.
+///
+/// The pieces are `(layer, encumbrance)` in wear order, the layer being the reference's enum order: personal 0, skintight 1, normal 2, waist 3, outer 4, belted 5, aura 6 (`src/enums.h:303-320`).
+#[must_use]
+pub fn part_layer_penalty(pieces: &[(u8, i32)]) -> i32 {
+    let mut stacks: Vec<LayerStack> = (0..LAYER_LEVELS).map(|_| LayerStack::default()).collect();
+    let mut highest: u8 = 0;
+    for (level, encumbrance) in pieces {
+        let layer = usize::from(*level);
+        if layer >= LAYER_LEVELS {
+            continue;
+        }
+        let cost = layering_encumbrance(*encumbrance);
+        // **The two ways to be out of order**: a lower layer after a higher one, or a second garment in a layer that already holds one on this part.
+        let held = stacks
+            .get(layer)
+            .is_some_and(|stack| !stack.pieces.is_empty());
+        let conflicts = *level < highest || held;
+        highest = highest.max(*level);
+        for penalty in layer..=usize::from(highest) {
+            if let Some(stack) = stacks.get_mut(penalty) {
+                stack.layer(cost, conflicts);
+            }
+        }
+    }
+    stacks.iter().map(LayerStack::penalty).sum()
+}
+
+/// How many layers the reference keeps (`layer_level::NUM_LAYER_LEVELS`).
+const LAYER_LEVELS: usize = 7;
+
+/// The reference's order for one layer name (`layer_level`, `src/enums.h:303-320`).
+fn layer_index(name: &str) -> Option<u8> {
+    match name {
+        "personal" => Some(0),
+        "skintight" => Some(1),
+        "normal" => Some(2),
+        "waist" => Some(3),
+        "outer" => Some(4),
+        "belted" => Some(5),
+        "aura" => Some(6),
+        _ => None,
+    }
+}
+
+/// **What a creature pays in layer penalties on one part**, walked in the order the garments were put on.
+///
+/// Reference: `outfit::item_encumb` (`character_attire.cpp:930-970`), which walks `worn` in dressing order and hands each garment to `layer_item`. The order is a
+/// component ([`crate::creature::WornOrder`]) because the store has no order of its own, and the piece encumbrance is the one the armour data and fit already decide
+/// (`encumbrance_on`), which is what `get_encumber` answers in the reference.
+#[must_use]
+pub fn worn_layer_penalty(world: &World, creature: bevy_ecs::prelude::Entity, part: &str) -> i32 {
+    let Some(mut query) = world.try_query::<(
+        bevy_ecs::prelude::Entity,
+        &crate::creature::WornBy,
+        &crate::GroundItem,
+        Option<&crate::creature::WornOrder>,
+    )>() else {
+        return 0;
+    };
+    let mut pieces: Vec<(u64, u8, i32)> = Vec::new();
+    for (entity, worn_by, stack, order) in query.iter(world) {
+        if worn_by.0 != creature {
+            continue;
+        }
+        let fitted = world
+            .get::<crate::creature::WornFlags>(entity)
+            .is_some_and(|carried| {
+                carried.0.iter().any(|flag| flag == "FIT")
+                    && carried.0.iter().any(|flag| flag == "VARSIZE")
+            });
+        let Some(portions) = armor_of(world, stack.kind) else {
+            continue;
+        };
+        for portion in portions {
+            if !portion.covers.iter().any(|covered| covered == part) {
+                continue;
+            }
+            let encumber = encumbrance_on(world, stack.kind, part, 0.0, fitted);
+            for name in &portion.layers {
+                if let Some(index) = layer_index(name) {
+                    pieces.push((order.map_or(0, |order| order.0), index, encumber));
+                }
+            }
+        }
+    }
+    pieces.sort_by_key(|(order, layer, _)| (*order, *layer));
+    let plain: Vec<(u8, i32)> = pieces
+        .iter()
+        .map(|(_, layer, enc)| (*layer, *enc))
+        .collect();
+    part_layer_penalty(&plain)
 }

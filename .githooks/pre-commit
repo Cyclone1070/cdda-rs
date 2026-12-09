@@ -2,33 +2,51 @@
 # Formatting, locally, over the index: seconds, no network, and it refuses nothing else.
 #
 # **The worktree is not what gets committed.** Formatting checked in the worktree can pass while the index holds
-# something else (partial staging, `git commit --only`, an amend), so the files are materialised from the index with
-# `git checkout-index` and checked there. Nothing else runs here: a commit must never wait on a host, and a lint or
-# test at commit time is exactly the friction that teaches a person to type --no-verify.
+# something else (partial staging, `git commit --only`, an amend), so the staged files are materialised from the index
+# and checked there - and only those, because materialising the whole index copies hundreds of megabytes to check three
+# files. Nothing else runs here: a commit must never wait on a host, and a lint or test at commit time is exactly the
+# friction that teaches a person to type --no-verify.
 set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' || true)
-[ -n "$files" ] || exit 0
+
+# A manifest can change how every file is formatted, so it re-checks the workspace rather than nothing.
+if git diff --cached --name-only --diff-filter=ACMR | grep -qxE 'Cargo.toml|rustfmt.toml|\.rustfmt.toml'; then
+    if ! cargo fmt --all -- --check >/dev/null 2>&1; then
+        echo "not formatted, and so not committed: Cargo.toml or rustfmt.toml changed"
+        echo "run: cargo fmt --all"
+        exit 1
+    fi
+fi
+
+# **NUL-separated, because a path may hold a space or a character git quotes.** Word splitting on the plain listing
+# silently skipped such a file, which is a formatter that does not format.
+staged=$(mktemp)
+trap 'rm -rf "$tmp" ; rm -f "$staged"' EXIT
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.rs' > "$staged"
+tmp=$(mktemp -d)
+count=$(tr -cd '\0' < "$staged" | wc -c | tr -d ' ')
+[ "$count" -gt 0 ] || exit 0
 command -v rustfmt >/dev/null 2>&1 || {
     echo "rustfmt is not installed: install it, or the commit is unchecked"
     exit 1
 }
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-git checkout-index -a --prefix="$tmp/"
-failed=""
-for path in $files; do
-    [ -f "$tmp/$path" ] || continue
-    if ! rustfmt --edition 2024 --check "$tmp/$path" >/dev/null 2>&1; then
-        failed="$failed $path"
-    fi
+# The index's copy of just these paths, so a staged edit is what gets checked and not the worktree.
+tr '\0' '\n' < "$staged" | while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    mkdir -p "$tmp/$(dirname "$path")"
+    git show ":$path" > "$tmp/$path"
 done
-if [ -n "$failed" ]; then
+failed=""
+tr '\0' '\n' < "$staged" | while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    if ! rustfmt --edition 2024 --check "$tmp/$path" >/dev/null 2>&1; then
+        echo "$path"
+    fi
+done > "$tmp/failed"
+if [ -s "$tmp/failed" ]; then
     echo "not formatted, and so not committed:"
-    for path in $failed; do
-        echo "  $path"
-    done
+    sed 's/^/  /' "$tmp/failed"
     echo "run: cargo fmt --all"
     exit 1
 fi
