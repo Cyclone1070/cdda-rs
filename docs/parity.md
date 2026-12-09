@@ -29054,3 +29054,24 @@ the same answer to it.
 | --- | --- | --- |
 | tests | 3,697 | 3,702 |
 | `HUNGER`, `THIRST`, `SLEEPINESS` | in the data, read by nobody | **the three clocks, composed in the reference's order** |
+
+## How fast a body heals (round 252)
+
+`Character::healing_rate` (`character.cpp:6275-6297`) asks **two** enchantments of the creature: `REGEN_HP` on the base rate, and `REGEN_HP_AWAKE` inside the awake term as
+`( modify_value( REGEN_HP_AWAKE, 1 ) - 1 )`. The port's `healing_rate` had the arithmetic and no way to reach it; `healing_rate_of` is the creature's half, and the `- 1` is the whole trap: a
+body with no such mutation multiplies its waking rate by **zero** and mends nothing while it is up.
+
+| body | resting | awake |
+| --- | --- | --- |
+| plain | **0.001** - the base rate | **0** |
+| `FASTHEALER` | **0.0015** - `REGEN_HP` +0.5 | **0.0001995** - 0.0015 × 0.133 |
+| `NOHEAL` | **0** | **0** |
+| plain, lifestyle 100 | **0.0015** - the sleeping term carries `1 + lifestyle/200` | **0** |
+
+**The two rows on `FASTHEALER` are two different stats, and the awake one is an excess rather than a figure.** Reading it as a multiplier of the rate - dropping the `- 1` - makes a plain body mend
+while awake and a fast healer mend seven times too fast; the mutation check fails three of the four tests, which is what a rule with two terms should do when one of them is broken.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,702 | 3,706 |
+| `REGEN_HP`, `REGEN_HP_AWAKE` | arithmetic with no caller | **the rate every body mends at, awake and asleep** |

@@ -59,6 +59,25 @@ pub fn mending_per_hour(
 
 /// **How fast a survivor mends**, in hit points a turn, given how deeply asleep it is.
 ///
+/// **How fast a creature heals**, with its `REGEN_HP` and `REGEN_HP_AWAKE` mutations on it.
+///
+/// Reference: `Character::healing_rate` (`character.cpp:6275-6297`) asks both enchantments of the creature; [`healing_rate`] is the arithmetic and this is the half that reads the store.
+/// The base is the caller's because it is the `PLAYER_HEALING_RATE` or `NPC_HEALING_RATE` option and the port has no options table.
+#[must_use]
+pub fn healing_rate_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    base: f32,
+    at_rest_quality: f32,
+    lifestyle: f32,
+) -> f32 {
+    let healing =
+        crate::mutations::enchantment_values_in(world, creature, "REGEN_HP").unwrap_or((0.0, 0.0));
+    let awake = crate::mutations::enchantment_values_in(world, creature, "REGEN_HP_AWAKE")
+        .unwrap_or((0.0, 0.0));
+    healing_rate(base, at_rest_quality, healing, awake, lifestyle)
+}
+
 /// Reference: `Character::healing_rate( at_rest_quality )` (`character.cpp:6275-6297`), in the reference's own order:
 ///
 /// - `rest` is the rest quality clamped to `[0, 1]`;

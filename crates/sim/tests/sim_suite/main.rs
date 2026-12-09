@@ -140,6 +140,7 @@ mod ground_items;
 mod harvest_damage;
 mod harvest_yield;
 mod has_ammo;
+mod healing_of;
 mod healing_rate;
 mod hearing;
 mod hearing_ability;
