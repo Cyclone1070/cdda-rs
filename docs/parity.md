@@ -28872,9 +28872,36 @@ also the line the mutation check has teeth on - without the clamp the answer is 
 | `deaf` effect, 15 minutes left | 0.5, from a plain body |
 
 **Declared:** `can_hear` also subtracts the weather's `sound_attn` before multiplying, and the port's weather carries no such field; the multiplier is what this round adds, and the
-volume check it will feed already exists in `heard_volume`. Wiring the two is the next brick, and it is not pretended here.
+volume check it will feed already exists in `heard_volume`.
+
+**And the wiring corrected the record**: `heard_volume` is the **monster's** rule (`monster::hear_sound`, `monster.cpp:3925-3937`), which uses `vol - dist` with the `GOODHEARING` flag and
+**no enchantment at all**. `HEARING_MULT` belongs to the *character's* `can_hear`, so wiring it into the monster path would have been a faithful-looking mistake. `creature::can_hear_of`
+is the character's rule, and it is the consumer the multiplier was waiting for.
 
 | Measure | Before | After |
 | --- | --- | --- |
 | tests | 3,674 | 3,676 |
 | `HEARING_MULT` | in the data, read by nobody | **a multiplier on every sound a creature hears** |
+
+## Whether a body hears a sound at all (round 245)
+
+`Character::can_hear` (`character.cpp:10858-10871`) is `( volume - weather_attn ) * hearing_ability() >= rl_dist( source )`, with `is_deaf` short-circuiting it. `is_deaf`
+(`:4768-4775`) asks for the `deaf` effect **above an intensity of two**, a `DEAF` flag, or narcosis.
+
+| body | a ten-volume shout reaches |
+| --- | --- |
+| plain | **10 squares** |
+| `BADHEARING` | 5 |
+| `BATEARS` | **63** |
+| `deaf` at intensity 3 | **nothing** |
+| `deaf` at intensity 2, ten minutes in | **6** - tapered, not silenced |
+
+**The intensity line is the subtlety**: a mild deafness tapers the ability and still hears; only above two does it silence. The first version of the test used intensity three only, so a
+shortcut asking merely *whether* the effect was worn passed the mutation check - the intensity-two case is what makes the threshold observable.
+
+**Declared:** the fungal-sleep clause of `is_deaf` is not ported, and the caller supplies `weather_attn` because the port's weather carries no `sound_attn` field.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,676 | 3,680 |
+| `HEARING_MULT` | a multiplier with no consumer | **the reach of every sound a character hears** |

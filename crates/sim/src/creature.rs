@@ -96,6 +96,46 @@ pub fn set_speed(world: &mut World, entity: Entity, base: i32, bonus: i32) {
     }
 }
 
+/// **Whether a creature hears a sound**: a volume against a distance, through its ears and its deafness.
+///
+/// Reference: `Character::can_hear` (`character.cpp:10858-10871`): `( volume - weather_attn ) * hearing_ability() >= rl_dist( source )`, and `is_deaf` short-circuits it. `is_deaf`
+/// (`:4768-4775`) is the `deaf` effect **above an intensity of two**, a `DEAF` flag, or narcosis; the port asks the same three and names the fungal-sleep case in parity rather than
+/// inventing a fourth condition it cannot check.
+///
+/// The distance is passed in rather than a source square, because the rule is about a distance and the map is the caller's. `weather_attn` is `core_types::sound`'s own attenuation, which the
+/// reference reads from the weather; the caller owns where that figure comes from, and zero is a calm day.
+#[must_use]
+pub fn can_hear_of(
+    world: &World,
+    entity: Entity,
+    distance: i32,
+    volume: i32,
+    weather_attn: i32,
+) -> bool {
+    if is_deaf_of(world, entity) {
+        return false;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a sound volume and a square count are small integers, and the reference multiplies them in a float"
+    )]
+    let loud = (volume - weather_attn) as f32;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a square count, which the reference compares against the attenuated volume"
+    )]
+    let far = distance as f32;
+    loud * crate::hearing::hearing_ability_of(world, entity) >= far
+}
+
+/// **Whether a creature is deaf**: the effect above an intensity of two, a `DEAF` flag, or narcosis (`character.cpp:4768-4775`).
+#[must_use]
+pub fn is_deaf_of(world: &World, entity: Entity) -> bool {
+    crate::applied_effects::intensity_of(world, entity, "deaf")
+        .is_some_and(|intensity| intensity > 2)
+        || crate::creature_flags::has_flag(world, entity, "DEAF")
+        || crate::applied_effects::has(world, entity, "narcosis")
+}
 /// **The dodge bonus a creature's mutations are worth**, as a whole number of dodge points.
 ///
 /// Reference: `Character::reset_stats` (`character.cpp:3942`) - `mod_dodge_bonus( enchantment_cache->modify_value( DODGE_CHANCE, 0 ) )`. **The enchantment runs on zero and its answer

@@ -41,6 +41,7 @@ mod burn_products;
 mod butcher_finish;
 mod butchery;
 mod butchery_activity;
+mod can_hear;
 mod carry_weight;
 mod character_modifiers;
 mod character_swing;
