@@ -989,14 +989,14 @@ pub fn block_the_blow(
     // **The stance's blocks are part of the pool** (`creature.cpp:2296-2299`): `get_num_blocks` is the body's own plus the buffs', so a brawler with none of their own still blocks once on
     // their stance - and the spend below comes off the body's pool, which is the reference's `set_num_blocks( get_num_blocks() - 1 )` and can leave it in debt.
     // **Every branch is a question, and the questions are named in one place** - [`readiness_of`] - so a missing table or a limb that cannot block is a fact a test can read rather than a
-    // `None` that says "no block" for any of six reasons. The draw the readiness needs is the limb draw, and it is taken here because this is where the chain is walked.
-    let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
-    let ready = readiness_of(world, victim, fraction)?;
+    // `None` that says "no block" for any of six reasons. **The order of the dice is the reference's**: the attempt rolls first (`melee.cpp:2000-2010`) and the limb is drawn only after it
+    // passes (`blocking_limb`, `:2036-2070`), so the readiness is asked twice - once for the attempt and once, with the draw, for the limb.
+    let before = readiness_of(world, victim, 0.0)?;
     if crate::melee::block_attempt(
-        ready.can_react,
-        ready.blocks,
-        f64::from(ready.melee),
-        ready.reaction,
+        before.can_react,
+        before.blocks,
+        f64::from(before.melee),
+        before.reaction,
         rolls,
     ) != crate::melee::BlockAttempt::Blocked
     {
@@ -1006,6 +1006,8 @@ pub fn block_the_blow(
     if let Some(mut blocks) = world.get_mut::<Blocks>(victim) {
         blocks.left -= 1;
     }
+    let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
+    let ready = readiness_of(world, victim, fraction)?;
     // **A shield is answered first and needs no limb** (`melee.cpp:2036-2070`): the reference asks `best_shield()` before the limb branch, and only a shield-less character falls
     // through to the arms and legs. An item block is what divides elemental damage by five, so the flag travels.
     let (score, item_blocking) = if let Some((_, bonus)) = ready.shield {
