@@ -3,6 +3,8 @@
 //! Reference: the three adjustments `bodypart::get_limb_score` applies to a part's own figure before the creature sums them (`src/bodypart.cpp:967-1018`). They are kept as three small
 //! functions rather than one because they are asked separately as well as together, and because each has a threshold that is a rule in its own right.
 
+use bevy_ecs::prelude::{Component, World};
+
 /// What a part's figure is worth once it is hurt.
 ///
 /// Reference: `bodypart::wound_adjusted_limb_value` (`bodypart.cpp:967-976`) - above **three quarters** of its health the part is worth its whole figure; below, the figure is scaled by
@@ -115,4 +117,49 @@ pub fn body_size_ratio(own_hit_size: f64, base_hit_size: f64) -> f64 {
         return 1.0;
     }
     own_hit_size / base_hit_size
+}
+
+/// **Which limb scores wounds and encumbrance move**, as the data states it.
+///
+/// Reference: `limb_score::affected_by_wounds` and `affected_by_encumb` (`src/bodypart.h:102-130`), whose defaults are both yes. The port keeps them as a table in the store rather than a
+/// constant list in the code, because they are the data decision round 158 brought across and a constant would be a second answer that could drift from the corpus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScoreRule {
+    /// Whether a wound moves this score.
+    pub affected_by_wounds: bool,
+    /// Whether encumbrance moves it.
+    pub affected_by_encumb: bool,
+}
+
+/// Every limb score and its two flags, by score id.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Component)]
+pub struct LimbScoreRules(pub std::collections::BTreeMap<String, ScoreRule>);
+
+/// Marks the one entity holding [`LimbScoreRules`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Component)]
+pub struct TheLimbScoreRules;
+
+/// Installs the limb score flags.
+pub fn set_limb_score_rules(world: &mut World, rules: &[(String, ScoreRule)]) {
+    let holder = crate::singletons::singleton::<LimbScoreRules, TheLimbScoreRules>(world);
+    let by_id = rules.iter().cloned().collect();
+    world.entity_mut(holder).insert(LimbScoreRules(by_id));
+}
+
+/// Whether a wound moves a score, which is **yes** when the data is not installed - the reference default.
+#[must_use]
+pub fn wounds_move(world: &World, score: &str) -> bool {
+    rule_of(world, score).is_none_or(|rule| rule.affected_by_wounds)
+}
+
+/// Whether encumbrance moves a score, which is **yes** when the data is not installed - the reference default.
+#[must_use]
+pub fn encumbrance_moves(world: &World, score: &str) -> bool {
+    rule_of(world, score).is_none_or(|rule| rule.affected_by_encumb)
+}
+
+/// The rule for one score, which is nothing when the data has not been installed.
+fn rule_of(world: &World, score: &str) -> Option<ScoreRule> {
+    let holder = crate::singletons::holder::<TheLimbScoreRules>(world)?;
+    world.get::<LimbScoreRules>(holder)?.0.get(score).copied()
 }

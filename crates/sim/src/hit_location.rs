@@ -8,6 +8,11 @@
 /// One part of a body, as the rule needs it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BodyPart {
+    /// **The id the data gives it** (`arm_l`, `torso`), which is what armour's `covers` names and therefore what an encumbrance figure is keyed by.
+    ///
+    /// It is not the same as [`BodyPart::name`]: the reference calls `arm_l` "left arm" in a message, and a port that looked an encumbrance figure up by the display name would find
+    /// nothing for every limb whose name has a space in it.
+    pub id: String,
     /// What it is called, which is all a message needs.
     pub name: String,
     /// How big a target it is (`hit_size`).
@@ -36,6 +41,11 @@ pub struct BodyPart {
     /// The hit points **below which** the part stops counting towards a move's needs (`health_limit`, `bodypart.h:272`), which the data states and which loads as one when it says nothing
     /// (`bodypart.cpp:414`).
     pub health_limit: i32,
+    /// **How much encumbrance the part takes before its scores start to fall** (`encumbrance_threshold`, `bodypart.h:268`), which the encumbrance adjustment subtracts before it
+    /// scales (`bodypart.cpp:978-990`): a torso takes six, a head ten, the eyes none at all.
+    pub encumbrance_threshold: i32,
+    /// **Encumbrance at which the part contributes no score at all** (`encumbrance_limit`, `bodypart.h:270`): a hundred for most parts, sixty for the eyes.
+    pub encumbrance_limit: i32,
 }
 
 /// Picks one entry of a weighted list, given a draw.

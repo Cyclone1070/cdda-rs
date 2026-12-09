@@ -5747,6 +5747,7 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
         .entity_mut(survivor)
         .insert(cdda_sim::creature::Dodge { points: 10 });
     let head = BodyPart {
+        id: "head".to_owned(),
         name: "head".to_owned(),
         hit_size: 4.0,
         hit_difficulty: 1.2,
@@ -5754,9 +5755,12 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
         base_hp: 60,
         primary_limb_type: None,
         health_limit: 0,
+        encumbrance_threshold: 10,
+        encumbrance_limit: 100,
         ..BodyPart::default()
     };
     let eyes = BodyPart {
+        id: "eyes".to_owned(),
         name: "eyes".to_owned(),
         hit_size: 1.0,
         hit_difficulty: 1.5,
@@ -5764,17 +5768,22 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
         base_hp: 60,
         primary_limb_type: None,
         health_limit: 0,
+        encumbrance_threshold: 0,
+        encumbrance_limit: 100,
         ..BodyPart::default()
     };
     // **The dodge is multiplied by the balance, leg and foot figure as well** (`melee.cpp:1233-1235`), which a body of a head and two eyes has none of - so the fixture carries the parts
     // that figure needs, or it would be measuring zero rather than the reaction.
     let mut parts = vec![head, eyes];
     parts.push(BodyPart {
+        id: "torso".to_owned(),
         name: "torso".to_owned(),
         limb_scores: vec![("balance".to_owned(), 0.7, 0.7)],
         base_hp: 60,
         primary_limb_type: None,
         health_limit: 0,
+        encumbrance_threshold: 6,
+        encumbrance_limit: 100,
         ..BodyPart::default()
     });
     for arm in ["arm_l", "arm_r"] {
@@ -5784,6 +5793,8 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
             base_hp: 60,
             primary_limb_type: None,
             health_limit: 0,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
             ..BodyPart::default()
         });
     }
@@ -5794,6 +5805,8 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
             base_hp: 60,
             primary_limb_type: None,
             health_limit: 0,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
             ..BodyPart::default()
         });
     }
@@ -5804,6 +5817,8 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
             base_hp: 60,
             primary_limb_type: None,
             health_limit: 0,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
             ..BodyPart::default()
         });
     }
@@ -5845,11 +5860,14 @@ fn a_hurt_leg_in_the_store_multiplies_the_dodge() {
     // **A body is a whole set of parts, not the two the test is about**: the figure multiplies balance, move speed and footing, so a body of two legs multiplies by zero and the fixture
     // would have been testing nothing. This is the human set the dump states.
     let scored = |name: &str, score: &str, figure: f32| BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         limb_scores: vec![(score.to_owned(), figure, figure)],
         base_hp: 60,
         primary_limb_type: None,
         health_limit: 0,
+        encumbrance_threshold: 6,
+        encumbrance_limit: 100,
         ..BodyPart::default()
     };
     // **The reacting parts are part of the body too**: the reaction multiplies the dodge before this figure does, so a body without a head and eyes multiplies by zero and a dodge of ten

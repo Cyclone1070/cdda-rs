@@ -1010,6 +1010,32 @@ pub fn install_armor_data(world: &mut World) -> Option<usize> {
     Some(count)
 }
 
+/// **Which limb scores wounds and encumbrance move**, so a rule that asks a body for its move speed asks one that the data has already decided about.
+///
+/// Reference: `limb_score` (`src/bodypart.h:102-130`) as `bodypart::get_limb_score` reads it (`src/bodypart.cpp:998-1018`). Read from the oracle's dump (`corpus/limb_score_types.json`),
+/// because the flags are a data decision - `lift` ignores encumbrance and `balance` ignores wounds.
+pub fn install_limb_score_rules(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let text = std::fs::read(root.join("limb_score_types.json")).ok()?;
+    let value = cdda_json::parse(&text).ok()?;
+    let scores = cdda_content::limb_scores::load_dump(&value).ok()?;
+    let rules: Vec<(String, cdda_sim::limbs::ScoreRule)> = scores
+        .iter()
+        .map(|score| {
+            (
+                score.id.clone(),
+                cdda_sim::limbs::ScoreRule {
+                    affected_by_wounds: score.affected_by_wounds,
+                    affected_by_encumb: score.affected_by_encumb,
+                },
+            )
+        })
+        .collect();
+    let count = rules.len();
+    cdda_sim::limbs::set_limb_score_rules(world, &rules);
+    Some(count)
+}
+
 /// **Puts the kind predicates in the world**, which is how a container and a gun are recognised.
 ///
 /// Reference: `item::is_container` (`item.cpp:10238-10241`) is the `CONTAINER` pocket and `item::is_gun` (`:9867-9870`) is the type's gun definition. The two dumps are read with the
@@ -1878,6 +1904,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
         None => outcome
             .failures
             .push("the item dumps are not where the scenario expects them".to_owned()),
+    }
+    // **Which scores a wound or a load moves**, so a limb's own data decides what costs it.
+    match install_limb_score_rules(world) {
+        Some(count) => parts.push(format!("{count} limb score rules")),
+        None => outcome
+            .failures
+            .push("the limb score dump is not where the scenario expects it".to_owned()),
     }
     // **What a garment encumbers**, so a worn item can cost its wearer something.
     match install_armor_data(world) {
@@ -3402,6 +3435,7 @@ mod tests {
             .expect("just registered");
         let zombie = cdda_sim::spawn_monster(&mut world, (7, 6), named, 30);
         let torso = cdda_sim::hit_location::BodyPart {
+            id: "torso".to_owned(),
             name: "torso".to_owned(),
             hit_size: 36.0,
             hit_difficulty: 1.0,
@@ -3664,6 +3698,7 @@ mod tests {
         // rule, not an accident: a cast that invented its own randomness could not be replayed.
         cdda_sim::turn::set_random(&mut world, cdda_core_types::rng::Rolls::new(3));
         let torso = cdda_sim::hit_location::BodyPart {
+            id: "torso".to_owned(),
             name: "torso".to_owned(),
             hit_size: 36.0,
             hit_difficulty: 1.0,

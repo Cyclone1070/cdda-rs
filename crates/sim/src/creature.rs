@@ -444,6 +444,7 @@ pub fn body_named(
     for id in &wanted.parts {
         let found = parts.iter().find(|part| &part.id == id)?;
         built.push(crate::hit_location::BodyPart {
+            id: found.id.clone(),
             name: found.name.clone(),
             hit_size: found.hit_size,
             hit_difficulty: found.hit_difficulty,
@@ -456,6 +457,9 @@ pub fn body_named(
             base_hp: found.base_hp,
             primary_limb_type: found.primary_limb_type.clone(),
             health_limit: found.health_limit,
+            // **The threshold too**, or the encumbrance adjustment would start from zero for every part and a coat would cost more than the game charges.
+            encumbrance_threshold: found.encumbrance_threshold,
+            encumbrance_limit: found.encumbrance_limit,
         });
     }
     Some(Body { parts: built })
@@ -4176,6 +4180,9 @@ pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
     let Some(body) = world.get::<Body>(entity) else {
         return 1.0;
     };
+    // **The reference's order, and only for the scores the flags allow** (`bodypart.cpp:1007-1016`): the part's own figure, then the wound adjustment, then the encumbrance one.
+    let wounds_count = crate::limbs::wounds_move(world, name);
+    let encumbrance_counts = crate::limbs::encumbrance_moves(world, name);
     let total: f32 = body
         .parts
         .iter()
@@ -4185,11 +4192,26 @@ pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
                 .iter()
                 .find(|(score, _, _)| score == name)
                 .map_or(0.0, |(_, value, _)| *value);
-            let wound = wound_on(world, entity, &part.name);
-            crate::limbs::wound_adjusted_limb_value(
+            let figure = if wounds_count {
+                let wound = wound_on(world, entity, &part.id);
+                crate::limbs::wound_adjusted_limb_value(
+                    figure,
+                    (part.base_hp - wound).max(0),
+                    part.base_hp,
+                )
+            } else {
+                figure
+            };
+            if !encumbrance_counts {
+                return figure;
+            }
+            // **What the part is carrying is the number the turn wrote down** (`encumbrance_stage`), looked up by the part's **id** rather than its display name.
+            let load = crate::encumbrance::part_encumbrance(world, entity, &part.id);
+            crate::limbs::encumb_adjusted_limb_value(
                 figure,
-                (part.base_hp - wound).max(0),
-                part.base_hp,
+                load,
+                part.encumbrance_threshold,
+                load >= part.encumbrance_limit,
             )
         })
         .sum();

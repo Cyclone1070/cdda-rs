@@ -1124,6 +1124,7 @@ fn the_store_answers_which_aims_a_striker_can_take() {
     let mut world = World::new();
     let fighter = cdda_sim::creature::spawn_creature(&mut world, "the fighter", (0, 0, 0));
     let part = |name: &str, kind: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         hit_size: 1.0,
         hit_difficulty: 1.0,
@@ -1134,6 +1135,8 @@ fn the_store_answers_which_aims_a_striker_can_take() {
         primary_limb_type: Some(kind.to_owned()),
         limb_types: vec![(kind.to_owned(), 1.0)],
         health_limit: 0,
+        encumbrance_threshold: 0,
+        encumbrance_limit: 100,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![
@@ -1190,6 +1193,7 @@ fn a_limb_stops_counting_at_its_own_limit() {
     let mut world = World::new();
     let fighter = cdda_sim::creature::spawn_creature(&mut world, "the fighter", (0, 0, 0));
     let arm = |name: &str, limit: i32| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         hit_size: 1.0,
         hit_difficulty: 1.0,
@@ -1200,6 +1204,8 @@ fn a_limb_stops_counting_at_its_own_limit() {
         primary_limb_type: Some("arm".to_owned()),
         limb_types: vec![("arm".to_owned(), 1.0)],
         health_limit: limit,
+        encumbrance_threshold: 0,
+        encumbrance_limit: 100,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![arm("arm_l", 1), arm("arm_r", 5)],
@@ -1290,6 +1296,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     let mut world = World::new();
     let fighter = cdda_sim::creature::spawn_creature(&mut world, "the fighter", (0, 0, 0));
     let part = |name: &str, kind: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         hit_size: 1.0,
         hit_difficulty: 1.0,
@@ -1300,6 +1307,8 @@ fn the_store_answers_which_aim_a_move_takes() {
         primary_limb_type: Some(kind.to_owned()),
         limb_types: vec![(kind.to_owned(), 1.0)],
         health_limit: 1,
+        encumbrance_threshold: 0,
+        encumbrance_limit: 100,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![
@@ -1408,6 +1417,7 @@ fn the_swing_leaves_the_aim_it_took() {
         cdda_sim::creature::Wielding(kind),
         cdda_sim::creature::Body {
             parts: vec![cdda_sim::hit_location::BodyPart {
+                id: "arm_r".to_owned(),
                 name: "arm_r".to_owned(),
                 hit_size: 1.0,
                 hit_difficulty: 1.0,
@@ -1418,6 +1428,8 @@ fn the_swing_leaves_the_aim_it_took() {
                 primary_limb_type: Some("arm".to_owned()),
                 limb_types: vec![("arm".to_owned(), 1.0)],
                 health_limit: 1,
+                encumbrance_threshold: 5,
+                encumbrance_limit: 100,
             }],
         },
     ));

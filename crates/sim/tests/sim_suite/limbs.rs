@@ -489,3 +489,68 @@ fn a_parts_score_is_rebuilt_from_its_health_and_its_load() {
         "**four contributions in all**: two legs to movement and two feet to footing"
     );
 }
+
+/// **Encumbrance costs a limb score, but only the scores the data says it costs** - and it costs them from the threshold the part states.
+///
+/// Reference: `bodypart::get_limb_score` (`bodypart.cpp:998-1018`) applies `encumb_adjusted_limb_value` (`:978-990`) when `limb_score::affected_by_encumb` says so: **scores fall to
+/// `value * 19 / ( 19 + past / 3 )` past the part's threshold**. A leg at twelve with a threshold of six is six past it, so a half-point of move speed becomes `0.5 * 19 / 21`.
+///
+/// The second half is the point: **lifting is not moved by encumbrance at all**, so a survivor carrying a heavy coat is not weaker at carrying.
+#[test]
+fn encumbrance_costs_a_limb_score_only_where_the_data_says() {
+    use cdda_sim::hit_location::BodyPart;
+    use cdda_sim::limbs::{ScoreRule, set_limb_score_rules};
+
+    let mut world = bevy_ecs::world::World::new();
+    set_limb_score_rules(
+        &mut world,
+        &[
+            (
+                "move_speed".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+            (
+                "lift".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: false,
+                },
+            ),
+        ],
+    );
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world.entity_mut(survivor).insert(cdda_sim::creature::Body {
+        parts: vec![BodyPart {
+            id: "leg_l".to_owned(),
+            name: "left leg".to_owned(),
+            limb_scores: vec![
+                ("move_speed".to_owned(), 0.5, 0.5),
+                ("lift".to_owned(), 0.4, 0.4),
+            ],
+            base_hp: 60,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
+            ..BodyPart::default()
+        }],
+    });
+    let mut carried = std::collections::BTreeMap::new();
+    carried.insert("leg_l".to_owned(), 12);
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::encumbrance::Encumbrance(carried));
+
+    let speed = cdda_sim::creature::limb_score(&world, survivor, "move_speed");
+    let wanted = f64::from(0.5_f32) * 19.0 / 21.0;
+    assert!(
+        (speed - wanted).abs() < 1e-6,
+        "**six past the threshold is 19/21 of the figure**: {speed} wanted {wanted}"
+    );
+    let lift = cdda_sim::creature::limb_score(&world, survivor, "lift");
+    assert!(
+        (lift - 0.4).abs() < 1e-6,
+        "**a coat does not weaken a lift**: {lift}"
+    );
+}

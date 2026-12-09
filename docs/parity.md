@@ -27881,3 +27881,24 @@ a smaller carrying capacity is not an error, just a wrong number nobody notices.
 
 The test pins the asymmetry three ways: `lift` wounds-and-not-encumbrance, `balance` the reverse, and **exactly three** scores in the "ignores encumbrance" set, so a loader that dropped
 a flag or invented one fails on a count rather than on a name.
+
+## The limb score finally pays for what it carries (round 159)
+
+Round 158 ended with the flags; this round used them. `creature::limb_score` now applies the reference's own sequence - **the part's figure, then the wound adjustment, then the encumbrance
+one** - and each step is skipped for the scores whose data says so (`bodypart.cpp:1007-1016`).
+
+The leg case, which is the test: a part with a move-speed figure of 0.5, an encumbrance threshold of six and twelve points on it is **six past the threshold**, so the figure becomes
+`0.5 * 19 / 21`. The same body's **lift** score does not move at all.
+
+| Term | Where it comes from now |
+| --- | --- |
+| the load | `Encumbrance` on the creature, written by the turn's own stage |
+| the threshold and the limit | the anatomy dump, through `BodyPart::encumbrance_threshold` and `encumbrance_limit` |
+| whether this score cares | `LimbScoreRules`, installed from `corpus/limb_score_types.json` |
+
+**Two fields had to be added to a body part first**, and one of them was a bug waiting to happen. A part's `name` is what a message prints - "left arm" - while the encumbrance figures are
+keyed by the part's **id**, "arm_l". The port had only the name, so the lookup would have found nothing for every limb whose display name contains a space, and the encumbrance adjustment
+would have silently answered "no load". `BodyPart` carries both now, and the wound lookup was moved to the id for the same reason.
+
+Three checks failed meaningfully while wiring this, which is the useful part: a fixture that set only `name` lost its wounds (caught by an existing dodge test), the crate's dead-declaration
+ledger caught `set_limb_score_rules` with no caller before it shipped, and `clippy` caught the tidy-up.

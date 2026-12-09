@@ -325,6 +325,7 @@ fn cast(args: &[String]) {
         .entity_mut(avatar)
         .insert(cdda_sim::creature::BionicPower { joules: 200_000 });
     let torso = cdda_sim::hit_location::BodyPart {
+        id: "torso".to_owned(),
         name: "torso".to_owned(),
         hit_size: 36.0,
         hit_difficulty: 1.0,
