@@ -284,6 +284,7 @@ mod summon_lease;
 mod summon_loyalty;
 mod sunlight_system;
 mod support;
+mod swim_speed;
 mod teleport;
 mod temperature;
 mod terrain_transparency;

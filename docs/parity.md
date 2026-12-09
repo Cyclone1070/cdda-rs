@@ -28976,3 +28976,29 @@ without it the playtest was measuring nothing, and the earlier probes that "prov
 | --- | --- | --- |
 | tests | 3,688 | 3,689 |
 | footsteps in play | a rule nothing called | **made by the step, once, where the step happens** |
+
+## How fast a body swims (round 249)
+
+`Character::swim_speed` (`character.cpp:1493-1562`) is the one movement figure the reference computes from everything at once, and the port had **no swimming at all**. It is now
+`swimming::swim_speed_of`, in the reference's order: the `MOVECOST_SWIM_MOD` multiplier scales the **base and the burden together** (`60_gram / multiplier` is the divisor, so a slower
+swimmer's burden counts for more), every bonus afterwards is subtracted **unscaled**, and each float result is truncated back to an integer where the reference's compound assignment does it.
+
+| body | swim speed |
+| --- | --- |
+| plain, empty-handed | **360** - 440 less `str*6 + dex*4` |
+| plain carrying 6 kg | **460** |
+| `AMPHIBIAN` (-0.55) | **117** |
+| `AMPHIBIAN` carrying 6 kg | **162** |
+| strength and dexterity of 60 | **30**, the floor |
+
+**Three of the four first-run expectations were wrong, and the code was right** - which is the whole reason to write them first. `440 * 0.45` is **`197.999…`** in double precision, so the
+reference's truncation lands on **197**, not 198; the burden then divides by `133`, not `133.33`; and a body of strength 20 and dexterity 20 answers 240, nowhere near the floor. The
+expectations now record the arithmetic as the reference actually performs it, and the floor case uses a body strong enough to reach it.
+
+**Declared:** the mounted branch is the caller's (a mount is its own creature here), and `worn.swim_modifier` has no data in the pin, so worn items contribute nothing.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,689 | 3,693 |
+| swimming | not ported at all | **the whole rule, with its multiplier, its modifier, its clamps and its floor** |
+| `MOVECOST_SWIM_MOD` | in the data, read by nobody | **the scale on both the base and the burden** |
