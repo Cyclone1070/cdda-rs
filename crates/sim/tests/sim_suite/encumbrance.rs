@@ -225,11 +225,15 @@ fn a_turn_writes_the_encumbrance_of_what_is_worn() {
     cdda_sim::item_registry::set_item_types(&mut world, &[kind("hoodie"), kind("jacket")]);
     let hoodie = cdda_sim::item_registry::id_of(&mut world, "hoodie").expect("a hoodie");
     let jacket = cdda_sim::item_registry::id_of(&mut world, "jacket").expect("a jacket");
+    // **A hoodie is a normal layer and a jacket an outer one**, so wearing both costs no stacking penalty: two garments
+    // in one layer would, and the reference says street clothes do not (`character_attire.cpp:908-927`).
+    let mut over = portion("torso", 4, 8);
+    over.layers = vec!["outer".to_owned()];
     set_armor(
         &mut world,
         &[
             (hoodie, vec![portion("torso", 6, 12)]),
-            (jacket, vec![portion("torso", 4, 8)]),
+            (jacket, vec![over]),
         ],
     );
     let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
