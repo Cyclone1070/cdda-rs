@@ -40,7 +40,13 @@ def git(*args):
 
 
 def state_dir():
-    """The git directory's momentum folder, which a linked worktree places somewhere else entirely."""
+    """The git directory's momentum folder, which a linked worktree places somewhere else entirely.
+
+    **`MOMENTUM_STATE` redirects it**, which is what lets the selftest exercise receipt logic without writing a receipt
+    that a real push would then believe: a test that mints a receipt for HEAD's tree greens that tree.
+    """
+    if os.environ.get("MOMENTUM_STATE"):
+        return os.environ["MOMENTUM_STATE"]
     path = git("rev-parse", "--git-path", "momentum")
     if not path:
         return os.path.join(ROOT, ".git", "momentum")
@@ -95,7 +101,8 @@ def write_receipt(entry):
     # **Both the tree's own file and the latest one.** The pre-push checker is read from origin/main, which may be an older
     # schema than the local tool that just wrote the receipt: a push right after a receipt-schema change would otherwise be
     # refused by the previous version of this very file, which is a deadlock nobody can push out of.
-    for path in (receipt_path(entry.get("tree", "")), receipt_path()):
+    legacy = os.path.join(state_dir(), "receipt.json")
+    for path in (receipt_path(entry.get("tree", "")), receipt_path(), legacy):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(body)
     return entry
@@ -337,7 +344,15 @@ def _hook_with_text(text, reason):
 
 
 def command_selftest(_argv):
-    """Proves the receipt logic without a host: the tree key, the dirty refusal, and the mode rule."""
+    """Proves the receipt logic without a host: the tree key, the dirty refusal, and the mode rule.
+
+    **In a scratch state directory.** The test writes receipts to prove they are read, and a receipt for HEAD's tree left
+    behind in the real store is a green light a push would believe: the test used to mint one on every run.
+    """
+    import tempfile
+    scratch = tempfile.mkdtemp(prefix="momentum-selftest-")
+    saved_state = os.environ.get("MOMENTUM_STATE")
+    os.environ["MOMENTUM_STATE"] = scratch
     failures = []
     tree = tree_of()
     if not tree:
@@ -379,6 +394,12 @@ def command_selftest(_argv):
                 pass
         else:
             write_receipt(saved)
+    if saved_state is None:
+        os.environ.pop("MOMENTUM_STATE", None)
+    else:
+        os.environ["MOMENTUM_STATE"] = saved_state
+    import shutil
+    shutil.rmtree(scratch, ignore_errors=True)
     if failures:
         for failure in failures:
             print("FAIL: " + failure)

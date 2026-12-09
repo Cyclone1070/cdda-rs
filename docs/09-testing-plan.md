@@ -21,9 +21,12 @@ difference between them is **what a change can have broken**:
   unless the far side has never had them or a changed path is inside them;
 * maps the changed files to workspace packages (`crates/<dir>`), adds the packages that **depend** on a changed one,
   and runs the tests of those packages only;
-* filters the tests further by **module name**: a change to `crates/sim/src/multiple_work.rs` runs `test(/multiple_work/)`,
-  which is eleven cases instead of 1,900 - a filter that is a superset (it can run a few extra cases, never too few),
-  and a change with no recognisable module (a manifest, a shared helper) falls back to the whole package;
+* filters the tests further by **module name**: a change to `crates/sim/tests/sim_suite/multiple_work.rs` runs
+  `test(/multiple_work/)`, which is eleven cases instead of 1,900 - a filter that is a superset (it can run a few extra
+  cases, never too few), and a change with no recognisable module (a manifest, a shared helper, anything under `src/`)
+  falls back to the whole package;
+* **drops ten named slow cases**, the `cdda-cli` scenario and frame tests that cost 60-180 s each, unless the package
+  being checked is `cdda-cli` itself - editing the crate that holds them must not skip them.
 * lints the changed packages only, and **without** touching every source file first: a focused run looks at code that
   just changed, so cargo re-checks it by itself;
 * runs the document check only when a document or the reference changed, and the oracle patch check only when the
@@ -33,9 +36,10 @@ difference between them is **what a change can have broken**:
 **Measured on the build machine** (six cores, warm target directory): **9.5 s** when nothing changed, **23 s** for a
 one-file edit - sync, rebuild, the matching tests, clippy of the package, formatting of the changed files.
 
-**The full run is for before a push.** It syncs everything, runs the **whole workspace** with nextest, the whole
-workspace's clippy (touching the sources first so cached crates still emit their diagnostics), the documents, the
-oracle patch and formatting: **5 min 6 s**, 3,261 cases.
+**The full run is for before a push.** It syncs everything, runs **formatting, then the whole workspace's clippy, then
+the whole workspace** with nextest, the documents and the oracle patch: **about 9 minutes**, 3,573 cases. Clippy runs
+**first** so a one-character lint error costs seconds rather than the suite, and it touches the sources only when
+`clippy.toml` or the toolchain changed, because sweeping on every run made every run a cold build.
 
 **Two tests were ten of the suite's eleven minutes** - and are now two of six. `sim_suite::eoc_programs` held two
 cases at **462 s** and **587 s**, each building a whole world before running a program; they are **30 s** and **138 s**

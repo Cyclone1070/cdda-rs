@@ -568,11 +568,16 @@ def main() -> int:
         # `-D warnings` to fail on. That only matters when the lints themselves changed - a new `clippy.toml`, a new
         # toolchain - and doing it on every full run made every full run a cold build of the entire workspace.
         swept = clippy_inputs_changed()
+        sweep_ok = True
         if swept:
-            run("find crates -name '*.rs' -exec touch {} +", "touch every source file on the build machine", jobs)
+            sweep_ok = run("find crates -name '*.rs' -exec touch {} +", "touch every source file on the build machine", jobs) == 0
+            if not sweep_ok:
+                failed.append("the sweep")
         if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
             failed.append("clippy")
-        elif swept:
+        elif swept and sweep_ok:
+            # **The stamp records a sweep that happened and lints that passed**, not the intention to run them: a stamp
+            # written before either let a failed run skip the sweep forever.
             mark_clippy_inputs()
     elif options.clippy or focused:
         if packages:
@@ -606,7 +611,10 @@ def main() -> int:
         if packages:
             selector = " ".join(f"-p {name}" for name in packages)
             filters = test_filters(changed)
-            expression = nextest_expression(filters, options.slow, focused=True)
+            # **The slow cases are dropped only when the crate they live in is not the one being checked**: editing
+            # `cdda-cli` itself and then skipping its ten heaviest cases would be a gate that skips the thing that changed.
+            skip_slow = focused and "cdda-cli" not in packages
+            expression = nextest_expression(filters, options.slow, focused=skip_slow)
             label = f"the tests of {', '.join(packages)}" + (f" matching {filters}" if filters else "")
             if run(f"cargo nextest run {selector} -E '{expression}' --no-fail-fast", label, jobs) != 0:
                 failed.append("tests")

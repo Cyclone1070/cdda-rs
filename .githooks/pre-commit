@@ -40,7 +40,7 @@ done
 failed=""
 tr '\0' '\n' < "$staged" | while IFS= read -r path; do
     [ -n "$path" ] || continue
-    if ! rustfmt --edition 2024 --check "$tmp/$path" >/dev/null 2>&1; then
+    if ! rustfmt --edition 2024 --check --config skip_children=true "$tmp/$path" >/dev/null 2>&1; then
         echo "$path"
     fi
 done > "$tmp/failed"
