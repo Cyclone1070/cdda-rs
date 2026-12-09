@@ -8,7 +8,7 @@ root=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/refs"
-sha=$(head -n 1 "$tmp/refs" | cut -d' ' -f1)
+sha=$(head -n 1 "$tmp/refs" | cut -d' ' -f2)
 case "$sha" in
   000000*)
     echo "momentum: a branch delete needs no gate"

@@ -256,6 +256,43 @@ def command_log(argv):
     return 0
 
 
+def hook_verdict(text, reason=""):
+    """What the pre-push check answers for a git ref-line payload, without pushing anything.
+
+    The payload is git's own: "local ref SP local sha SP remote ref SP remote sha". A test that hand-writes the same
+    shape is the only way to notice a parser that reads the fields in the wrong order but happens to work because a
+    ref name resolves to the commit its sha names.
+    """
+    saved = read_receipt()
+    try:
+        return 0 if _hook_with_text(text, reason) else 1
+    finally:
+        if saved is not None:
+            write_receipt(saved)
+
+
+def _hook_with_text(text, reason):
+    """Runs the hook body over `text`, reading the environment the way the real hook does."""
+    import io
+    import contextlib
+    saved = os.environ.get("CDDA_PUSH_REASON")
+    if reason:
+        os.environ["CDDA_PUSH_REASON"] = reason
+    elif "CDDA_PUSH_REASON" in os.environ:
+        del os.environ["CDDA_PUSH_REASON"]
+    stdin, sys.stdin = sys.stdin, io.StringIO(text)
+    quiet = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(quiet):
+            return command_hook([]) == 0
+    finally:
+        sys.stdin = stdin
+        if saved is None:
+            os.environ.pop("CDDA_PUSH_REASON", None)
+        else:
+            os.environ["CDDA_PUSH_REASON"] = saved
+
+
 def command_selftest(_argv):
     """Proves the receipt logic without a host: the tree key, the dirty refusal, and the mode rule."""
     failures = []
@@ -276,6 +313,21 @@ def command_selftest(_argv):
         write_receipt({"tree": "deadbeef", "when": time.time(), "mode": "all"})
         if not gate_advice().startswith("needs gate"):
             failures.append("a receipt for another tree satisfied the gate")
+        # **The ref line is git's own shape**, and a parser that reads it in the wrong order still passes by accident:
+        # a ref name resolves to the same commit as its sha. These four cases are what tell them apart.
+        write_receipt({"tree": tree, "when": time.time(), "mode": "all", "suite": "1", "skipped": "0"})
+        head = git("rev-parse", "HEAD")
+        gated = "refs/heads/t " + head + " refs/heads/t 0" * 1
+        if hook_verdict(gated) != 0:
+            failures.append("a receipt for the pushed sha was refused")
+        if hook_verdict("refs/heads/t " + "0" * 40 + " refs/heads/t " + head) != 0:
+            failures.append("a delete was refused")
+        if hook_verdict("refs/heads/t " + "f" * 40 + " refs/heads/t 0") != 1:
+            failures.append("a sha with no receipt was allowed")
+        if hook_verdict("refs/heads/t " + "f" * 40 + " refs/heads/t 0", head + ":why") != 1:
+            failures.append("a reason naming another sha allowed the push")
+        if hook_verdict("refs/heads/t " + "f" * 40 + " refs/heads/t 0", "f" * 40 + ":why") != 0:
+            failures.append("a reason naming the pushed sha was refused")
     finally:
         if saved is None:
             try:
@@ -295,8 +347,10 @@ def command_selftest(_argv):
 def command_hook(_argv):
     """The pre-push check: every ref being pushed must have a receipt for its own tree.
 
-    Git hands the hook one line per ref: local sha, remote sha, ref name. A delete has an all-zero local sha and needs no
-    receipt. A tag points at a commit and is judged by that commit's tree. A push of a tree with no receipt is refused unless
+    Git hands the hook one line per ref, in git's own order: **local ref, local sha, remote ref, remote sha**. The earlier
+    parser read the first three fields as sha, sha, ref and appeared to work only because a ref name resolves to the same
+    commit as its sha: it would have judged a delete by its ref name and a reason by the wrong field. A delete has an
+    all-zero local sha and needs no receipt. A tag points at a commit and is judged by that commit's tree. A push of a tree with no receipt is refused unless
     CDDA_PUSH_REASON names the pushed sha and a reason, which is recorded: CI is then the authority, and the log says so.
     """
     # **A bypass is a sentence, not a flag.** The old boolean environment variable could be set once and forgotten, so
@@ -308,9 +362,10 @@ def command_hook(_argv):
         return 0
     problems = []
     for parts in lines:
-        if len(parts) < 3:
+        if len(parts) < 4:
+            problems.append("a ref line git did not write: " + " ".join(parts))
             continue
-        local, _remote_sha, ref = parts[0], parts[1], parts[2]
+        _local_ref, local, ref, _remote_sha = parts[0], parts[1], parts[2], parts[3]
         if set(local) == {"0"}:
             continue
         tree = git("rev-parse", local + "^{tree}")
@@ -320,7 +375,7 @@ def command_hook(_argv):
         receipt = read_receipt()
         if receipt is None or receipt.get("tree") != tree:
             problems.append(ref + " at " + local[:8] + " has no receipt for tree " + tree[:12])
-    pushed = [parts[0] for parts in lines if len(parts) >= 3 and set(parts[0]) != {"0"}]
+    pushed = [parts[1] for parts in lines if len(parts) >= 4 and set(parts[1]) != {"0"}]
     unverified = bool(reason) and all(sha in reason for sha in pushed)
     if problems and not unverified:
         for problem in problems:
