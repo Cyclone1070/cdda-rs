@@ -28672,3 +28672,25 @@ effects tick sits in. The clock stays with the buff - one list, one owner - rath
 | --- | --- | --- |
 | tests | 3,648 | 3,649 |
 | a worn buff in play | never ticked | **spent by the turn, and its figure with it** |
+
+## The stomach is the creature's, not the caller's (round 236)
+
+`stomach_contents::capacity` (`src/stomach.cpp:362-366`) scales the stored maximum by `STOMACH_SIZE_MULTIPLIER`, which `enchantment_cache::modify_value` answers from the
+enchantments a creature carries. The port's `update_stomach` has always taken that pair as a parameter - and **no stage computed it**, which is the gap the body module has
+carried in a `Declared:` line since it was written. `body::stomach_enchantment_of(world, data, creature)` closes it from the mutations, which is the only source of enchantments
+this pin has: 14 mutations state one, from `GOURMAND`'s **+100%** down to `TINYSTOMACH`'s **-70%**.
+
+| mutation | multiply | a thousand millilitres becomes |
+| --- | --- | --- |
+| `LARGE` | +0.5 | **1,500 ml** |
+| `TINYSTOMACH` | -0.7 | **300 ml** |
+| `GOURMAND` | +1.0 | 2,000 ml |
+| `HIBERNATE` | +2.0 | 3,000 ml |
+
+**Declared:** bionics and worn items are the reference's other two sources and this pin has neither dump, so the pair is the mutations' alone. The rule takes a pair of adds and
+multiplies rather than a multiply, so a bionic that states an add lands on the same arithmetic without a second function.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,649 | 3,651 |
+| the stomach pair | a test's invention | **computed from the creature** |

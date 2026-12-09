@@ -328,6 +328,7 @@ mod stance_accuracy;
 mod stance_armour;
 mod stance_blocks;
 mod stance_penetration;
+mod stomach_enchantment;
 mod swimming_burn;
 mod switch_effect;
 mod transform_line;

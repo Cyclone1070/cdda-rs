@@ -223,6 +223,22 @@ pub fn would_be_engorged_with(
     (deficit && fullness >= 1.0) || fullness >= 5.0 / 6.0
 }
 
+/// **The stomach's enchantment pair, read from the creature's mutations.**
+///
+/// Reference: `stomach_contents::capacity` (`src/stomach.cpp:362-366`) asks `enchantment_cache::modify_value( enchant_vals::mod::STOMACH_SIZE_MULTIPLIER, ... )`, which sums the adds and
+/// multiplies over the enchantments the creature carries. In this pin every mutation that states one states a **multiply** and no add, so the pair is `(0, n)` - but the add is summed
+/// rather than assumed absent, because a bionic or an item that states one would land on the same rule.
+///
+/// The data is passed in rather than looked up, for the reason the mutation rules take it: a rule that reads a table also reads where the table lives, and the caller owns that.
+#[must_use]
+pub fn stomach_enchantment_of(
+    world: &bevy_ecs::prelude::World,
+    data: &cdda_content::mutations::Mutations,
+    creature: bevy_ecs::prelude::Entity,
+) -> (f64, f64) {
+    crate::mutations::enchantment_values_from(data, world, creature, "STOMACH_SIZE_MULTIPLIER")
+}
+
 /// Whether another bite would make the stomach full: `stomach_contents::would_be_full_with` (`src/stomach.cpp:380-385`), and again the threshold depends on the deficit.
 #[allow(clippy::cast_precision_loss)]
 #[must_use]
