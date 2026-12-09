@@ -28556,3 +28556,23 @@ different rules that happen to share a container.
 | --- | --- | --- |
 | tests | 3,634 | 3,637 |
 | a move's numbers | read, applied by nobody | **in the blow, per damage type** |
+
+## A stance is armour too, and a key that meant two things (round 230)
+
+`Character::passive_absorb_hit` (`character.cpp:7933-7947`) subtracts `mabuff_armor_bonus( du.type )` from every damage unit **whatever the part**, and `mabuff_armor_bonus`
+(`martialarts.cpp:1912-1919`) sums a scaled figure as an `int`. The port adds it in `armour_on`, which is the same figure the blow is reduced by - the toad at strength eight resists
+**eight more of every physical type**, and the debug style follows a different stat per type.
+
+**This round found a key collision that had been silent since the damage round.** `bonuses_of` keyed every row that named a damage type as `damage/<type>`, so an `armor` row about
+bash and a `damage` row about bash were the same key - the toad's armour would have been read as damage and its armour as zero, which is exactly what the test answered (`0.0` where
+`8.0` was owed). The key is now the **pair** the reference actually keys by, `stat/type` (`affected_type`, `bonuses.h:69-80`). It was invisible until a stat other than `damage`
+named a damage type, which no style did before the toad.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,637 | 3,639 |
+| a stance's armour | in the data, read by nobody | **counted in the armour a part answers** |
+| the bonus key | `damage/<type>` for every stat | **`stat/type`** |
+
+**Declared:** the debug style's electric row follows **intelligence**, which the port does not model - that row is left out of the test rather than asserted as a zero, because a stat that
+does not exist and a stat worth nothing are different claims.

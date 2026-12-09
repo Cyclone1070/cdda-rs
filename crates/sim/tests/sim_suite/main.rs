@@ -323,6 +323,7 @@ mod save;
 mod sell_item;
 mod stamina;
 mod stance_accuracy;
+mod stance_armour;
 mod swimming_burn;
 mod switch_effect;
 mod transform_line;

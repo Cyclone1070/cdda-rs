@@ -469,8 +469,11 @@ pub fn scaling_of(
 
 /// A buff's numbers, in the shape the bonus arithmetic reads: one entry per stat, its rows resolved.
 ///
-/// **A stat about a damage type is keyed with it**, `damage/bashing`, because the reference keys bonuses by the pair `( stat, damage type )` (`affected_type`, `bonuses.h:69-80`) and a map of names
+/// **A stat about a damage type is keyed with it as `stat/type`**, because the reference keys bonuses by the pair `( stat, damage type )` (`affected_type`, `bonuses.h:69-80`) and a map of names
 /// is how the port spells a pair.
+///
+/// The key is the **pair** and not just the type: the first spelling was `damage/<type>` for every row that named a type, which made an `armor` row about bash collide with the damage rows about
+/// bash - the toad's armour answered as damage and its armour read zero. A stat the data pairs with a type is one stat among several for that type, so the stat must be in the key.
 #[must_use]
 pub fn bonuses_of(
     world: &bevy_ecs::prelude::World,
@@ -483,7 +486,7 @@ pub fn bonuses_of(
         let key = if row.damage_type.is_empty() {
             row.stat.clone()
         } else {
-            format!("damage/{}", row.damage_type)
+            format!("{}/{}", row.stat, row.damage_type)
         };
         by_stat.entry(key).or_default().push(Bonus {
             scale: row.scale,
@@ -561,6 +564,20 @@ pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::
 #[must_use]
 pub fn dodge_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> f64 {
     flat_bonus(world, creature, "dodge")
+}
+
+/// **The armour a creature's stance is worth against one damage type.**
+///
+/// Reference: `Character::mabuff_armor_bonus( type )` (`martialarts.cpp:1912-1919`), the last subtraction of `Character::passive_absorb_hit` (`character.cpp:7933-7947`) and the one
+/// subtraction that does not depend on the part: `du.amount -= mabuff_armor_bonus( du.type )` runs whatever the body part states. The reference accumulates an `int`, so a scaled figure
+/// truncates where the caller turns it into whole points of armour.
+#[must_use]
+pub fn armor_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    kind: &str,
+) -> f64 {
+    flat_bonus(world, creature, &format!("armor/{kind}"))
 }
 
 /// **The flat damage a creature's stance adds to one damage type.**

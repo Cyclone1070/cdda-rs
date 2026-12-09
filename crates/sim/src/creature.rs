@@ -502,22 +502,27 @@ pub struct SizeComparedToHuman(pub f64);
 pub fn armour_on(world: &World, entity: Entity, part: &str, damage_type: Option<&str>) -> i32 {
     // **The worn figure is the garment's own and has no damage type yet**: `creature::dress` sums each layer's single resist, so a worn shirt protects by the same number against a
     // blade and a club. That is a named gap, and using the figure for every type is closer to the reference than dropping it would be.
+    // **The stance's armour is added to whatever the part answers** (`character.cpp:7943`): the reference subtracts it from the damage unit after the garment and the part's own
+    // resistance, so it belongs on this figure rather than in the garment's record.
+    let kind = damage_type.unwrap_or("bash");
+    #[allow(clippy::cast_possible_truncation)]
+    let stance = crate::martial_arts::armor_bonus(world, entity, kind) as i32;
     if let Some(armour) = world.get::<PartArmour>(entity)
         && let Some(found) = armour.0.get(part)
     {
-        let wanted = damage_type.unwrap_or("bash");
-        return found.get(wanted).copied().unwrap_or(0);
+        return found.get(kind).copied().unwrap_or(0) + stance;
     }
     let Some(armour) = world.get::<Armour>(entity) else {
-        return 0;
+        return stance;
     };
-    match damage_type {
+    let worn = match damage_type {
         Some("cut") => armour.cut,
         Some("stab") => armour.stab,
         Some("bash") | None => armour.bash,
         // Any other type the data names (`heat`, `electric`, `acid` ...) has no figure in this component, which is what the reference's default branch answers too.
         Some(_) => 0,
-    }
+    };
+    worn + stance
 }
 
 /// A thing being worn, and by whom.
