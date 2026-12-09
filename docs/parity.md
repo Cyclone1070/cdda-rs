@@ -28390,3 +28390,18 @@ types as **data** rather than as names guessed at in code. `--dump-damage-types`
 | --- | --- | --- |
 | tests | 3,614 | 3,615 |
 | damage types | names only, no flags | **ten types with their flags as data** |
+
+## What a block leaves (round 221)
+
+`Character::block_hit`'s damage loop (`melee.cpp:2106-2140`), as `cdda_sim::block::damage_blocked`: the score becomes `logarithmic_range( 0, 40, block_score )`,
+the stance's **flat** bonus is spent before the multiplier, a physical melee-only unit is multiplied by the fraction that survives, and a non-physical unit is
+divided by five **only through an item** - with electric damage through a conductive item passing untouched. `no_resist` damage ignores the whole thing.
+
+The reference's own comment states the curve's feel and the port asserts it: a beginner at 10 blocks about 15%, a proficient character at 20 about 45%, an
+expert in the high twenties about 80%. Bullet is physical and **not** melee_only, so a bullet passes a block at full value - which a rule keyed on physical alone
+would have halved, and that is the fact worth remembering from this round.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,615 | 3,620 |
+| a block | a score with no consumer | **damage stopped, and what got through** |

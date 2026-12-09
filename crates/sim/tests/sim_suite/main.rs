@@ -28,6 +28,7 @@ mod ballistics;
 mod bash_hits;
 mod bionics;
 mod blast;
+mod block_damage;
 mod block_score;
 mod body;
 mod body_from_content;
