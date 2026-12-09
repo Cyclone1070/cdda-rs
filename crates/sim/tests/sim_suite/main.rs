@@ -300,6 +300,7 @@ mod weather_world;
 mod wield;
 mod wind_reach;
 mod worn_armour;
+mod worn_buffs;
 mod wounds;
 mod zones;
 

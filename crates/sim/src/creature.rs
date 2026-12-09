@@ -3863,6 +3863,11 @@ pub fn swing_what_the_character_holds(
             ));
         }
     }
+    // **A blow that drew blood wears the stance's on-hit buff** (`melee.cpp` -> `ma_onhit_effects`, `martialarts.cpp:1794-1798`): a hit that was blocked into nothing earns nothing, which is what
+    // `dealt` answering `Some` means here.
+    if dealt.is_some() {
+        crate::martial_arts::wear_what_the_hit_earned(world, holder);
+    }
     // Reference: `monster::deal_damage`'s last line before the enchantments - `type->families.practice_hit( *attacker )` (`monster.cpp:3888-3892`) - which teaches the attacker what the body it
     // just struck rewards, two seconds at a time.
     if dealt.is_some() {

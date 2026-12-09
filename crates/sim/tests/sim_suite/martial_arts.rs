@@ -537,6 +537,7 @@ fn the_store_answers_which_move_a_striker_makes() {
         buffs: Vec::new(),
         arm_block: 99,
         leg_block: 99,
+        temporary: Vec::new(),
         techniques: vec![
             Technique {
                 id: "tec_ordinary".to_owned(),
@@ -737,6 +738,7 @@ fn the_swing_asks_the_style_and_leaves_the_move_it_made() {
             leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
+            temporary: Vec::new(),
             techniques: vec![Technique {
                 id: "tec_always".to_owned(),
                 requirement: Requirement {
@@ -951,6 +953,7 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
             leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
+            temporary: Vec::new(),
             techniques: vec![Technique {
                 id: "tec_stunner".to_owned(),
                 requirement: Requirement {
@@ -1487,6 +1490,7 @@ fn the_swing_leaves_the_aim_it_took() {
             leg_block: 99,
             buffs: Vec::new(),
             id: "style_test".to_owned(),
+            temporary: Vec::new(),
             techniques: vec![Technique {
                 id: "tec_aimed".to_owned(),
                 requirement: requirement.clone(),

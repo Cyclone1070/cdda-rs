@@ -14,6 +14,7 @@ fn a_doubling_style() -> cdda_sim::martial_arts::Style {
         arm_block: 0,
         leg_block: 99,
         buffs: Vec::new(),
+        temporary: Vec::new(),
         techniques: vec![cdda_sim::martial_arts::Technique {
             id: "tec_double".to_owned(),
             requirement: cdda_sim::martial_arts::Requirement {

@@ -329,6 +329,11 @@ pub struct Style {
     pub buffs: Vec<Buff>,
     /// The moves it offers.
     pub techniques: Vec<Technique>,
+    /// **The buffs that fire on an event**, each tagged with the event that wakes it (`onhit`, `onblock`, ...).
+    ///
+    /// Reference: the nine `martialart::on*_buffs` lists (`martialarts.h:418-427`). A temporary buff carries its own `turns`: zero means it never fires, because
+    /// `ma_buff::apply_buff` adds an effect for exactly `buff_duration` turns.
+    pub temporary: Vec<(String, Buff)>,
 }
 
 impl Moment {
@@ -418,6 +423,10 @@ pub struct Buff {
     pub blocks_bonus: i32,
     /// The dodges it grants, the sibling of `blocks_bonus`.
     pub dodges_bonus: i32,
+    /// **How many turns it lasts once worn**, in the reference's `buff_duration`. A static buff states none and is always in play.
+    pub turns: i32,
+    /// How many times it may stack (`max_stacks`), which is what a fourth hit on a four-stack buff leaves alone.
+    pub max_stacks: i32,
 }
 
 /// Whether a creature has the skill levels a stance asks for.
@@ -514,8 +523,149 @@ pub fn flat_bonus(
 ) -> f64 {
     applying_buffs(world, creature)
         .iter()
-        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.flat), stat))
+        .map(|(buff, stacks)| {
+            f64::from(*stacks) * flat_of(&bonuses_of(world, creature, &buff.flat), stat)
+        })
         .sum()
+}
+
+/// **A buff a blow has earned, and how long it has left.**
+///
+/// Reference: the effect `ma_buff::apply_buff` adds, with the buff's `intensity` as its stacks. The port keeps the buff **and** its remaining turns in one component, because a buff without
+/// its clock is a permanent stance and a clock without its buff is a mystery.
+#[derive(Debug, Clone, PartialEq, bevy_ecs::prelude::Component)]
+pub struct WornBuffs {
+    /// The buffs in the order they were worn.
+    pub worn: Vec<WornBuff>,
+}
+
+/// One worn buff: what it is, how many turns are left, and how many times it has stacked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WornBuff {
+    /// Which buff, by the data's id.
+    pub id: String,
+    /// The buff itself, so the figures are read without a second lookup.
+    pub buff: Buff,
+    /// The turns left before it wears off.
+    pub turns_left: i32,
+    /// How many times it has stacked, from one up to its limit.
+    pub stacks: i32,
+}
+
+/// **Wears the buffs one event earns.**
+///
+/// Reference: `ma_onhit_effects` -> `apply_onhit_buffs` (`martialarts.cpp:1794-1798`) -> `ma_buff::apply_buff` (`:986-990`), which adds the effect for `buff_duration` turns. A buff
+/// already worn has its clock **reset** and its stacks raised by one, up to `max_stacks` - the count the reference refuses to go past.
+pub fn wear_the_buffs_of(
+    world: &mut bevy_ecs::prelude::World,
+    striker: bevy_ecs::prelude::Entity,
+    event: &str,
+) {
+    let Some(practising) = world
+        .get::<Practising>(striker)
+        .map(|style| style.style.clone())
+    else {
+        return;
+    };
+    // **The same gate the stances use**, read from the same place, so a buff that fires on a hit still needs the hands it names.
+    let held = world
+        .get::<crate::creature::Wielding>(striker)
+        .map(|wielded| wielded.0);
+    let categories = held.map_or_else(Vec::new, |kind| {
+        crate::item_registry::categories_peek(world, kind)
+    });
+    let borrowed: Vec<&str> = categories.iter().map(String::as_str).collect();
+    let hands = if held.is_some() {
+        Hands::Weapon("a weapon")
+    } else {
+        Hands::Empty
+    };
+    let earning: Vec<Buff> = practising
+        .temporary
+        .iter()
+        .filter(|(kind, _)| kind == event)
+        .map(|(_, buff)| buff.clone())
+        .filter(|buff| buff.turns > 0)
+        .filter(|buff| applies(&buff.requirement, hands, &borrowed))
+        .filter(|buff| skills_meet(world, striker, &buff.min_skill))
+        .collect();
+    if earning.is_empty() {
+        return;
+    }
+    let mut worn = world
+        .get::<WornBuffs>(striker)
+        .cloned()
+        .unwrap_or(WornBuffs { worn: Vec::new() });
+    for buff in earning {
+        let turns = buff.turns;
+        let most = buff.max_stacks.max(1);
+        if let Some(one) = worn.worn.iter_mut().find(|one| one.id == buff.id) {
+            one.turns_left = turns;
+            one.stacks = (one.stacks + 1).min(most);
+        } else {
+            worn.worn.push(WornBuff {
+                id: buff.id.clone(),
+                buff,
+                turns_left: turns,
+                stacks: 1,
+            });
+        }
+    }
+    world.entity_mut(striker).insert(worn);
+}
+
+/// **Wears what a landed blow earned**: every `onhit` buff the style states, whose requirement holds right now.
+pub fn wear_what_the_hit_earned(
+    world: &mut bevy_ecs::prelude::World,
+    striker: bevy_ecs::prelude::Entity,
+) {
+    wear_the_buffs_of(world, striker, "onhit");
+}
+
+/// **Spends one turn of every worn buff**, dropping the ones whose clock ran out.
+///
+/// Reference: `Character::process_turn` removes a martial-art effect when its duration ends. The port ticks the list it keeps rather than a second copy inside the effect store.
+pub fn spend_a_turn_of_the_buffs(
+    world: &mut bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) {
+    let Some(mut worn) = world.get_mut::<WornBuffs>(creature) else {
+        return;
+    };
+    for one in &mut worn.worn {
+        one.turns_left -= 1;
+    }
+    worn.worn.retain(|one| one.turns_left > 0);
+}
+
+/// **How many turns a worn buff has left**, or nothing when it is not worn at all.
+#[must_use]
+pub fn turns_of_the_buff(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    id: &str,
+) -> Option<i32> {
+    world
+        .get::<WornBuffs>(creature)?
+        .worn
+        .iter()
+        .find(|one| one.id == id)
+        .map(|one| one.turns_left)
+}
+
+/// **How many times a worn buff has stacked**, or nothing when it is not worn.
+#[must_use]
+pub fn stacks_of_the_buff(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    id: &str,
+) -> Option<i32> {
+    world
+        .get::<WornBuffs>(creature)?
+        .worn
+        .iter()
+        .find(|one| one.id == id)
+        .map(|one| one.stacks)
 }
 
 /// **The static buffs whose requirements hold right now**, which is the gate every stance figure goes through.
@@ -529,7 +679,7 @@ pub fn flat_bonus(
 pub fn applying_buffs(
     world: &bevy_ecs::prelude::World,
     creature: bevy_ecs::prelude::Entity,
-) -> Vec<Buff> {
+) -> Vec<(Buff, i32)> {
     let Some(practising) = world
         .get::<Practising>(creature)
         .map(|style| style.style.clone())
@@ -548,13 +698,21 @@ pub fn applying_buffs(
     } else {
         Hands::Empty
     };
-    practising
+    // **A static buff's intensity is one and a worn buff's is its stacks** (`ma_buff::intensity`, `martialarts.h:247-300`): the reference multiplies every figure by it, which is why a
+    // four-stack snake is four times the stance and a fresh karate buff is one.
+    let mut applying: Vec<(Buff, i32)> = practising
         .buffs
         .iter()
         .filter(|buff| applies(&buff.requirement, hands, &borrowed))
         .filter(|buff| skills_meet(world, creature, &buff.min_skill))
-        .cloned()
-        .collect()
+        .map(|buff| (buff.clone(), 1))
+        .collect();
+    if let Some(worn) = world.get::<WornBuffs>(creature) {
+        for one in &worn.worn {
+            applying.push((one.buff.clone(), one.stacks));
+        }
+    }
+    applying
 }
 
 /// **The critical chance a creature's stance is worth**, as the reference asks it before a swing.
@@ -596,7 +754,7 @@ pub fn dodge_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude
 pub fn blocks_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> i32 {
     applying_buffs(world, creature)
         .iter()
-        .map(|buff| buff.blocks_bonus)
+        .map(|(buff, stacks)| buff.blocks_bonus * stacks)
         .sum()
 }
 
@@ -605,7 +763,7 @@ pub fn blocks_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelud
 pub fn dodges_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> i32 {
     applying_buffs(world, creature)
         .iter()
-        .map(|buff| buff.dodges_bonus)
+        .map(|(buff, stacks)| buff.dodges_bonus * stacks)
         .sum()
 }
 
@@ -692,31 +850,15 @@ pub fn damage_mult(
     creature: bevy_ecs::prelude::Entity,
     kind: &str,
 ) -> f64 {
-    let Some(practising) = world
-        .get::<Practising>(creature)
-        .map(|style| style.style.clone())
-    else {
-        return 1.0;
-    };
-    let held = world
-        .get::<crate::creature::Wielding>(creature)
-        .map(|wielded| wielded.0);
-    let categories = held.map_or_else(Vec::new, |kind| {
-        crate::item_registry::categories_peek(world, kind)
-    });
-    let borrowed: Vec<&str> = categories.iter().map(String::as_str).collect();
-    let hands = if held.is_some() {
-        Hands::Weapon("a weapon")
-    } else {
-        Hands::Empty
-    };
     let key = format!("damage/{kind}");
-    practising
-        .buffs
+    // **`intensity * ( mult - 1 ) + 1` per buff, multiplied together** - the reference's own formula, which is what makes two 20% buffs 1.4 rather than 2.4 and what makes a four-stack buff
+    // four times its multiplier.
+    applying_buffs(world, creature)
         .iter()
-        .filter(|buff| applies(&buff.requirement, hands, &borrowed))
-        .filter(|buff| skills_meet(world, creature, &buff.min_skill))
-        .map(|buff| mult_of(&bonuses_of(world, creature, &buff.mult), &key))
+        .map(|(buff, stacks)| {
+            let mult = mult_of(&bonuses_of(world, creature, &buff.mult), &key);
+            f64::from(*stacks) * (mult - 1.0) + 1.0
+        })
         .product()
 }
 
@@ -1186,6 +1328,28 @@ pub fn install(world: &mut bevy_ecs::prelude::World, styles: &cdda_content::mart
     world.entity_mut(holder).insert(StyleTable { by_id });
 }
 
+/// **One buff, as the fight reads it**: what it needs, what it is worth, how long it lasts and how far it stacks.
+#[must_use]
+pub fn buff_from_content(buff: &cdda_content::martial_arts::BuffRequirement) -> Buff {
+    Buff {
+        id: buff.id.clone(),
+        requirement: Requirement {
+            unarmed_allowed: buff.unarmed_allowed,
+            melee_allowed: buff.melee_allowed,
+            strictly_unarmed: buff.strictly_unarmed,
+            wall_adjacent: buff.wall_adjacent,
+            weapon_categories: buff.weapon_categories.clone(),
+        },
+        min_skill: buff.min_skill.clone(),
+        flat: buff.bonuses.flat.clone(),
+        mult: buff.bonuses.mult.clone(),
+        blocks_bonus: buff.blocks_bonus,
+        dodges_bonus: buff.dodges_bonus,
+        turns: buff.duration,
+        max_stacks: buff.max_stacks,
+    }
+}
+
 /// One of the data's styles, as the fight reads it.
 ///
 /// **The requirement is the same type the buffs use**, because the reference states it with the same `ma_requirements`; a second type here would be a second implementation of one rule.
@@ -1195,24 +1359,11 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
         id: style.id.clone(),
         arm_block: style.arm_block,
         leg_block: style.leg_block,
-        buffs: style
-            .static_buffs
+        buffs: style.static_buffs.iter().map(buff_from_content).collect(),
+        temporary: style
+            .temporary
             .iter()
-            .map(|buff| Buff {
-                id: buff.id.clone(),
-                requirement: Requirement {
-                    unarmed_allowed: buff.unarmed_allowed,
-                    melee_allowed: buff.melee_allowed,
-                    strictly_unarmed: buff.strictly_unarmed,
-                    wall_adjacent: buff.wall_adjacent,
-                    weapon_categories: buff.weapon_categories.clone(),
-                },
-                min_skill: buff.min_skill.clone(),
-                flat: buff.bonuses.flat.clone(),
-                mult: buff.bonuses.mult.clone(),
-                blocks_bonus: buff.blocks_bonus,
-                dodges_bonus: buff.dodges_bonus,
-            })
+            .map(|(event, buff)| (event.clone(), buff_from_content(buff)))
             .collect(),
         techniques: style
             .techniques

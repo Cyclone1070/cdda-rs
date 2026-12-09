@@ -28638,3 +28638,26 @@ with an empty hand, which is the requirement gate doing its job.
 | tests | 3,643 | 3,645 |
 | a stance penetration | in the data, read by nobody | **in the blow the striker swings** |
 | the eight buff stats | seven live | **all eight live** |
+
+## A hit leaves a buff behind, and it wears off (round 234)
+
+`ma_onhit_effects` -> `apply_onhit_buffs` (`martialarts.cpp:1794-1798`) -> `ma_buff::apply_buff` (`:986-990`) adds the style's on-hit buff as an **effect for `buff_duration` turns**,
+and every stance figure is read from the effects that are active, not from the style's static list. The port now has that layer: `WornBuffs` holds the worn buffs with their clocks and
+their stacks, `wear_the_buffs_of` fires an event's buffs through the same requirement gate the stances use, and `spend_a_turn_of_the_buffs` ticks and drops them.
+
+The intensity became real with it: a static buff is one, a worn buff is its **stacks**, and every figure - flat, multiplier, blocks, dodges, armour - is now multiplied by it. The
+multiplier arithmetic is the reference's own `intensity * ( mult - 1 ) + 1`, which is why two 20% buffs make 1.4 and a four-stack snake makes four times its figure.
+
+| buff | fires on | lasts | stacks |
+| --- | --- | --- | --- |
+| karate on-hit (unarmed 3) | a blow that drew blood | 2 turns | 1 |
+| snake on-hit (unarmed 2) | a blow that drew blood | 2 turns | **4** |
+
+**Declared:** the tick is a function and not yet a step in a creature's turn - the schedule has no per-creature buff step, so nothing calls `spend_a_turn_of_the_buffs` in play yet.
+The rule is complete and tested; the hook is the next round's work, and it is written here rather than implied.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,645 | 3,648 |
+| temporary buffs | 70 in the data, read by nobody | **worn, stacking, and expiring** |
+| intensity | always one | **one for a stance, the stacks for a worn buff** |
