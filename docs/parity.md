@@ -28957,3 +28957,22 @@ exactly as `monster.cpp:3939` does.
 | tests | 3,684 | 3,688 |
 | footsteps | a volume rule with no emitter | **a sound the monsters walk towards** |
 | `Sound` | no provocative flag | **the reference event's flag, set by the emitter and read by the earshot check** |
+
+## A step is taken, and only a survivor's is heard (round 248)
+
+`Character::move` is where the reference makes the footstep sound, so the port makes it where the step happens: `routing::walk_towards`, gated on the `Player` marker, which is the port's word for
+the reference's `Character`. The turn loop's walk stage and a scripted playtest both go through that one function, so the sound is made once and in one place.
+
+**The test found a harder truth first: a creature in an empty world never steps at all.** `walk_towards` asks `square_cost` of the square it is standing on and the square it is going to, and
+in a `World::new()` with no level loaded both are `None`, so it answers `NoRoute` - which looks exactly like a rule that does not fire. The fixture now loads a floor with a terrain table;
+without it the playtest was measuring nothing, and the earlier probes that "proved" a move were reading a stale copy of the test file.
+
+| what | result |
+| --- | --- |
+| survivor steps on a floor | **one sound, at the square it stepped onto** |
+| a monster takes the same step | **nothing** - the marker is what decides |
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,688 | 3,689 |
+| footsteps in play | a rule nothing called | **made by the step, once, where the step happens** |

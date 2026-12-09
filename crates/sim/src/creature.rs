@@ -3151,6 +3151,8 @@ pub fn take_turns(world: &mut World) {
         // farthest from the survivor. `Goal` is left in place, because a monster that recovers its nerve should carry on where it was headed.
         let goal = fleeing_from_a_scared_monster(world, entity).unwrap_or(goal);
         let outcome = crate::routing::walk_towards(world, entity, goal, bounds);
+        // **A survivor's step is heard** (`character.cpp` `Character::move`, which calls `make_footstep_noise` after it moves): a monster's is not, because the reference only gives a
+        // `Character` the rule. `Player` is the port's marker for the survivor, so the step is made here, after the move, and only on a step that happened.
         if matches!(
             outcome,
             crate::routing::Walk::Arrived | crate::routing::Walk::NoRoute

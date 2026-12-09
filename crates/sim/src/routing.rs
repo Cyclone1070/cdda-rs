@@ -112,11 +112,19 @@ pub fn walk_towards(
     };
     let axes = usize::from(next.0 != from.0) + usize::from(next.1 != from.1);
     let cost = combined_move_cost(cost_here, cost_next, 0, axes);
-    match crate::creature::try_step(world, entity, next, cost) {
+    let outcome = match crate::creature::try_step(world, entity, next, cost) {
         crate::creature::StepOutcome::Moved if next == target => Walk::Arrived,
         crate::creature::StepOutcome::Moved => Walk::Stepped,
         crate::creature::StepOutcome::TooSlow => Walk::TooSlow,
+    };
+    // **A survivor's step is heard** (`Character::move` calls `make_footstep_noise` after it moves, and the rule belongs to `Character` alone): the port asks its `Player` marker here, where
+    // the step actually happened, so whichever loop drives the walk - the turn's walk stage or a scripted playtest - the sound is made once and in the same place.
+    if matches!(outcome, Walk::Stepped | Walk::Arrived)
+        && world.get::<crate::Player>(entity).is_some()
+    {
+        crate::creature::make_footstep_noise(world, entity, false, 1.0);
     }
+    outcome
 }
 
 /// The direction of the next step towards a target, without taking it.
