@@ -4,7 +4,7 @@
 //! converted to a bonus **relative to the base**: `speed_bonus_with_enchant = round( modify( SPEED, get_speed() ) ) - get_speed_base()`. Then the reference floors the result at three
 //! quarters of the base, `static_cast<int>( -0.75 * base )`, so no stack of mutations can slow a body past a quarter of its own speed.
 
-#![allow(clippy::float_cmp, clippy::panic)]
+#![allow(clippy::expect_used, clippy::float_cmp, clippy::panic)]
 
 use bevy_ecs::prelude::*;
 
