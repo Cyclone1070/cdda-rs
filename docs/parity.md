@@ -27902,3 +27902,23 @@ would have silently answered "no load". `BodyPart` carries both now, and the wou
 
 Three checks failed meaningfully while wiring this, which is the useful part: a fixture that set only `name` lost its wounds (caught by an existing dodge test), the crate's dead-declaration
 ledger caught `set_limb_score_rules` with no caller before it shipped, and `clippy` caught the tidy-up.
+
+## The stacking penalty, and the layer the dump did not have (round 160)
+
+`outfit::item_encumb` adds one term beyond the armour encumbrance: the **layer penalty**, charged when garments are worn out of layer order. The reference states its own rule in a
+comment - *the stacking penalty applies by doubling the encumbrance of each item except the highest encumbrance one* - which is `sum - max`, and only when the layer is conflicting.
+
+Porting it needed data the armour dump did not carry: each portion **layers**. `armor_portion_data` keeps a **set** of them (`src/itype.h:387`), not one value, and the names are the
+reference enum (`src/enums.h:303-320`): personal, skintight, normal, waist, outer, belted, aura. The dump writes them now.
+
+| Garment | Layers |
+| --- | --- |
+| hoodie | `normal` |
+| raincoat | `outer` |
+| briefs | `skintight` |
+
+The rule itself is three small pieces of arithmetic in `LayerStack`: a piece of zero does not join the layer, the largest piece is the free one, and the layer charges **nothing** unless
+a garment arrived out of order.
+
+**One test was wrong and the code was right**, which is worth recording: I wrote that four, six and two give ten, expecting the four and the two to count. They give **six** - twelve
+minus the free six. The rule had been ported correctly from the reference and my expectation had not. The failure message named the number, so the mistake took one line to see.

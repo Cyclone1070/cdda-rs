@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 11:03:16
-@@ -0,0 +1,10313 @@
++++ oracle/src/src/harness.cpp	2026-12-09 13:40:32
+@@ -0,0 +1,10348 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -4882,6 +4882,40 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +/// Reference: `armor_portion_data` (`src/itype.h:337-400`), reached through `itype::armor` and read by `item::get_encumber` (`src/item.cpp:8340-8428`). The port needs four
 +/// numbers per portion to make the same answer: the base encumbrance, the encumbrance when the pockets are full, the coverage, and the volume modifier that turns
 +/// carried volume into encumbrance. `max_encumber` is dumped **after finalize**, which is what resolves the data's `-1` into a real figure (`src/item_factory.cpp:1013-1025`).
++/// The name of a garment layer, which the reference keeps as an enum with no printer of its own (`layer_level`, `src/enums.h:303-320`).
++static const char *harness_layer_name( layer_level layer )
++{
++    switch( layer ) {
++        case layer_level::PERSONAL:
++            return "personal";
++        case layer_level::SKINTIGHT:
++            return "skintight";
++        case layer_level::NORMAL:
++            return "normal";
++        case layer_level::WAIST:
++            return "waist";
++        case layer_level::OUTER:
++            return "outer";
++        case layer_level::BELTED:
++            return "belted";
++        case layer_level::AURA:
++            return "aura";
++        case layer_level::NUM_LAYER_LEVELS:
++            break;
++    }
++    return "normal";
++}
++
++/// The layers a portion sits in, as JSON strings.
++static std::string harness_layers( const std::set<layer_level> &layers )
++{
++    std::string out;
++    for( const layer_level layer : layers ) {
++        out += std::string( out.empty() ? "" : "," ) + "\"" + harness_layer_name( layer ) + "\"";
++    }
++    return out;
++}
++
 +void dump_armor( const std::string &path )
 +{
 +    std::FILE *out = std::fopen( path.c_str(), "wb" );
@@ -4906,10 +4940,11 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                }
 +            }
 +            std::fprintf( out,
-+                          "%s{\"covers\":[%s],\"encumber\":%d,\"max_encumber\":%d,\"coverage\":%d,\"volume_encumber_modifier\":%g}",
++                          "%s{\"covers\":[%s],\"encumber\":%d,\"max_encumber\":%d,\"coverage\":%d,\"volume_encumber_modifier\":%g,\"layers\":[%s]}",
 +                          first_portion ? "" : ",", covers.c_str(), portion.encumber,
 +                          portion.max_encumber, portion.coverage,
-+                          static_cast<double>( portion.volume_encumber_modifier ) );
++                          static_cast<double>( portion.volume_encumber_modifier ),
++                          harness_layers( portion.layers ).c_str() );
 +            first_portion = false;
 +        }
 +        std::fprintf( out, "]}" );

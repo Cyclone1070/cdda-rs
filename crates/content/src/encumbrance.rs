@@ -19,6 +19,10 @@ pub struct ArmorPortion {
     pub coverage: i32,
     /// How carried volume turns into encumbrance: `armor_portion_data::volume_encumber_modifier`.
     pub volume_encumber_modifier: f32,
+    /// **Which layers the portion sits in**: `normal` for a hoodie, `outer` for a raincoat, `skintight` for underwear (`armor_portion_data::layers`, `src/enums.h:303-320`).
+    ///
+    /// The layer is what decides whether two garments conflict: a hoodie under a raincoat is free, a raincoat under a hoodie is not.
+    pub layers: Vec<String>,
 }
 
 /// One item type's armor, as a set of portions.
@@ -80,12 +84,21 @@ pub fn read_one(id: &str, object: &Object) -> Result<ArmorType, String> {
                 }
             }
         }
+        let mut layers = Vec::new();
+        if let Some(Value::Array(named)) = entry.get("layers") {
+            for layer in named {
+                if let Value::Str(layer) = layer {
+                    layers.push(layer.clone());
+                }
+            }
+        }
         armor.portions.push(ArmorPortion {
             covers,
             encumber: number(entry, "encumber", id)?,
             max_encumber: number(entry, "max_encumber", id)?,
             coverage: number(entry, "coverage", id)?,
             volume_encumber_modifier: float(entry, "volume_encumber_modifier", id)?,
+            layers,
         });
     }
     Ok(armor)

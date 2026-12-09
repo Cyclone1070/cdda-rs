@@ -33,6 +33,7 @@ fn world_with_a_hoodie() -> (World, cdda_sim::ItemTypeId) {
                     max_encumber: 12,
                     coverage: 95,
                     volume_encumber_modifier: 1.0,
+                    layers: vec!["normal".to_owned()],
                 },
                 Portion {
                     covers: vec!["arm_l".to_owned()],
@@ -40,6 +41,7 @@ fn world_with_a_hoodie() -> (World, cdda_sim::ItemTypeId) {
                     max_encumber: 6,
                     coverage: 95,
                     volume_encumber_modifier: 1.0,
+                    layers: vec!["normal".to_owned()],
                 },
                 Portion {
                     covers: vec!["arm_r".to_owned()],
@@ -47,6 +49,7 @@ fn world_with_a_hoodie() -> (World, cdda_sim::ItemTypeId) {
                     max_encumber: 6,
                     coverage: 95,
                     volume_encumber_modifier: 1.0,
+                    layers: vec!["normal".to_owned()],
                 },
             ],
         )],
@@ -137,6 +140,7 @@ fn portion(part: &str, encumber: i32, max_encumber: i32) -> Portion {
         max_encumber,
         coverage: 95,
         volume_encumber_modifier: 1.0,
+        layers: vec!["normal".to_owned()],
     }
 }
 
@@ -259,5 +263,60 @@ fn a_turn_writes_the_encumbrance_of_what_is_worn() {
         cdda_sim::encumbrance::part_encumbrance(&world, survivor, "torso"),
         6,
         "**the hoodie alone**"
+    );
+}
+
+/// **A layer costs the sum of its pieces minus the largest**, which is the reference's "doubling every item except the highest".
+///
+/// Reference: `layer_details::layer` (`src/character.cpp:4157-4180`). Four, six and two give six - the four and the two count, the six is free - and the **order worn does not matter**
+/// because the largest is always the free one.
+#[test]
+fn a_layer_costs_the_sum_of_its_pieces_minus_the_largest() {
+    use cdda_sim::encumbrance::LayerStack;
+    let mut stack = LayerStack::default();
+    assert_eq!(stack.layer(4, false), 0, "**the first piece is free**");
+    assert_eq!(
+        stack.layer(6, false),
+        4,
+        "the smaller one is counted when a larger arrives"
+    );
+    assert_eq!(
+        stack.layer(2, false),
+        2,
+        "and a smaller still is counted straight away"
+    );
+    assert_eq!(stack.total, 6, "**twelve minus the six that is free**");
+    assert_eq!(stack.max, 6, "six is the free one");
+}
+
+/// **A layer charges nothing unless a garment arrived out of order**, which is the reference's `is_conflicting` gate: wearing two shirts in the right order is free, and putting the outer one
+/// on first is not.
+#[test]
+fn a_layer_charges_nothing_unless_a_garment_arrived_out_of_order() {
+    use cdda_sim::encumbrance::LayerStack;
+    let mut in_order = LayerStack::default();
+    in_order.layer(4, false);
+    in_order.layer(6, false);
+    assert_eq!(in_order.penalty(), 0, "**in order costs nothing**");
+    let mut out_of_order = LayerStack::default();
+    out_of_order.layer(4, false);
+    out_of_order.layer(6, true);
+    assert_eq!(
+        out_of_order.penalty(),
+        4,
+        "**out of order charges the smaller ones**"
+    );
+}
+
+/// **A piece of no encumbrance does not join the layer**, which the reference says before anything else: a semitangible thing sits in the layer without counting.
+#[test]
+fn a_piece_that_encumbers_nothing_does_not_join_the_layer() {
+    use cdda_sim::encumbrance::LayerStack;
+    let mut stack = LayerStack::default();
+    assert_eq!(stack.layer(0, true), 0);
+    assert!(stack.pieces.is_empty(), "**nothing was added**");
+    assert!(
+        !stack.conflicting,
+        "and it did not make the layer conflicting"
     );
 }

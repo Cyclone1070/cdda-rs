@@ -22,6 +22,8 @@ pub struct Portion {
     pub coverage: i32,
     /// How carried volume becomes encumbrance: `volume_encumber_modifier`.
     pub volume_encumber_modifier: f32,
+    /// Which layers it sits in: `normal`, `outer`, `skintight`. The layer is what decides whether two garments conflict.
+    pub layers: Vec<String>,
 }
 
 /// Every kind's armor portions, by kind.
@@ -177,5 +179,53 @@ pub fn encumbrance_stage(world: &mut World) {
             per_part.insert(part.clone(), worn_encumbrance(world, wearer, part));
         }
         world.entity_mut(wearer).insert(Encumbrance(per_part));
+    }
+}
+
+/// **One layer's pile of garments on one body part**, and the stacking penalty they cost.
+///
+/// Reference: `layer_details` (`src/bodypart.h:387-405`) and its `layer` (`src/character.cpp:4157-4180`). The reference's own comment states the rule exactly:
+/// *"the stacking penalty applies by doubling the encumbrance of each item except the highest encumbrance one"* - so the penalty is the **sum minus the largest**, and it is only charged when
+/// the layer is **conflicting** (a garment worn out of layer order).
+///
+/// **A piece of zero encumbrance is skipped**, which the reference does before anything else: a `semitangible` thing sits in the layer without costing anything, and every real garment
+/// has at least two for this purpose.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayerStack {
+    /// The encumbrances seen so far, in the order they were worn.
+    pub pieces: Vec<i32>,
+    /// The largest of them.
+    pub max: i32,
+    /// What the layer costs so far: the sum of every piece but the largest.
+    pub total: i32,
+    /// Whether a garment arrived out of order, which is what makes the layer charge at all.
+    pub conflicting: bool,
+}
+
+impl LayerStack {
+    /// Adds a garment to the layer and answers what it cost, which is what the reference's `layer` returns.
+    pub fn layer(&mut self, encumbrance: i32, conflicts: bool) -> i32 {
+        if encumbrance == 0 {
+            return 0;
+        }
+        if conflicts {
+            self.conflicting = true;
+        }
+        self.pieces.push(encumbrance);
+        let before = self.total;
+        if encumbrance > self.max {
+            // **The old largest stops being excluded**, so it is counted now and the new piece takes its place as the free one.
+            self.total += self.max;
+            self.max = encumbrance;
+        } else {
+            self.total += encumbrance;
+        }
+        self.total - before
+    }
+
+    /// What the layer costs, which is **nothing unless it is conflicting**.
+    #[must_use]
+    pub fn penalty(&self) -> i32 {
+        if self.conflicting { self.total } else { 0 }
     }
 }

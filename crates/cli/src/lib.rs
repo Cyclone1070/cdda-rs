@@ -999,6 +999,7 @@ pub fn install_armor_data(world: &mut World) -> Option<usize> {
                 max_encumber: portion.max_encumber,
                 coverage: portion.coverage,
                 volume_encumber_modifier: portion.volume_encumber_modifier,
+                layers: portion.layers.clone(),
             })
             .collect();
         if !kept.is_empty() {

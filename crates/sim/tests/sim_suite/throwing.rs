@@ -540,6 +540,7 @@ fn a_thrower_and_goggles(world: &mut World, goggles: bool) -> (Entity, Entity) {
                     max_encumber: 60,
                     coverage: 100,
                     volume_encumber_modifier: 1.0,
+                    layers: vec!["normal".to_owned()],
                 }],
             )],
         );
