@@ -28472,3 +28472,20 @@ rule is tested where it lives (`cdda_sim::block::damage_blocked`), and the flag 
 | --- | --- | --- |
 | tests | 3,626 | 3,627 |
 | a shield | a score with no consumer | **damage taken off a blow** |
+
+## A stance moves the body out of the way (round 226)
+
+`Creature::get_dodge` is `get_dodge_base() + get_dodge_bonus()` (`creature.cpp:906`), and `avatar.cpp:1046` puts `mabuff_dodge_bonus()` into that bonus every turn. The port now
+adds `martial_arts::dodge_bonus` to the base **before** the chain of multipliers - the reaction score, the limb dodge modifier, the speed and stamina penalties and the
+body-size divide - which is where the reference adds it.
+
+Aikido's first stance is **one point of dodge** and its other two state none, so a survivor with two points of dodge and aikido has three. `style_none` carries no stances at
+all, which is why the default style adds nothing.
+
+This is the fourth of the buff stats to go live - critical chance, accuracy, block effectiveness and dodge - and each one arrived through the same `flat_bonus( world,
+creature, stat )` door rather than a fourth copy of the requirement gate.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,627 | 3,629 |
+| dodge | base only | **base and the stance** |

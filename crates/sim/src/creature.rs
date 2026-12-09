@@ -4454,6 +4454,13 @@ pub fn defence_of(world: &World, entity: Entity) -> crate::melee::Defence {
             world.get::<Dodge>(entity).map_or(0, |dodge| dodge.points),
             &conditions,
         );
+        // **A stance moves the body out of the way** (`creature.cpp:906`): `Creature::get_dodge` is the base plus the dodge bonus, and `avatar.cpp:1046` puts
+        // `mabuff_dodge_bonus()` into that bonus. It is added to the base **before** the chain of multipliers, exactly where the reference adds it.
+        #[allow(clippy::cast_possible_truncation)]
+        let base = base
+            + crate::martial_arts::dodge_bonus(world, entity)
+                .round()
+                .clamp(0.0, f64::from(i32::MAX)) as i32;
         // Reference: the skates come **before** the speed penalty (`melee.cpp:1209-1214`), so a survivor on skates and slowed is worse than either. The flags are the three rollers the reference
         // names, and the trait is asked of the creature's own traits.
         // Reference: the dodge is multiplied by the **reaction** limb score (`melee.cpp:1229-1231`), which is the sum of the parts' own figures after the wound adjustment - a whole human's

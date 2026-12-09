@@ -546,6 +546,15 @@ pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::
     flat_bonus(world, creature, "hit")
 }
 
+/// **The dodge a creature's stance is worth.**
+///
+/// Reference: `Character::mabuff_dodge_bonus` (`martialarts.cpp:1872-1878`), which `avatar.cpp:1046` adds to the turn's dodge bonus (`mod_dodge_bonus`), and `Creature::get_dodge`
+/// reads as `get_dodge_base() + get_dodge_bonus()` (`creature.cpp:906`). The unit is whole points of dodge, and the answer may be fractional because the data may scale it.
+#[must_use]
+pub fn dodge_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> f64 {
+    flat_bonus(world, creature, "dodge")
+}
+
 /// Which limb a stance would block with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limb {
