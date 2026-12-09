@@ -1,3 +1,174 @@
+diff -ruN references/Cataclysm-DDA/src/bonuses.cpp oracle/src/src/bonuses.cpp
+--- references/Cataclysm-DDA/src/bonuses.cpp	2026-10-19 18:15:04
++++ oracle/src/src/bonuses.cpp	2026-12-10 02:34:23
+@@ -394,3 +394,140 @@
+ 
+     return bonus;
+ }
++
++namespace
++{
++
++namespace
++{
++/// The affected stat as a **stable id**, never a translated name: a dump is read by the port, whose reader does not
++/// speak the build's locale.
++std::string id_from_affected_stat( const affected_stat &s )
++{
++    switch( s ) {
++        case affected_stat::HIT:
++            return "hit";
++        case affected_stat::CRITICAL_HIT_CHANCE:
++            return "critical_hit_chance";
++        case affected_stat::DODGE:
++            return "dodge";
++        case affected_stat::BLOCK:
++            return "block";
++        case affected_stat::BLOCK_EFFECTIVENESS:
++            return "block_effectiveness";
++        case affected_stat::SPEED:
++            return "speed";
++        case affected_stat::MOVE_COST:
++            return "move_cost";
++        case affected_stat::DAMAGE:
++            return "damage";
++        case affected_stat::ARMOR:
++            return "armor";
++        case affected_stat::ARMOR_PENETRATION:
++            return "armor_penetration";
++        case affected_stat::TARGET_ARMOR_MULTIPLIER:
++            return "target_armor_multiplier";
++        case affected_stat::NONE:
++        case affected_stat::NUM_AFFECTED:
++            break;
++    }
++    return "";
++}
++
++/// The scaling stat as a stable id, empty for `STAT_NULL` (which means the scale is used as it stands).
++std::string id_from_scaling_stat( const scaling_stat &s )
++{
++    switch( s ) {
++        case STAT_NULL:
++            return "";
++        case STAT_STR:
++            return "strength";
++        case STAT_DEX:
++            return "dexterity";
++        case STAT_INT:
++            return "intelligence";
++        case STAT_PER:
++            return "perception";
++        case SKILL_BASHING:
++            return "bashing";
++        case SKILL_CUTTING:
++            return "cutting";
++        case SKILL_DODGE:
++            return "dodging";
++        case SKILL_MELEE:
++            return "melee";
++        case SKILL_STABBING:
++            return "stabbing";
++        case SKILL_SWIMMING:
++            return "swimming";
++        case SKILL_UNARMED:
++            return "unarmed";
++        case SKILL_GUN:
++            return "marksmanship";
++        case SKILL_PISTOL:
++            return "pistols";
++        case SKILL_RIFLE:
++            return "rifles";
++        case SKILL_SHOTGUN:
++            return "shotguns";
++        case SKILL_SMG:
++            return "smgs";
++        case SKILL_ARCHERY:
++            return "archery";
++        case SKILL_THROW:
++            return "throwing";
++        case SKILL_LAUNCHER:
++            return "launchers";
++        case SKILL_DRIVE:
++            return "driving";
++        case SKILL_FIRSTAID:
++            return "health_care";
++        case SKILL_SPELLCRAFT:
++            return "spellcraft";
++        case NUM_STATS:
++            break;
++    }
++    return "";
++}
++} // namespace
++/// One row of a bonus map, as JSON: the stat, the damage type, the scaling stat and the scale.
++void dump_one( std::ostream &out, const affected_type &key, const std::vector<effect_scaling> &rows )
++{
++    out << "{\"stat\":\"" << id_from_affected_stat( key.get_stat() ) << "\""
++        << ",\"damage_type\":\"" << key.get_damage_type().str() << "\""
++        << ",\"rows\":[";
++    bool first = true;
++    for( const effect_scaling &row : rows ) {
++        if( !first ) {
++            out << ",";
++        }
++        first = false;
++        out << "{\"scaling\":\"" << id_from_scaling_stat( row.stat ) << "\""
++            << ",\"scale\":" << row.scale << "}";
++    }
++    out << "]}";
++}
++} // namespace
++
++void bonus_container::dump( std::ostream &out ) const
++{
++    out << "{\"flat\":[";
++    bool first = true;
++    for( const auto &entry : bonuses_flat ) {
++        if( !first ) {
++            out << ",";
++        }
++        first = false;
++        dump_one( out, entry.first, entry.second );
++    }
++    out << "],\"mult\":[";
++    first = true;
++    for( const auto &entry : bonuses_mult ) {
++        if( !first ) {
++            out << ",";
++        }
++        first = false;
++        dump_one( out, entry.first, entry.second );
++    }
++    out << "]}";
++}
+\ No newline at end of file
+diff -ruN references/Cataclysm-DDA/src/bonuses.h oracle/src/src/bonuses.h
+--- references/Cataclysm-DDA/src/bonuses.h	2026-10-19 18:15:04
++++ oracle/src/src/bonuses.h	2026-12-10 02:29:29
+@@ -3,6 +3,7 @@
+ #define CATA_SRC_BONUSES_H
+ 
+ #include <map>
++#include <ostream>
+ #include <string>
+ #include <vector>
+ 
+@@ -99,6 +100,14 @@
+         float get_mult( const Character &u, affected_stat stat ) const;
+ 
+         std::string get_description() const;
++
++        /**
++         * Writes the container's rows as the harness dump reads them: the affected stat, the damage
++         * type it is about, what the scale is multiplied by, and the scale itself. This is the
++         * **numeric** form of `get_description`, which is a translated sentence and therefore no use
++         * to a port that has to apply the rule.
++         */
++        void dump( std::ostream &out ) const;
+ 
+     private:
+         void load( const JsonArray &jarr, bool mult );
 diff -ruN references/Cataclysm-DDA/src/calendar.cpp oracle/src/src/calendar.cpp
 --- references/Cataclysm-DDA/src/calendar.cpp	2026-10-19 18:15:04
 +++ oracle/src/src/calendar.cpp	2026-11-18 16:40:50
@@ -381,8 +552,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 20:09:41
-@@ -0,0 +1,10441 @@
++++ oracle/src/src/harness.cpp	2026-12-10 02:29:48
+@@ -0,0 +1,10445 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "character_modifier.h"
@@ -4189,7 +4360,11 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                first_flag = false;
 +                out << "\"" << flag.str() << "\"";
 +            }
-+            out << "]}";
++            // **The buff's own numbers** (`ma_buff::bonuses`, `martialarts.h:234`): the requirement above says whether the buff is in play, and these say what it is worth when it is. They are
++            // dumped as the container's rows - the affected stat, the damage type, the scaling stat and the scale - because the reference's only other view of them is a translated sentence.
++            out << "],\"bonuses\":";
++            buff.bonuses.dump( out );
++            out << "}";
 +        }
 +        // **The techniques the style offers** (`martialart::techniques`, `martialarts.h:409`): a style is a set of buffs *and* a set of moves, and every move states the same kind of requirement
 +        // a buff does. The reference reaches a technique by id, so the dump walks the style's own set rather than a registry the reference keeps private.

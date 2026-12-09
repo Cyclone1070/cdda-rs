@@ -5,9 +5,34 @@
 
 use cdda_json::{Object, Value};
 
+/// One number a buff adds or multiplies: what it is about, and what scales it.
+///
+/// Reference: `bonus_container` (`bonuses.h:89-110`) and `effect_scaling` (`bonuses.h:57-70`): a row is an **affected stat** (the thing moved), a damage type when the stat is about damage, a
+/// **scaling stat** (what the scale is multiplied by, or `STAT_NULL` for the scale itself), and the scale. The dump states all four, so the port reads all four rather than assuming a plain number.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bonus {
+    /// The stat it moves: `hit`, `critical_hit_chance`, `dodge`, `block`, `block_effectiveness`, `speed`, `move_cost`, `damage`, `armor`.
+    pub stat: String,
+    /// The damage type it is about, empty when the stat is not about one.
+    pub damage_type: String,
+    /// What the scale is multiplied by: a stat (`dexterity`), a skill (`unarmed`), or **empty for the scale itself** (`STAT_NULL`).
+    pub scaling: String,
+    /// The number the data states.
+    pub scale: f64,
+}
+
+/// A buff's numbers, split the way the reference keeps them: the flats add and the mults multiply.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bonuses {
+    /// The bonuses that add (`bonuses_flat`).
+    pub flat: Vec<Bonus>,
+    /// The bonuses that multiply (`bonuses_mult`).
+    pub mult: Vec<Bonus>,
+}
+
 /// One static buff's requirement, as the data states it.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BuffRequirement {
     /// Its id, which is what the data calls the buff.
     pub id: String,
@@ -23,11 +48,56 @@ pub struct BuffRequirement {
     pub weapon_categories: Vec<String>,
     /// The skills it needs, with the level each must reach.
     pub min_skill: Vec<(String, i32)>,
+    /// The numbers it is worth when it applies.
+    pub bonuses: Bonuses,
+}
+
+/// The numbers a buff states, as the dump writes them.
+fn read_bonuses(buff: &Object) -> Bonuses {
+    let Some(Value::Object(numbers)) = buff.get("bonuses") else {
+        return Bonuses::default();
+    };
+    Bonuses {
+        flat: read_rows(numbers, "flat"),
+        mult: read_rows(numbers, "mult"),
+    }
+}
+
+/// One side of a buff's numbers: each row a stat, its damage type, what scales it, and the scale.
+fn read_rows(numbers: &Object, side: &str) -> Vec<Bonus> {
+    let Some(Value::Array(rows)) = numbers.get(side) else {
+        return Vec::new();
+    };
+    let mut bonuses = Vec::new();
+    for row in rows {
+        let Value::Object(entry) = row else {
+            continue;
+        };
+        let Some(stat) = text(entry, "stat") else {
+            continue;
+        };
+        let damage_type = text(entry, "damage_type").unwrap_or_default();
+        let Some(Value::Array(scales)) = entry.get("rows") else {
+            continue;
+        };
+        for scale in scales {
+            let Value::Object(one) = scale else {
+                continue;
+            };
+            bonuses.push(Bonus {
+                stat: stat.clone(),
+                damage_type: damage_type.clone(),
+                scaling: text(one, "scaling").unwrap_or_default(),
+                scale: decimal(one, "scale"),
+            });
+        }
+    }
+    bonuses
 }
 
 /// One martial art.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     /// Which style.
     pub id: String,
@@ -58,7 +128,7 @@ pub struct Style {
 /// One effect a move may leave on the body it lands on.
 ///
 /// Reference: `tech_effect_data` (`martialarts.h:147-160`): an id, how long it lasts, whether it is permanent, whether it needs the blow to draw blood, and a **chance out of a hundred**.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MoveEffect {
     /// Which effect.
     pub id: String,
@@ -77,7 +147,7 @@ pub struct MoveEffect {
 /// Reference: `ma_technique` (`martialarts.h:162-247`): the same `ma_requirements` a buff carries, plus what the move does - how likely it is to be chosen, whether it is defensive, and whether it
 /// only fires on a critical. **What the move does to a body is the half not ported**: this is the requirement, which is what decides whether the move is offered at all.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Technique {
     /// Its id.
     pub id: String,
@@ -123,7 +193,7 @@ pub struct Technique {
 ///
 /// Reference: `attack_vector` (`martialarts.h:70-97`): the limbs it may strike, whether it wants a weapon in hand, how much encumbrance a limb may carry, and **the count of each limb kind it
 /// needs** (`limb_req`), which `choose_attack_vector` (`martialarts.cpp:1495-1515`) reads as a requirement rather than a preference.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AttackVector {
     /// Its id.
     pub id: String,
@@ -144,7 +214,7 @@ pub struct AttackVector {
 /// A move's need for a number of limbs of one kind.
 ///
 /// Reference: `attack_vector::limb_req` (`martialarts.h:82`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VectorNeed {
     /// What kind of limb it needs.
     pub kind: String,
@@ -153,7 +223,7 @@ pub struct VectorNeed {
 }
 
 /// Every style the data defines, in the reference's own order.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Styles {
     /// The styles, in order.
     pub all: Vec<Style>,
@@ -195,6 +265,19 @@ fn read_attack_vector(entry: &Value) -> Option<AttackVector> {
         limbs: words(vector, "limbs"),
         limb_req,
     })
+}
+
+/// A member the data states as a real number, zero when it states none.
+fn decimal(object: &Object, key: &str) -> f64 {
+    match object.get(key) {
+        Some(Value::Float(value)) => *value,
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a whole-number member read as a real"
+        )]
+        Some(Value::Int(value)) => *value as f64,
+        _ => 0.0,
+    }
 }
 
 fn number(object: &Object, key: &str, fallback: i32) -> i32 {
@@ -256,6 +339,7 @@ pub fn read_style(object: &Object) -> Option<Style> {
                 wall_adjacent: flag(buff, "wall_adjacent"),
                 weapon_categories: words(buff, "weapon_categories"),
                 min_skill,
+                bonuses: read_bonuses(buff),
             });
         }
     }
@@ -319,6 +403,8 @@ pub fn read_style(object: &Object) -> Option<Style> {
                     wall_adjacent: flag(technique, "wall_adjacent"),
                     weapon_categories: words(technique, "weapon_categories"),
                     min_skill: Vec::new(),
+                    // **A technique carries no buff numbers**: it is a move, and what it does is stated as effects, a knock-down and a stun.
+                    bonuses: Bonuses::default(),
                 },
                 id: technique_id,
             });

@@ -344,3 +344,47 @@ fn a_move_says_what_it_aims_at() {
         "**every kind is one of the body's own**: {kinds:?}"
     );
 }
+
+/// **A buff's numbers are read, not assumed**: thirty-seven of the forty-three static buffs state at least one bonus, and the one that moves the critical chance moves it by twenty-five.
+#[test]
+fn a_buffs_numbers_are_read() {
+    let found = styles();
+    let with_numbers = found
+        .all
+        .iter()
+        .flat_map(|style| style.static_buffs.iter())
+        .filter(|buff| !buff.bonuses.flat.is_empty() || !buff.bonuses.mult.is_empty())
+        .count();
+    assert_eq!(
+        with_numbers, 37,
+        "**the data states numbers for thirty-seven of forty-three buffs**"
+    );
+    let ninjutsu = found
+        .all
+        .iter()
+        .find(|style| style.id == "style_ninjutsu")
+        .expect("ninjutsu");
+    let buff = ninjutsu
+        .static_buffs
+        .iter()
+        .find(|buff| buff.id == "buff_ninjutsu_static2")
+        .expect("the second stance");
+    assert_eq!(buff.bonuses.flat.len(), 1, "**one number**");
+    let row = &buff.bonuses.flat[0];
+    assert_eq!(row.stat, "critical_hit_chance");
+    assert_eq!(row.scaling, "", "**not scaled by anything**");
+    assert!((row.scale - 25.0).abs() < 1e-9, "and worth twenty-five");
+    // The leopard's stance is the other shape: the same stat scaled by dexterity, which is a different rule and must read differently.
+    let leopard = found
+        .all
+        .iter()
+        .find(|style| style.id == "style_leopard")
+        .expect("leopard style");
+    let scaled = leopard
+        .static_buffs
+        .iter()
+        .find(|buff| buff.id == "buff_leopard_static2")
+        .expect("the leopard stance");
+    assert_eq!(scaled.bonuses.flat[0].scaling, "dexterity");
+    assert!((scaled.bonuses.flat[0].scale - 1.0).abs() < 1e-9);
+}

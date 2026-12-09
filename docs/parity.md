@@ -28287,3 +28287,22 @@ turn path and the test path are one path.
 | --- | --- | --- |
 | tests | 3,602 | 3,604 |
 | the regen rate | base x winded | base x winded x breath |
+
+## The oracle dumps what a buff is worth (round 215)
+
+The martial-arts buffs stated only their **requirements** in the corpus, because that was all the dumper asked for. A buff is a requirement first and a set of
+numbers second (`ma_buff::bonuses`, `martialarts.h:234`), and the reference's only other view of those numbers is `bonus_container::get_description` - a
+translated sentence, which no port can apply.
+
+So the oracle grew a `bonus_container::dump` (`bonuses.cpp`) and the martial-arts dumper now writes each buff's `bonuses`, flat and mult, as the affected
+stat, the damage type, the scaling stat and the scale. **The stat names are stable ids, not display names**: the first version of the dump used the
+reference's own `string_from_affected_stat`, which is wrapped in `_()` and therefore a translated sentence, so a translated build would have emitted a
+different key for the same rule. `id_from_affected_stat` and `id_from_scaling_stat` are the untranslated forms.
+
+The port reads them: `martial_arts::Bonus` and `Bonuses`, and thirty-seven of the forty-three static buffs state at least one number. The sim's `flat_of`/
+`mult_of` arithmetic - written at round 1311 and never called - is what these rows feed.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,604 | 3,605 |
+| the martial-arts dump | requirements | requirements and numbers |
