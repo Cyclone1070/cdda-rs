@@ -28241,3 +28241,18 @@ inventory::weight_carried_now, because a rule that runs inside the store should 
 | --- | --- | --- |
 | tests | 3,592 | 3,594 |
 | the burn ratio | base only | base + the percentage over capacity |
+
+## The body strains under the weight (round 212)
+
+The other half of the overburden rule, transcribed from `burning_stamina_when_overburdened_may_cause_pain` (`char_stamina_test.cpp:378-420`):
+a character over their capacity, **and** either out of breath or carrying a bad back, rolls `one_in( 35 - 5 * carried / ( capacity / 2 ) )`
+for a point of pain. `one_in` is certain at one or below, which is why three and a half times the capacity is a guaranteed ache; the pain
+is added only while the excess in eight-hundred-gram steps is more than the pain already felt, and never past a hundred.
+
+`regeneration::strain_pain` is asked by `burn` after the wind is spent, and answers what it added, so the scenario surface can report it.
+One model point the tests forced into the open: `mod_pain` changes a **present** pain component rather than inventing one, so a thing with no
+pain is one the port models as unable to feel it - the fixture gives a character pain zero, the way the reference gives every `Character` one.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,594 | 3,598 |

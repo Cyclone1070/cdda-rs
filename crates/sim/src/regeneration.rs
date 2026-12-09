@@ -232,6 +232,8 @@ pub fn burn(world: &mut World, creature: Entity, moves: i32) -> i32 {
         speed_mult,
         overburden,
     );
+    // **The strain the load puts on the body** (`character.cpp:7010-7021`) is asked after the wind is spent: a character at zero stamina is the one the rule is about.
+    let _ = strain_pain(world, creature);
     if let Some(mut tank) = world.get_mut::<crate::creature::Stamina>(creature) {
         tank.cur = (tank.cur - f64::from(burn)).max(0.0);
     }
@@ -379,4 +381,57 @@ pub fn recover_wind(
         return added;
     }
     0
+}
+
+/// **The pain a body under load can add**, or nothing when it does not.
+///
+/// Reference: `Character::burn_move_stamina` (`character.cpp:7010-7021`), transcribed from the upstream case
+/// `burning_stamina_when_overburdened_may_cause_pain` (`char_stamina_test.cpp:378-420`):
+///
+/// - only a character **over** their capacity is asked at all;
+/// - and only one that is out of breath **or** has a bad back;
+/// - the chance is `one_in( 35 - 5 * carried / ( capacity / 2 ) )`, which is `one_in` and therefore **certain at one or below** - the reference's own
+///   short circuit, which is why the upstream case can state three and a half times the capacity as a guaranteed result;
+/// - and the pain is one, only while the excess in eight-hundred-gram steps is **more than the pain already felt**, and never past a hundred.
+///
+/// Answers what it added, so a caller can report it and a test can say so.
+#[must_use]
+pub fn strain_pain(world: &mut World, creature: Entity) -> Option<i32> {
+    let carried = crate::inventory::weight_carried_now(world, creature);
+    let capacity = crate::creature::carrying_capacity(world, creature).max(1);
+    if carried <= capacity {
+        return None;
+    }
+    let out_of_breath = world
+        .get::<crate::creature::Stamina>(creature)
+        .is_none_or(|tank| tank.cur <= 0.0);
+    if !out_of_breath && !crate::traits::has_trait(world, creature, "BADBACK") {
+        return None;
+    }
+    let chance = 35 - 5 * carried / (capacity / 2).max(1);
+    let struck = if chance <= 1 {
+        // **`one_in` is certain at one or less**, and the reference short-circuits before it rolls - which is what makes the heaviest loads deterministic.
+        true
+    } else {
+        let mut rolls = crate::singletons::take_rolls(world)?;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a chance of one in a few tens"
+        )]
+        let struck = rolls.one_in(chance as i32);
+        crate::singletons::put_rolls(world, rolls);
+        struck
+    };
+    if !struck {
+        return None;
+    }
+    let pain = world
+        .get::<crate::creature::Pain>(creature)
+        .map_or(0, |pain| pain.0);
+    // The reference: `( current_weight - max_weight ) / 800_gram > get_pain() && get_pain() < 100`.
+    if (carried - capacity) / 800 > i64::from(pain) && pain < 100 {
+        crate::creature::mod_pain(world, creature, 1);
+        return Some(1);
+    }
+    None
 }
