@@ -99,6 +99,7 @@ mod item_melee_parity;
 mod item_nutrition;
 mod item_pockets;
 mod items;
+mod limb_scores;
 mod link_ups;
 mod map_oracle;
 mod mapdata;

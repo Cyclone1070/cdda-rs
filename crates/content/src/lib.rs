@@ -46,6 +46,7 @@ pub mod item_group_draw;
 pub mod item_groups;
 pub mod items;
 pub mod jmath;
+pub mod limb_scores;
 pub mod mapdata;
 pub mod mapgen;
 pub mod martial_arts;

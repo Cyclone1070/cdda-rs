@@ -358,8 +358,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 10:31:02
-@@ -0,0 +1,10286 @@
++++ oracle/src/src/harness.cpp	2026-12-09 11:03:16
+@@ -0,0 +1,10313 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "butchery.h"
@@ -4048,6 +4048,33 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            break;
 +    }
 +    return "other";
++}
++
++/// Writes every limb score the reference knows, with the two flags that say whether wounds and encumbrance move it.
++///
++/// The rule this feeds is `bodypart::get_limb_score` (`bodypart.cpp:998-1018`), which asks `limb_score::affected_by_wounds` and `affected_by_encumb` before applying either adjustment.
++/// **The flags are not uniform**: a limb's `lift` is moved by wounds and **not** by encumbrance, and `balance` the other way round - so a port that applied both adjustments to every score
++/// would shrink a survivor's carrying capacity when they put a coat on.
++void dump_limb_score_types( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"limb_score_types\",\"version\":1,\"scores\":[" );
++    bool first = true;
++    for( const limb_score &score : limb_score::get_all() ) {
++        std::fprintf( out,
++                      "%s{\"id\":\"%s\",\"name\":\"%s\",\"affected_by_wounds\":%s,\"affected_by_encumb\":%s}",
++                      first ? "" : ",", harness_escape( score.getId().str() ).c_str(),
++                      harness_escape( score.name().translated() ).c_str(),
++                      score.affected_by_wounds() ? "true" : "false",
++                      score.affected_by_encumb() ? "true" : "false" );
++        first = false;
++    }
++    std::fprintf( out, "]}\n" );
++    std::fclose( out );
 +}
 +
 +void dump_martial_arts( const std::string &path )
@@ -10648,8 +10675,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-09 10:31:02
-@@ -0,0 +1,460 @@
++++ oracle/src/src/harness.h	2026-12-09 11:03:16
+@@ -0,0 +1,461 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -10816,6 +10843,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +void dump_run_cost( const std::string &path );
 +void dump_walk( const std::string &path );
 +void dump_limb_scores( const std::string &path );
++void dump_limb_score_types( const std::string &path );
 +void dump_stamina( const std::string &path );
 +void dump_vehicle_drive( const std::string &path );
 +void dump_vehicle_crash( const std::string &path );
@@ -11397,7 +11425,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-09 10:31:02
++++ oracle/src/src/main.cpp	2026-12-09 11:03:16
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11408,7 +11436,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,195 @@
+@@ -272,6 +275,196 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11590,6 +11618,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_run_cost;
 +    std::string dump_walk;
 +    std::string dump_limb_scores;
++    std::string dump_limb_score_types;
 +    std::string dump_stamina;
 +    std::string dump_vehicle_drive;
 +    std::string dump_vehicle_crash;
@@ -11604,7 +11633,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +492,1720 @@
+@@ -300,6 +493,1730 @@
                  }
              },
              {
@@ -11864,6 +11893,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_limb_scores = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-limb-score-types", "<file>",
++                "Writes every limb score, with whether wounds and encumbrance move it",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_limb_score_types = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13325,7 +13364,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2692,1083 @@
+@@ -786,6 +2703,1095 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13666,6 +13705,18 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                exit_handler( 2 );
 +            }
 +            harness::dump_limb_scores( cli.dump_limb_scores );
++            exit_handler( 0 );
++        }
++
++        if( !cli.dump_limb_score_types.empty() ) {
++            std::string error;
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            if( !harness::start_headless_game( "harness-fixed", "", error ) ) {
++                std::fprintf( stderr, "harness: %s\n", error.c_str() );
++                exit_handler( 2 );
++            }
++            harness::dump_limb_score_types( cli.dump_limb_score_types );
 +            exit_handler( 0 );
 +        }
 +

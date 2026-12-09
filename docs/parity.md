@@ -27861,3 +27861,23 @@ size. A loader that defaulted every part to the same threshold would have passed
 
 The test pins four parts, not one, and checks a limit as well as a threshold, because the two numbers are read by different terms of `encumb_adjusted_limb_value` and only the limit is
 load-bearing in the over-limit branch.
+
+## The two flags that make the adjustment uneven (round 158)
+
+`bodypart::get_limb_score` applies the wound adjustment, then the encumbrance one, then the skill one - but only for scores whose `limb_score` prototype says so. Those flags are data, and the
+port had none of them, so it could not have applied the encumbrance term correctly even with the rule and the number in hand.
+
+The dump says exactly why that matters. Of the fifteen scores, **three ignore encumbrance**: `lift`, `consume_solid` and `consume_liquid`. And one ignores wounds: `balance`.
+
+| Score | wounds move it | encumbrance moves it |
+| --- | --- | --- |
+| manip, grip, block, breathing, vision, night_vis, reaction, move_speed, footing, swim, crawl | yes | yes |
+| **lift** | yes | **no** |
+| **consume_solid, consume_liquid** | yes | **no** |
+| **balance** | **no** | yes |
+
+**A coat must not make you worse at carrying.** That is the rule the flag encodes, and the obvious simplification - apply both adjustments to every score - breaks it silently, because
+a smaller carrying capacity is not an error, just a wrong number nobody notices.
+
+The test pins the asymmetry three ways: `lift` wounds-and-not-encumbrance, `balance` the reverse, and **exactly three** scores in the "ignores encumbrance" set, so a loader that dropped
+a flag or invented one fails on a count rather than on a name.
