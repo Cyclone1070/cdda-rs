@@ -413,6 +413,11 @@ pub struct Buff {
     pub flat: Vec<cdda_content::martial_arts::Bonus>,
     /// The multipliers it states, which `mult_of` multiplies together.
     pub mult: Vec<cdda_content::martial_arts::Bonus>,
+    /// **The blocks it grants** (`ma_buff::blocks_bonus`, `martialarts.h:310-315`): not a number in the bonus container but a pool of its own, which `apply_character` adds to the
+    /// creature's.
+    pub blocks_bonus: i32,
+    /// The dodges it grants, the sibling of `blocks_bonus`.
+    pub dodges_bonus: i32,
 }
 
 /// Whether a creature has the skill levels a stance asks for.
@@ -507,13 +512,30 @@ pub fn flat_bonus(
     creature: bevy_ecs::prelude::Entity,
     stat: &str,
 ) -> f64 {
+    applying_buffs(world, creature)
+        .iter()
+        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.flat), stat))
+        .sum()
+}
+
+/// **The static buffs whose requirements hold right now**, which is the gate every stance figure goes through.
+///
+/// Reference: `ma_static_effects` (`martialarts.cpp:1700-1710`) applies each static buff whose `is_valid_character` says yes, and `accumulate_ma_buff_effects` then sums over the effects
+/// that are active. The port asks the question at the point of use rather than storing an effect - the answer is the same for a static buff, and it keeps one list instead of two that could
+/// disagree.
+///
+/// **What is in the hand decides which buffs are in play**, exactly as it does for a move: a stance that wants an empty hand is worth nothing with a crowbar in it.
+#[must_use]
+pub fn applying_buffs(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> Vec<Buff> {
     let Some(practising) = world
         .get::<Practising>(creature)
         .map(|style| style.style.clone())
     else {
-        return 0.0;
+        return Vec::new();
     };
-    // **What is in the hand decides which buffs are in play**, exactly as it does for a move: a stance that wants an empty hand is worth nothing with a crowbar in it.
     let held = world
         .get::<crate::creature::Wielding>(creature)
         .map(|wielded| wielded.0);
@@ -531,8 +553,8 @@ pub fn flat_bonus(
         .iter()
         .filter(|buff| applies(&buff.requirement, hands, &borrowed))
         .filter(|buff| skills_meet(world, creature, &buff.min_skill))
-        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.flat), stat))
-        .sum()
+        .cloned()
+        .collect()
 }
 
 /// **The critical chance a creature's stance is worth**, as the reference asks it before a swing.
@@ -564,6 +586,39 @@ pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::
 #[must_use]
 pub fn dodge_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> f64 {
     flat_bonus(world, creature, "dodge")
+}
+
+/// **The blocks a creature's stance grants**, beyond the pool it carries itself.
+///
+/// Reference: `ma_buff::apply_character` (`martialarts.cpp:995-999`) adds the buff's `blocks_bonus` to the creature's pool, and `Creature::get_num_blocks` (`creature.cpp:2296-2299`) is
+/// `num_blocks + num_blocks_bonus` - so the stance's blocks are a **second pool that is spent first**, which is why a body with none of its own can still block once.
+#[must_use]
+pub fn blocks_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> i32 {
+    applying_buffs(world, creature)
+        .iter()
+        .map(|buff| buff.blocks_bonus)
+        .sum()
+}
+
+/// **The dodges a creature's stance grants**, the sibling of [`blocks_bonus`] (`ma_buff::apply_character`).
+#[must_use]
+pub fn dodges_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> i32 {
+    applying_buffs(world, creature)
+        .iter()
+        .map(|buff| buff.dodges_bonus)
+        .sum()
+}
+
+/// **The blocks a creature can still make**: its own pool plus its stance's.
+#[must_use]
+pub fn blocks_available(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> i32 {
+    world
+        .get::<Blocks>(creature)
+        .map_or(0, |blocks| blocks.left)
+        + blocks_bonus(world, creature)
 }
 
 /// **The armour a creature's stance is worth against one damage type.**
@@ -883,7 +938,10 @@ pub fn block_the_blow(
     damage: crate::melee::Damage,
     rolls: &mut cdda_core_types::rng::Rolls,
 ) -> Option<crate::block::Blocked> {
-    let left = world.get::<Blocks>(victim)?.left;
+    // **The stance's blocks are part of the pool** (`creature.cpp:2296-2299`): `get_num_blocks` is the body's own plus the buffs', so a brawler with none of their own still blocks once on
+    // their stance - and the spend below comes off the body's pool, which is the reference's `set_num_blocks( get_num_blocks() - 1 )` and can leave it in debt.
+    world.get::<Blocks>(victim)?;
+    let left = blocks_available(world, victim);
     let can_react = !["sleep", "winded", "narcosis", "fearparalyze"]
         .iter()
         .any(|name| crate::applied_effects::has(world, victim, name));
@@ -1070,6 +1128,8 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                 min_skill: buff.min_skill.clone(),
                 flat: buff.bonuses.flat.clone(),
                 mult: buff.bonuses.mult.clone(),
+                blocks_bonus: buff.blocks_bonus,
+                dodges_bonus: buff.dodges_bonus,
             })
             .collect(),
         techniques: style

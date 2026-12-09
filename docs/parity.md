@@ -28576,3 +28576,24 @@ named a damage type, which no style did before the toad.
 
 **Declared:** the debug style's electric row follows **intelligence**, which the port does not model - that row is left out of the test rather than asserted as a zero, because a stat that
 does not exist and a stat worth nothing are different claims.
+
+## A stance grants blocks and dodges, and they are a second pool (round 231)
+
+`ma_buff::apply_character` (`martialarts.cpp:995-999`) adds a buff's `blocks_bonus` to the creature's blocks and its `dodges_bonus` to its dodges, and `Creature::get_num_blocks`
+(`creature.cpp:2296-2299`) is `num_blocks + num_blocks_bonus`. So the stance's blocks are **a pool of their own**, and `block_hit`'s spend takes one off the body's - which leaves the body in
+debt when it had none. A brawler whose own pool is empty therefore blocks once on their stance, and a second blow in the same turn finds nothing.
+
+Fifteen buffs in the pin state one or both: aikido +1/+1 at three points of unarmed and another of each at five, brawling a block, crane **two dodges**, biotjutsu **two blocks**, and
+the polearm moves state **minus one block** - a move that spends the stance's block, which is the same pool read from the other side.
+
+The round also factored the requirement gate out of `flat_bonus` into `applying_buffs`, because four rules now ask which buffs are in play, and a fifth copy of the two filters is a fifth
+chance for them to drift.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,639 | 3,641 |
+| blocks from a stance | in the data, read by nobody | **a second pool, spent before the body's is lost** |
+| the requirement gate | inside `flat_bonus` | **`applying_buffs`, asked by four rules** |
+
+**Declared:** `dodges_bonus` is read and summed, but the port has no dodge **pool** for it to fill - the reference's `num_dodges` is the count of dodges a turn allows, and the
+port's dodge is a score. The rule is ready for the pool; the pool is not there yet.
