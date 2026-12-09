@@ -125,12 +125,23 @@ pub fn limb_cost_stage(world: &mut bevy_ecs::prelude::World) {
             reason = "a limb score is a fraction near one, and the reference keeps it in a float"
         )]
         let footing = crate::creature::limb_score(world, creature, "footing") as f32;
+        // **Flat ground is the FLEET trait**: its enchantment is `MOVECOST_FLATGROUND_MOD multiply -0.15` (`mutations.json:331`), so a
+        // fleet survivor pays 85 for a step that costs everyone else 100. The sum is the reference's own `( base + add ) * ( 1 + multiply )`
+        // (`magic_enchantment.cpp:1396-1400`), applied to the base of one. Without the mutation data installed the factor is one, which is
+        // what a character with no enchantment pays.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a multiplier near one, kept in a float by the reference"
+        )]
+        let flat_ground =
+            crate::mutations::enchantment_values_in(world, creature, "MOVECOST_FLATGROUND_MOD")
+                .map_or(1.0, |(add, multiply)| {
+                    crate::mutations::apply_enchantments(1.0, add, multiply) as f32
+                });
         world.entity_mut(creature).insert(crate::walk::LimbCost {
             move_speed,
             footing,
-            // **Flat ground is a terrain question and an enchantment**, and the port has neither for a creature yet: the factor stays one, which is the
-            // reference's answer on ground that is not flat and for a character with no `MOVECOST_FLATGROUND_MOD` enchantment.
-            flat_ground: 1.0,
+            flat_ground,
         });
     }
 }

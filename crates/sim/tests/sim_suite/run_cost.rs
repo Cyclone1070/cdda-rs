@@ -195,3 +195,73 @@ fn the_turn_prices_a_step_by_the_body_that_takes_it() {
         "**half the legs is twice the price**: {wrecked}"
     );
 }
+
+/// **A fleet survivor pays 85 for a step that costs everyone else 100**, which is the trait's own enchantment, read from the dump rather than transcribed.
+///
+/// Reference: `FLEET` is `MOVECOST_FLATGROUND_MOD multiply -0.15` (`mutations.json:331`), and `run_cost_effects` multiplies by
+/// `enchantment_cache->modify_value( MOVECOST_FLATGROUND_MOD, 1 )` on flat ground (`character.cpp:10443-10446`).
+#[test]
+fn a_fleet_survivor_pays_less_for_flat_ground() {
+    use cdda_sim::creature::{Body, spawn_creature};
+    use cdda_sim::hit_location::BodyPart;
+    use cdda_sim::limbs::{ScoreRule, set_limb_score_rules};
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/mutations.json");
+    let Ok(text) = std::fs::read(&path) else {
+        return;
+    };
+    let value = cdda_json::parse(&text).expect("valid json");
+    let Some((table, _)) = cdda_content::mutations::from_dump(&value) else {
+        return;
+    };
+    let mut world = bevy_ecs::world::World::new();
+    cdda_sim::mutations::set_mutation_table(&mut world, table);
+    set_limb_score_rules(
+        &mut world,
+        &[
+            (
+                "move_speed".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+            (
+                "footing".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+        ],
+    );
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world.entity_mut(survivor).insert(Body {
+        parts: vec![BodyPart {
+            id: "leg_l".to_owned(),
+            name: "left leg".to_owned(),
+            limb_scores: vec![
+                ("move_speed".to_owned(), 1.0, 1.0),
+                ("footing".to_owned(), 1.0, 1.0),
+            ],
+            base_hp: 60,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
+            ..BodyPart::default()
+        }],
+    });
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::walk::price_of_step(&world, survivor, 100),
+        100,
+        "**no trait, the square's own price**"
+    );
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::mutations::Mutations(vec!["FLEET".to_owned()]));
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::walk::price_of_step(&world, survivor, 100),
+        85,
+        "**fleet is fifteen per cent off flat ground**"
+    );
+}

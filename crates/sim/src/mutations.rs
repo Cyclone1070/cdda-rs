@@ -502,3 +502,39 @@ pub fn can_pay_in_vitamins(
         .unwrap_or(0);
     held >= cost
 }
+
+/// **The mutation data, in the store**, so a turn stage can ask what a creature's traits do without the caller carrying a table.
+///
+/// The rules in this module take the data as an argument because they are pure arithmetic; a stage runs from `World` alone, so the table it needs has to be
+/// reachable from the store like every other table the turn reads. **One store, one way to reach a fact.**
+#[derive(Debug, Clone, Default, PartialEq, Component)]
+pub struct MutationTable(pub MutationData);
+
+/// Marks the one entity holding [`MutationTable`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Component)]
+pub struct TheMutationTable;
+
+/// Installs the mutation data.
+pub fn set_mutation_table(world: &mut World, data: MutationData) {
+    let holder = crate::singletons::singleton::<MutationTable, TheMutationTable>(world);
+    world.entity_mut(holder).insert(MutationTable(data));
+}
+
+/// What the enchantments a creature carries add to a stat and multiply it by, **read from the store's table**.
+///
+/// Answers nothing when the data is not installed: a stat with no data is the base number, which is what the reference answers for a character with no
+/// enchantment at all.
+#[must_use]
+pub fn enchantment_values_in(world: &World, creature: Entity, stat: &str) -> Option<(f64, f64)> {
+    let data = mutation_table(world)?;
+    Some(enchantment_values_from(&data, world, creature, stat))
+}
+
+/// The mutation table, cloned out of the store, or nothing when it is not installed.
+#[must_use]
+pub fn mutation_table(world: &World) -> Option<MutationData> {
+    let holder = crate::singletons::holder::<TheMutationTable>(world)?;
+    world
+        .get::<MutationTable>(holder)
+        .map(|table| table.0.clone())
+}

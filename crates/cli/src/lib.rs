@@ -1913,6 +1913,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
             .failures
             .push("the limb score dump is not where the scenario expects it".to_owned()),
     }
+    // **What a trait does to a number**, so a fleet survivor pays 85 for a step and everyone else pays 100.
+    match install_mutations(world) {
+        Some(count) => parts.push(format!("{count} mutations")),
+        None => outcome
+            .failures
+            .push("the mutation dump is not where the scenario expects it".to_owned()),
+    }
     // **What the data says each modifier is worth**, so a dodge penalty is the one the game ships rather than one this port chose.
     match install_character_modifiers(world) {
         Some(count) => parts.push(format!("{count} character modifiers")),
@@ -6389,5 +6396,19 @@ pub fn install_character_modifiers(world: &mut World) -> Option<usize> {
     let modifiers = cdda_content::character_modifiers::load_dump(&value).ok()?;
     let count = modifiers.len();
     cdda_sim::character_modifiers::set_character_modifiers(world, &modifiers);
+    Some(count)
+}
+
+/// **The mutation data**, so the turn can ask what a survivor's traits do without the caller carrying a table.
+///
+/// Reference: `mutation_branch` (`src/mutation.h:331-335`) as the enchantment cache reads it (`magic_enchantment.cpp:1396-1400`). Read from the oracle's dump
+/// (`corpus/mutations.json`), which already carries each branch's `enchant_values` - the FLEET trait is `MOVECOST_FLATGROUND_MOD multiply -0.15`, and that one number is
+/// the difference between a step costing 85 and 100.
+pub fn install_mutations(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let text = std::fs::read(root.join("mutations.json")).ok()?;
+    let value = cdda_json::parse(&text).ok()?;
+    let (table, count) = cdda_content::mutations::from_dump(&value)?;
+    cdda_sim::mutations::set_mutation_table(world, table);
     Some(count)
 }

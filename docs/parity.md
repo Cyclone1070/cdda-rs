@@ -27998,3 +27998,20 @@ nothing for a creature with no body parts, which is the reference behaviour for 
 | legs at half speed and half footing | 200 |
 
 Mutation-checked: forcing `move_speed` to one in the stage fails the test.
+
+## A trait reaches the step price (round 164)
+
+Round 163 wired the body into the price of a step but left one factor hardcoded: `flat_ground` was 1.0, with a comment saying the port had no
+enchantment for a creature. That was true of the store and false of the data - `corpus/mutations.json` has carried each branch
+`enchant_values` all along, and FLEET is `MOVECOST_FLATGROUND_MOD multiply -0.15`.
+
+The turn now reads them: the mutation table lives in the store like every other table (`MutationTable`, one holder entity), the
+stage asks what a creature enchants a stat by, and the price of a flat step is the reference own `( base + add ) * ( 1 + multiply )`.
+
+| Case | Price of a hundred-point flat step |
+| --- | --- |
+| no trait | 100 |
+| FLEET | 85 |
+
+Mutation-checked: ignoring the enchantment fails the fleet case. **A trait now costs something the turn can measure**, and the table that
+proves it is the game own data rather than a constant.
