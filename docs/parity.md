@@ -28087,3 +28087,20 @@ way to travel.
 
 Mutation-checked: reporting the stamina multiplier as one fails the test. **The overburden and swimming terms of the same expression are still not
 ported** - both need a weight or a terrain flag the step does not ask about yet, and the burn says so where it is written.
+
+## The wind and the price argue with each other (round 169)
+
+Rounds 167 and 168 added two rules that point in opposite directions: a run makes a square cost **half** the movement points and **fourteen
+times** the wind. This round proves they meet. A runner crosses a floor and the price of each step is recorded before it is taken:
+
+| Step | Stamina left | Price of a hundred-point square |
+| --- | --- | --- |
+| first | 1000 | 50 |
+| last | lower | above 50, never below the step before |
+
+That is the loop closing on itself - the mode sets the price, the step takes wind, the wind sets the price - and no single rule in the port
+could have produced it. Mutation-checked by holding the stamina ratio at one, which makes every square cost the same and fails the test.
+
+Two things the fixture taught, worth writing down because they will catch the next test too: a creature straight out of the spawner has
+**no moves**, so a step answers TooSlow until a turn gives it some; and a floor square is **two points**, because combined_move_cost bills
+a step in hundredths.
