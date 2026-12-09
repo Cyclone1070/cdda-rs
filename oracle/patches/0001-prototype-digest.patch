@@ -57,6 +57,29 @@ diff -ruN references/Cataclysm-DDA/src/character.h oracle/src/src/character.h
          int get_healthy_kcal() const;
          // Returns stored kcals as a proportion of "healthy" kcals (1.0 == healthy)
          float get_kcal_percent() const;
+diff -ruN references/Cataclysm-DDA/src/character_modifier.h oracle/src/src/character_modifier.h
+--- references/Cataclysm-DDA/src/character_modifier.h	2026-10-19 18:15:04
++++ oracle/src/src/character_modifier.h	2026-12-09 17:59:58
+@@ -16,6 +16,11 @@
+ class JsonObject;
+ template <typename T> class generic_factory;
+ 
++namespace harness
++{
++void dump_character_modifiers( const std::string &path );
++} // namespace harness
++
+ struct character_modifier {
+     public:
+         enum mod_type {
+@@ -71,6 +76,7 @@
+         int override_wounds = -1;
+         std::string builtin;
+         bool was_loaded = false;
++        friend void harness::dump_character_modifiers( const std::string &path );
+         friend class generic_factory<character_modifier>;
+         friend struct mod_tracker;
+ };
 diff -ruN references/Cataclysm-DDA/src/debug.cpp oracle/src/src/debug.cpp
 --- references/Cataclysm-DDA/src/debug.cpp	2026-10-19 18:15:04
 +++ oracle/src/src/debug.cpp	2026-11-18 16:40:50
@@ -358,10 +381,11 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 13:40:32
-@@ -0,0 +1,10348 @@
++++ oracle/src/src/harness.cpp	2026-12-09 18:08:59
+@@ -0,0 +1,10402 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
++#include "character_modifier.h"
 +#include "butchery.h"
 +#include "flag.h"
 +#include "martialarts.h"
@@ -10708,10 +10732,63 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}
 +
 +}  // namespace harness
++
++namespace harness
++{
++
++/// **Every `character_mod` the data declares**, with the terms its formula reads.
++///
++/// Reference: `character_modifier::modifier` (`character_modifier.cpp:331-390`) takes a product (or sum) of limb scores, divides it into a nominator, subtracts a figure, and
++/// clamps between a minimum and a maximum. **These five numbers are data, not code** (`data/json/character_modifiers.json`), and a port that transcribes them instead of reading
++/// them would be guessing the day a mod changes them. A builtin entry answers this dump with its name rather than its numbers, because its arithmetic lives in the reference's
++/// code - `call_builtin` (`character_modifier.cpp:308-326`) - and is ported as a rule.
++void dump_character_modifiers( const std::string &path )
++{
++    FILE *out = std::fopen( path.c_str(), "w" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"character_modifiers\",\"version\":1,\"modifiers\":[" );
++    bool first = true;
++    for( const character_modifier &mod : character_modifier::get_all() ) {
++        if( !first ) {
++            std::fprintf( out, "," );
++        }
++        first = false;
++        const char *mod_type = mod.modtype == character_modifier::ADD ? "+" :
++                               mod.modtype == character_modifier::MULT ? "x" : "";
++        std::fprintf( out, "{\"id\":\"%s\",\"mod_type\":\"%s\",\"builtin\":\"%s\"",
++                      mod.id.c_str(), mod_type, mod.builtin.c_str() );
++        if( mod.builtin.empty() ) {
++            std::fprintf( out, ",\"limb_scores\":[" );
++            bool first_score = true;
++            for( const std::pair<const limb_score_id, float> &score : mod.limbscores ) {
++                if( !first_score ) {
++                    std::fprintf( out, "," );
++                }
++                first_score = false;
++                std::fprintf( out, "[\"%s\",%g]", score.first.c_str(), static_cast<double>( score.second ) );
++            }
++            std::fprintf( out, "]" );
++            const char *op = mod.limbscore_modop == character_modifier::ADD ? "+" :
++                             mod.limbscore_modop == character_modifier::MULT ? "x" : "";
++            std::fprintf( out, ",\"limb_score_op\":\"%s\",\"min\":%g,\"max\":%g,\"nominator\":%g,\"denominator\":%g,\"subtract\":%g," "\"override_encumb\":%d,\"override_wounds\":%d",
++                          op, static_cast<double>( mod.min_val ), static_cast<double>( mod.max_val ),
++                          static_cast<double>( mod.nominator ), static_cast<double>( mod.denominator ),
++                          static_cast<double>( mod.subtractor ), mod.override_encumb, mod.override_wounds );
++        }
++        std::fprintf( out, "}" );
++    }
++    std::fprintf( out, "]}\n" );
++    std::fclose( out );
++}
++
++}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-09 11:03:16
-@@ -0,0 +1,461 @@
++++ oracle/src/src/harness.h	2026-12-09 18:15:08
+@@ -0,0 +1,464 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -11140,6 +11217,9 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 + */
 +void dump_weather_order( const std::string &path );
 +
++/// Every `character_mod` the data declares, with the terms its formula reads.
++void dump_character_modifiers( const std::string &path );
++
 +} // namespace harness
 +
 +#endif // CATA_SRC_HARNESS_H
@@ -11460,7 +11540,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-09 11:03:16
++++ oracle/src/src/main.cpp	2026-12-09 18:00:15
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11471,7 +11551,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,196 @@
+@@ -272,6 +275,197 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11653,6 +11733,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_run_cost;
 +    std::string dump_walk;
 +    std::string dump_limb_scores;
++    std::string dump_character_modifiers;
 +    std::string dump_limb_score_types;
 +    std::string dump_stamina;
 +    std::string dump_vehicle_drive;
@@ -11668,7 +11749,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +493,1730 @@
+@@ -300,6 +494,1740 @@
                  }
              },
              {
@@ -11918,6 +11999,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_stamina = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-character-modifiers", "<file>",
++                "Writes every character modifier, with the terms its formula reads",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_character_modifiers = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13399,7 +13490,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2703,1095 @@
+@@ -786,6 +2714,1107 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13728,6 +13819,18 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                exit_handler( 2 );
 +            }
 +            harness::dump_stamina( cli.dump_stamina );
++            exit_handler( 0 );
++        }
++
++        if( !cli.dump_character_modifiers.empty() ) {
++            std::string error;
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            if( !harness::start_headless_game( "harness-fixed", "", error ) ) {
++                std::fprintf( stderr, "harness: %s\n", error.c_str() );
++                exit_handler( 2 );
++            }
++            harness::dump_character_modifiers( cli.dump_character_modifiers );
 +            exit_handler( 0 );
 +        }
 +

@@ -20,6 +20,7 @@ pub mod blood;
 pub mod body_parts;
 pub mod books;
 pub mod catalog;
+pub mod character_modifiers;
 pub mod comestible;
 pub mod condition;
 pub mod constructions;

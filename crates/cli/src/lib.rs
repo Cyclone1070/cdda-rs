@@ -1913,6 +1913,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
             .failures
             .push("the limb score dump is not where the scenario expects it".to_owned()),
     }
+    // **What the data says each modifier is worth**, so a dodge penalty is the one the game ships rather than one this port chose.
+    match install_character_modifiers(world) {
+        Some(count) => parts.push(format!("{count} character modifiers")),
+        None => outcome
+            .failures
+            .push("the character modifier dump is not where the scenario expects it".to_owned()),
+    }
     // **What a garment encumbers**, so a worn item can cost its wearer something.
     match install_armor_data(world) {
         Some(count) => parts.push(format!("{count} armored kinds")),
@@ -6369,4 +6376,18 @@ pub fn forest_picture(seed: u32) -> Option<ForestPicture> {
         rows,
         composition,
     })
+}
+
+/// **The character modifiers**, so a rule that asks what a heavy coat does to a dodge asks the figure the data defines rather than a constant in the code.
+///
+/// Reference: `character_modifier` (`src/character_modifier.cpp:103-150`), loaded from `data/json/character_modifiers.json`. Read from the oracle's dump
+/// (`corpus/character-modifiers.json`), because these are balance numbers: a mod may change them, and a transcribed copy would be a second answer that drifts.
+pub fn install_character_modifiers(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let text = std::fs::read(root.join("character-modifiers.json")).ok()?;
+    let value = cdda_json::parse(&text).ok()?;
+    let modifiers = cdda_content::character_modifiers::load_dump(&value).ok()?;
+    let count = modifiers.len();
+    cdda_sim::character_modifiers::set_character_modifiers(world, &modifiers);
+    Some(count)
 }

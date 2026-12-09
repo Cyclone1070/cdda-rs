@@ -27962,3 +27962,22 @@ share instead of zero.
 **Named limit:** the port keeps one capacity per kind, not per pocket, so a thing whose pockets differ in how much they
 encumber is approximated. The reference weights each pocket by its own modifier (`item_contents.cpp:2632-2636`); the norm
 is a single container pocket and the data says so.
+
+## The character modifiers, which are data (round 162)
+
+Every rule past this point reads a **character modifier**: a dodge is `limb_dodge_mod`, a run costs `limb_run_cost_mod`, a swim is
+`limb_swim_mod`. Twenty-eight of them exist, and their arithmetic is not code - it is numbers in `data/json/character_modifiers.json`, a
+product or a weighted sum of limb scores, divided into a numerator, minus a figure, clamped. Transcribing them would have been a
+second answer that drifts the day a mod changes one, so the oracle dumps them and the port reads the dump.
+
+**The five builtins are declared, not guessed.** `call_builtin` (`character_modifier.cpp:308-326`) hands five entries to C++ functions;
+`character_modifier` answers `None` for those and `builtins` names them, so the gap is visible in a test rather than a surprise in a fight.
+
+| Case | The data | The port |
+| --- | --- | --- |
+| `aim_speed_mod`, all three limbs whole | `grip 0.2 + lift 0.6 + manip 0.2` | 1 |
+| `aim_speed_mod`, no grip | the same sum | 0.8 |
+| `limb_dodge_mod`, half the balance | `balance ^ 1.5 * move_speed * footing` | 0.354 |
+
+Mutation-checked: turning the product into a sum fails the dodge case. The fixture also caught a real subtlety - a part with no
+limb type belongs to no manipulation group, so `manip` answers zero for it, which is the reference own behaviour.

@@ -14,6 +14,7 @@ pub mod blast;
 pub mod burning;
 pub mod calendar;
 pub mod camps;
+pub mod character_modifiers;
 pub mod cities;
 pub mod city_building;
 pub mod city_placement;

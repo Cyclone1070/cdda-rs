@@ -4191,6 +4191,22 @@ fn sharpen(amount: i32, bonus: crate::melee::CritBonus) -> i32 {
 /// stubbed limb a real loss rather than a rounding; a creature with no `Body` at all answers one, because the port's monsters have no anatomy and are whole until they have one.
 #[must_use]
 pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
+    limb_score_with(world, entity, name, None, None)
+}
+
+/// **A limb score with the adjustments forced on or off**, which is what a character modifier's `override_encumb` and `override_wounds` ask for.
+///
+/// Reference: `bodypart::get_limb_score( mon, score, skill, override_encumb, override_wounds )` (`bodypart.cpp:998-1018`): the override is `1` to force the adjustment, `0` to force it
+/// off, and anything else to leave it to the score's own flag. `character_modifier::modifier` passes the data's value straight through (`character_modifier.cpp:341`), which is why a
+/// dodge modifier debuffed by a heavy coat states `override_encumb: true` - it wants encumbrance counted whatever the score's flag says.
+#[allow(clippy::too_many_lines)]
+pub fn limb_score_with(
+    world: &World,
+    entity: Entity,
+    name: &str,
+    wounds_override: Option<bool>,
+    encumbrance_override: Option<bool>,
+) -> f64 {
     // **Manipulation is the best limb group's total, not a sum**: `get_limb_score` special-cases `limb_score_manip` to `manipulator_score`
     // (`character_modifier.cpp:231-234`), which is why a survivor who loses an arm still works and one who loses a hand does not.
     if name == "manip" {
@@ -4200,8 +4216,9 @@ pub fn limb_score(world: &World, entity: Entity, name: &str) -> f64 {
         return 1.0;
     };
     // **The reference's order, and only for the scores the flags allow** (`bodypart.cpp:1007-1016`): the part's own figure, then the wound adjustment, then the encumbrance one.
-    let wounds_count = crate::limbs::wounds_move(world, name);
-    let encumbrance_counts = crate::limbs::encumbrance_moves(world, name);
+    let wounds_count = wounds_override.unwrap_or_else(|| crate::limbs::wounds_move(world, name));
+    let encumbrance_counts =
+        encumbrance_override.unwrap_or_else(|| crate::limbs::encumbrance_moves(world, name));
     let total: f32 = body
         .parts
         .iter()
