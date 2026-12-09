@@ -833,6 +833,28 @@ fn item_types() -> Option<&'static [cdda_content::items::ItemType]> {
         .as_deref()
 }
 
+/// **What it takes to chip each item**, built once per process from the prototypes dump.
+///
+/// Reference: `item::chip_resistance()` (`item.cpp`), which weighs a type's materials by their portions. The dump computed it once with the reference's own code (round 1191),
+/// and the port reads it back by id.
+///
+/// **Once per process, not once per world**: the dump is 7.2 MB of JSON and parsing it cost five seconds, which nineteen separate worlds in the suite each paid for the same
+/// table. Cached the same way the item tree and the constructions are, for the same reason.
+fn chip_resistance_table() -> &'static std::collections::BTreeMap<String, i32> {
+    static TABLE: std::sync::OnceLock<std::collections::BTreeMap<String, i32>> =
+        std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let chip = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/prototypes/items.json");
+        std::fs::read(chip)
+            .ok()
+            .and_then(|bytes| cdda_json::parse(&bytes).ok())
+            .map_or_else(std::collections::BTreeMap::new, |value| {
+                cdda_content::items::chip_resistance(&value)
+            })
+    })
+}
+
 /// The data's **constructions**, built once per process with their requirement groups folded in.
 ///
 /// Reference: `construction::load` (`construction.cpp:2180-2260`) and `finalize_construction`, which merges each construction's `using` groups into its own. Cached because the load
@@ -1121,17 +1143,8 @@ pub fn install_vehicle_data(world: &mut World) -> Option<usize> {
 /// running on an empty table. The tree is deserialized once per process (see [`item_types`]), so a second scenario pays only the install.
 pub fn install_item_data(world: &mut World) -> Option<usize> {
     let items = item_types()?;
-    // The chip figures come from the prototypes dump, not from the type records: the figure is `item::chip_resistance()`, which weighs a type's materials by their portions, and the
-    // dump computed it once with the reference's own code (round 1191). Joined here by id, against the same records the numbering came from.
-    let chip =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/prototypes/items.json");
-    let chip_resistance = std::fs::read(chip)
-        .ok()
-        .and_then(|bytes| cdda_json::parse(&bytes).ok())
-        .map_or_else(std::collections::BTreeMap::new, |value| {
-            cdda_content::items::chip_resistance(&value)
-        });
-    cdda_sim::item_data::install(world, items, &chip_resistance);
+    let chip_resistance = chip_resistance_table();
+    cdda_sim::item_data::install(world, items, chip_resistance);
     // **What kind of weapon each item is**, joined by the name the registry just numbered: `wielded_weapon_categories` (`melee.cpp:570-578`) reads it before every swing charges
     // stamina. A type that names no category is in the list with an empty one, which is the reference's own answer for a thing that is not a weapon.
     let categories: Vec<(cdda_sim::ItemTypeId, Vec<String>)> = items
@@ -2613,6 +2626,9 @@ mod tests {
             cdda_sim::square::terrain_at(&world, (at.0, at.1, 0)).is_some(),
             "**the player stands on a drawn square**: {at:?}"
         );
+        // **The neighbourhood is asked for here, and only here**: walking out of the house is this test's subject, so it draws the eight tiles around the player's own
+        // and pays their mapgens - while the eighteen other worlds the suite builds keep the one chunk they read.
+        let _ = cdda_sim::mapgen_chunks::ensure_around(&mut world, at, 1);
         // The chunk the player starts in is the **middle** of nine: (24, 24) to (48, 48).
         assert!(
             cdda_sim::square::terrain_at(&world, (at.0 - 12, at.1, 0)).is_some(),
@@ -5933,9 +5949,10 @@ pub fn a_generated_world_to_play_in(seed: u32) -> Option<(bevy_ecs::prelude::Wor
         .into_iter()
         .find(|((_, _), terrain)| terrain.contains("2storyModern") && terrain.contains("_1"))
         .map(|(at, _)| at)?;
-    // **Nine chunks, not one**, so a player can walk out of the house and onto the street: each overmap tile within one of the house is drawn at its own offset, and the house is
-    // the middle one. The reference draws them the same way, on demand, as the player's view moves (`map::load`, `map::shift`); the port draws the neighbourhood up front because
-    // it has no view distance yet.
+    // **One chunk, and it is the one under the player.** Each overmap tile is drawn at its own offset, so the house's chunk is the whole of what a window and a few steps
+    // reach. The reference draws neighbours as the view moves (`map::load`, `map::shift`); this fixture drew all nine up front and paid **nine mapgens for one** - ten seconds
+    // of every world, nineteen times over, for squares that no committed picture and no assertion ever looked at. `a_generated_world_is_playable` asks for the neighbourhood
+    // itself, because that is the test about walking out of the house.
     // **The kinds of thing, before anything is drawn**: a mapgen that places loot names item kinds, and a world that has not read them drops every one - the same failure shape the
     // furniture codes and the move costs had. Installed before the chunks are drawn so the items land in the squares the mapgen wrote them to.
     // **A clock**, because a world without one is a world where every rule that reads a turn - the sun's altitude, a timed effect, the light a screenshot shows - gets zero. The
@@ -5989,7 +6006,7 @@ pub fn draw_the_neighbourhood(world: &mut bevy_ecs::prelude::World, centre: (i32
         centre.0 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
         centre.1 * cdda_sim::mapgen_chunks::CHUNK_SIDE,
     );
-    cdda_sim::mapgen_chunks::ensure_around(world, square, 1)
+    cdda_sim::mapgen_chunks::ensure_around(world, square, 0)
 }
 
 /// **Installs what a drawn square costs to walk on**, from the terrain data, so a chunk the mapgen writes is a place a creature can cross.

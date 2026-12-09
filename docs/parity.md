@@ -28200,3 +28200,28 @@ of a tenth of the squares.
 
 The gate is now about six minutes instead of nine. **The next floor is world generation**: 23.5 s to build a world, paid by nineteen tests, of which
 `draw_the_neighbourhood` is 14 s and the item data 5.5 s.
+
+## Three more gates on the cost of a test world (round 207)
+
+After the light grid was cut to the squares that exist, the suite still spent most of its time building the **same world nineteen times**. Three more defects:
+
+| Where | What it did |
+| --- | --- |
+| a_generated_world_to_play_in | drew **nine chunks** for a player who stands in one, for windows of radius eight and walks of four steps |
+| square_fingerprint | asked which of forty-seven component types an id was, per component of every thing, then formatted the value into a fresh string |
+| install_item_data | re-parsed a 7.2 MB prototypes dump once per world for the same chip-resistance table |
+
+The fixture draws the chunk under the player; a_generated_world_is_playable - the one test whose subject is walking out of the house - asks for the eight around
+it and pays their mapgens. The digest resolves the named components to slots once and folds the report bytes as it makes them. The chip table is built once per
+process, the way the item tree and the constructions already were.
+
+| Measure | Round 206 | Now |
+| --- | --- | --- |
+| the whole suite | 343.3 s | 295.1 s |
+| one window test | 26.1 s | 16.8 s |
+| one walk session | 30.3 s | 19.5 s |
+| since the first measurement | 543.8 s | 295.1 s |
+
+What is left is **real work, not waste**: a world costs 3.7 s to generate, 1.2 s to draw its chunk, and the item tree is parsed by every test process
+because nextest runs each test in its own - a process cache cannot cross that line. Further cuts need a pre-parsed item table on disk or a shared world,
+and both are decisions rather than cleanups.

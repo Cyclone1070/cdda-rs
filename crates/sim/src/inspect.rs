@@ -21,15 +21,12 @@ macro_rules! named_components {
             $(($name, std::any::TypeId::of::<$type>())),*
         ];
 
-        /// The component's value, written out, or `None` when the thing does not carry it.
-        fn describe(world: &World, entity: Entity, id: bevy_ecs::component::ComponentId) -> Option<String> {
-            $(
-                if world.components().get_id(std::any::TypeId::of::<$type>()) == Some(id) {
-                    return world.get::<$type>(entity).map(|value| format!("{value:?}"));
-                }
-            )*
-            None
-        }
+        /// The component's value, written out, or `None` when the thing does not carry it - **one function per type, in `NAMED`'s own order**.
+        ///
+        /// The first version of this was a chain of `if`s over all forty-seven types, asked once per component of every thing: a square report over a drawn
+        /// neighbourhood spent four seconds answering "which of these types is this id" before it wrote anything. The table lets the walk resolve the id to a slot
+        /// **once**, and call the slot.
+        const DESCRIBERS: &[fn(&World, Entity) -> Option<String>] = &[$(describe_one::<$type>),*];
     };
 }
 
@@ -85,15 +82,56 @@ named_components! {
     "Light" => crate::Light,
 }
 
+/// One component's value, written out, for the table above.
+fn describe_one<T: std::fmt::Debug + Component>(world: &World, entity: Entity) -> Option<String> {
+    world.get::<T>(entity).map(|value| format!("{value:?}"))
+}
+
+/// **The named components, resolved to slots once**, so a walk over the world does not ask "which of forty-seven types is this" per component of every thing.
+///
+/// Built from the world, because a component that has never been spawned has no id yet; an id the table has no slot for is `?`, exactly as the scan answered.
+struct Names {
+    by_id: std::collections::HashMap<bevy_ecs::component::ComponentId, usize>,
+}
+
+impl Names {
+    /// Resolves every named component the world knows about.
+    fn of(world: &World) -> Self {
+        let mut by_id = std::collections::HashMap::with_capacity(NAMED.len());
+        for (index, (_, type_id)) in NAMED.iter().enumerate() {
+            if let Some(id) = world.components().get_id(*type_id) {
+                by_id.entry(id).or_insert(index);
+            }
+        }
+        Self { by_id }
+    }
+
+    /// What a component is called, or `?` for one this port does not name.
+    fn name(&self, id: bevy_ecs::component::ComponentId) -> &'static str {
+        self.by_id
+            .get(&id)
+            .and_then(|index| NAMED.get(*index))
+            .map_or("?", |(name, _)| *name)
+    }
+
+    /// The component's value, written out, or `None` when the thing does not carry it.
+    fn describe(
+        &self,
+        world: &World,
+        entity: Entity,
+        id: bevy_ecs::component::ComponentId,
+    ) -> Option<String> {
+        let index = *self.by_id.get(&id)?;
+        DESCRIBERS
+            .get(index)
+            .and_then(|describe| describe(world, entity))
+    }
+}
+
 /// What a component is called, or `?` for one this port does not name.
 #[must_use]
 pub fn component_name(world: &World, id: bevy_ecs::component::ComponentId) -> String {
-    for (name, type_id) in NAMED {
-        if world.components().get_id(*type_id) == Some(id) {
-            return (*name).to_string();
-        }
-    }
-    "?".to_string()
+    Names::of(world).name(id).to_string()
 }
 
 /// How many things carry each kind of component, by component name.
@@ -114,6 +152,15 @@ pub fn component_counts(world: &World) -> BTreeMap<String, usize> {
 /// What stands on one square, as entity ids and the components each carries.
 #[must_use]
 pub fn what_is_at(world: &World, square: (i32, i32, i32)) -> Vec<(Entity, Vec<String>)> {
+    what_is_at_with(world, square, &Names::of(world))
+}
+
+/// [`what_is_at`], with the named components already resolved.
+fn what_is_at_with(
+    world: &World,
+    square: (i32, i32, i32),
+    names: &Names,
+) -> Vec<(Entity, Vec<String>)> {
     let mut found = Vec::new();
     let Some(index) = crate::singletons::index(world) else {
         return found;
@@ -123,12 +170,9 @@ pub fn what_is_at(world: &World, square: (i32, i32, i32)) -> Vec<(Entity, Vec<St
             .inspect_entity(*entity)
             .map(|inspection| {
                 inspection
-                    .map(|(id, _info)| {
-                        let name = component_name(world, id);
-                        match describe(world, *entity, id) {
-                            Some(value) => format!("{name} = {value}"),
-                            None => name,
-                        }
+                    .map(|(id, _info)| match names.describe(world, *entity, id) {
+                        Some(value) => format!("{} = {value}", names.name(id)),
+                        None => names.name(id).to_string(),
                     })
                     .collect::<Vec<_>>()
             })
@@ -173,16 +217,35 @@ pub fn store_report(world: &World) -> String {
 /// run, and enough for "did this turn touch that square".
 #[must_use]
 pub fn square_fingerprint(world: &World, square: (i32, i32, i32)) -> u64 {
+    square_fingerprint_with(world, square, &Names::of(world))
+}
+
+/// [`square_fingerprint`], with the named components already resolved.
+///
+/// **The same bytes as the report, folded as they are made**: a report writes `name = value` per component, and the digest below feeds those same bytes into the hash
+/// without building a string for each. The walk over a drawn neighbourhood asks that of every thing on every square, so an allocation per component was four seconds
+/// of a digest that should cost a tenth of one.
+fn square_fingerprint_with(world: &World, square: (i32, i32, i32), names: &Names) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for (entity, components) in what_is_at(world, square) {
-        for byte in entity.to_bits().to_le_bytes() {
-            hash ^= u64::from(byte);
+    let mut fold = |bytes: &[u8]| {
+        for byte in bytes {
+            hash ^= u64::from(*byte);
             hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
         }
-        for name in components {
-            for byte in name.bytes() {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    };
+    let Some(index) = crate::singletons::index(world) else {
+        return hash;
+    };
+    for entity in index.at_level(square.0, square.1, square.2) {
+        fold(&entity.to_bits().to_le_bytes());
+        let Ok(inspection) = world.inspect_entity(*entity) else {
+            continue;
+        };
+        for (id, _info) in inspection {
+            fold(names.name(id).as_bytes());
+            if let Some(value) = names.describe(world, *entity, id) {
+                fold(b" = ");
+                fold(value.as_bytes());
             }
         }
     }
@@ -217,8 +280,9 @@ pub fn world_fingerprints(world: &World) -> BTreeMap<(i32, i32, i32), u64> {
     for position in query.iter(world) {
         seen.insert((position.x, position.y, position.z));
     }
+    let names = Names::of(world);
     for square in seen {
-        squares.insert(square, square_fingerprint(world, square));
+        squares.insert(square, square_fingerprint_with(world, square, &names));
     }
     squares
 }
