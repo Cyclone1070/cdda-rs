@@ -187,9 +187,58 @@ pub enum ComestibleType {
 
 /// How long one serving takes, in seconds.
 ///
+/// **How long a creature takes over one bite, in moves**, with its `CONSUME_TIME_MOD` mutations on it.
+///
+/// Reference: `Character::get_consume_time` (`consumption.cpp:1773-1841`). The reference computes the base duration in seconds, applies the **one-second floor**, and only then multiplies by
+/// the modifier (`time = std::max( 1_seconds, time ); return time * consume_time_modifier;`). Because a `time_duration` counts moves, the multiplication truncates at **move** granularity -
+/// 21 seconds times three quarters is 1575 moves and not 1500 - which is why this answers moves rather than seconds.
+///
+/// The solid and liquid consume modifiers the reference multiplies in (`character_modifier_solid_consume_mod` and its liquid twin) are not ported, and the drug, chem and heal branches keep
+/// their own timings; both are named in parity rather than guessed at here.
+#[must_use]
+pub fn consume_moves_of(
+    world: &World,
+    creature: Entity,
+    volume_ml: i64,
+    type_volume_ml: i64,
+    charges: i32,
+    kind: ComestibleType,
+    eat_verb: bool,
+) -> i32 {
+    let charges = i64::from(charges.max(1));
+    let mut volume = volume_ml / charges;
+    if volume == 0 {
+        volume = type_volume_ml;
+    }
+    // The base rate, and whether the modifier is asked at all: the reference asks it on food, drink and chems, and nowhere else.
+    let (seconds, scaled) = if eat_verb || kind == ComestibleType::Food {
+        (volume / 5, true)
+    } else if kind == ComestibleType::Drink {
+        (volume / 15, true)
+    } else {
+        ((volume / 5).max(1), false)
+    };
+    // `std::max( 1_seconds, time )` before the scale, not after.
+    let moves = seconds.max(1) * 100;
+    if !scaled {
+        return i32::try_from(moves).unwrap_or(i32::MAX);
+    }
+    let (add, multiply) =
+        crate::mutations::enchantment_values_in(world, creature, "CONSUME_TIME_MOD")
+            .unwrap_or((0.0, 0.0));
+    let modifier = crate::mutations::apply_enchantments(1.0, add, multiply);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a time_duration counts moves as integers, so the reference's multiplication by a float truncates"
+    )]
+    {
+        i32::try_from(moves).map_or(i32::MAX, |moves| (f64::from(moves) * modifier) as i32)
+    }
+}
 /// Reference: `Character::get_consume_time` (`consumption.cpp:1773-1832`): the item's volume is divided by its charges, a
 /// zero volume falls back to the type's volume, food is eaten at 5 mL/s and drunk at 15 mL/s, and the result never goes
-/// below one second. The enchantment and character modifiers, and the drug and chem branches, are not ported.
+/// below one second. **This is the unmodified figure**: the creature's own `CONSUME_TIME_MOD` is [`consume_moves_of`],
+/// which works in moves because that is the unit the reference multiplies in.
 #[must_use]
 pub fn consume_seconds(
     volume_ml: i64,

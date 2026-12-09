@@ -29002,3 +29002,30 @@ expectations now record the arithmetic as the reference actually performs it, an
 | tests | 3,689 | 3,693 |
 | swimming | not ported at all | **the whole rule, with its multiplier, its modifier, its clamps and its floor** |
 | `MOVECOST_SWIM_MOD` | in the data, read by nobody | **the scale on both the base and the burden** |
+
+## How long a meal takes (round 250)
+
+`Character::get_consume_time` (`consumption.cpp:1773-1841`) asks `CONSUME_TIME_MOD` only on the food, drink and chem branches, multiplies it by the solid or liquid consume modifier, and
+applies it **at the very end**: `time = std::max( 1_seconds, time ); return time * consume_time_modifier;`. Because a `time_duration` counts **moves**, the scale truncates at move granularity
+and not at second granularity - which is why `eating::consume_moves_of` answers moves while `consume_seconds` stays the unmodified figure.
+
+| meal | moves |
+| --- | --- |
+| 100 mL of food | **2 000** - twenty seconds |
+| the same, `TABLEMANNERS` | **3 000** - one and a half times |
+| 105 mL, `GOURMAND` | **1 575** - 21 seconds times three quarters, in moves |
+| 250 mL of drink in five charges | **300** - three seconds at 15 mL/s |
+| the same, `WIDE_MOUTH` | **75** |
+| 1 mL of food | **100** - the one-second floor |
+| the same, `TABLEMANNERS` | **150** - the floor comes **before** the scale |
+
+**Two first-run expectations were wrong again, and both were mine, not the code's.** `TABLEMANNERS` states a multiply of `0.5`, and the multiplier is a fraction *added to one*, so it is one
+and a half times - eating politely takes longer, which is the data saying something true. A port that read the multiply as a scale of the base would answer two thirds of the reference's figure.
+
+**Declared:** the `character_modifier_solid_consume_mod` and liquid twins are not ported, and the drug, chem and heal branches keep their own timings; both stay named here rather than
+approximated.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,693 | 3,697 |
+| `CONSUME_TIME_MOD` | in the data, read by nobody | **the length of every meal a body eats** |

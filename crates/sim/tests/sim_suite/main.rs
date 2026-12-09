@@ -55,6 +55,7 @@ mod consume_contents;
 mod consume_filter;
 mod consume_items;
 mod consume_liquids;
+mod consume_time;
 mod container_fill;
 mod containers;
 mod corpse_rules;
