@@ -135,6 +135,7 @@ mod ground_items;
 mod harvest_damage;
 mod harvest_yield;
 mod has_ammo;
+mod healing_rate;
 mod hearing;
 mod hit_location;
 mod hot_air;

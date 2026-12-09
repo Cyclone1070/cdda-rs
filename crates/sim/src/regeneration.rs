@@ -57,6 +57,51 @@ pub fn mending_per_hour(
     0.0
 }
 
+/// **How fast a survivor mends**, in hit points a turn, given how deeply asleep it is.
+///
+/// Reference: `Character::healing_rate( at_rest_quality )` (`character.cpp:6275-6297`), in the reference's own order:
+///
+/// - `rest` is the rest quality clamped to `[0, 1]`;
+/// - `heal_rate` is the base rate through `modify_value( REGEN_HP, base )`;
+/// - the **awake** term is `( 1 - rest ) * heal_rate * ( modify_value( REGEN_HP_AWAKE, 1 ) - 1 )` - so a body with no `REGEN_HP_AWAKE` enchantment multiplies its waking rate by
+///   **zero** and mends nothing while it is up. That is the reference's arithmetic and not a transcription slip: `modify_value( ... , 1 ) - 1` is zero for an empty cache;
+/// - the **asleep** term is `rest * heal_rate * ( 1 + lifestyle / 200 )`;
+/// - a final rate below seven millionths of a point a turn is answered as **zero**, the reference's own floor for "negligible".
+///
+/// The base rate is passed in because it is an option - `PLAYER_HEALING_RATE` for the player and `NPC_HEALING_RATE` for everyone else - and the option table is the caller's.
+#[must_use]
+pub fn healing_rate(
+    base: f32,
+    at_rest_quality: f32,
+    healing: (f64, f64),
+    awake: (f64, f64),
+    lifestyle: f32,
+) -> f32 {
+    let rest = at_rest_quality.clamp(0.0, 1.0);
+    let (heal_add, heal_multiply) = healing;
+    let (awake_add, awake_multiply) = awake;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps these rates in floats, and its own modify_value answers a double"
+    )]
+    let heal_rate =
+        crate::mutations::apply_enchantments(f64::from(base), heal_add, heal_multiply) as f32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps these rates in floats, and its own modify_value answers a double"
+    )]
+    let awake_multiplier =
+        crate::mutations::apply_enchantments(1.0, awake_add, awake_multiply) as f32;
+    let awake_rate = (1.0 - rest) * heal_rate * (awake_multiplier - 1.0);
+    let asleep_rate = rest * heal_rate * (1.0 + lifestyle / 200.0);
+    let final_rate = awake_rate + asleep_rate;
+    // **Seven millionths is the reference's "negligible"** - one hit point a day - and a rate below it is not a slow mending, it is none.
+    if final_rate.abs() < 0.000_007 {
+        return 0.0;
+    }
+    final_rate
+}
+
 /// What one stretch of time mends, as whole hit points.
 ///
 /// Reference: `roll_remainder( regen * to_turns<int>( dt ) / to_turns<int>( 1_hours ) )` - the rate is per hour, so the fraction of an hour is what the draw is scaled by,

@@ -28758,3 +28758,34 @@ writing 51,750 would pin decimal arithmetic the reference never performs.
 | --- | --- | --- |
 | tests | 3,657 | 3,660 |
 | `CARRY_WEIGHT` | in the data, read by nobody | **inside the capacity every encumbrance rule reads** |
+
+## How fast a survivor mends, which is not how a monster does (round 240)
+
+`Character::healing_rate( at_rest_quality )` (`character.cpp:6275-6297`) is a second, separate rule from `monster::regenerate`, and it has one genuinely surprising line:
+
+> `awake_rate = ( 1 - rest ) * heal_rate * ( modify_value( REGEN_HP_AWAKE, 1 ) - 1 )`
+
+**A body with no `REGEN_HP_AWAKE` enchantment multiplies its waking healing by zero** - it mends only in its sleep. That is the reference's arithmetic, and the port has it as
+written rather than as one would expect; the doc comment says so, because the next reader will assume it is a bug in the port.
+
+| piece | the reference's line |
+| --- | --- |
+| the base | `modify_value( REGEN_HP, base )` |
+| awake | `( 1 - rest ) * heal_rate * ( REGEN_HP_AWAKE - 1 )` |
+| asleep | `rest * heal_rate * ( 1 + lifestyle / 200 )` |
+| negligible | a rate under **seven millionths** is answered as zero |
+
+| state | rate, from a base of 0.01 |
+| --- | --- |
+| awake, plain | **0** |
+| asleep, plain | 0.01 |
+| asleep, lifestyle 200 | 0.02 |
+| awake, `FASTHEALER` (+0.5 base, +0.133 awake) | 0.01 * 1.5 * 0.133 = **0.001995** |
+
+**Declared:** the base rate is the `PLAYER_HEALING_RATE` / `NPC_HEALING_RATE` option, which the port has no options table for, so it is the caller's - the rule that was missing was the
+creature's part. The `REGEN_HP` half of `healing_rate_medicine` (`:6299-6329`) is a third rule and is not ported.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,660 | 3,663 |
+| a survivor's healing | not ported at all | **the reference's two terms and its floor** |
