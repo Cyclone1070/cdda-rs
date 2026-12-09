@@ -28173,3 +28173,30 @@ seven. But the lesson is the one worth writing down - **the suite is throughput-
 has six cores, and no amount of splitting one of them moves the wall. Cutting the gate now means cutting the work: the world a test plays in is generated
 again by every case that needs one, and sharing it would mean a cache outside the store - which the architecture forbids and which is therefore a
 decision, not a cleanup.
+
+## The light was cast over a million empty squares (round 206)
+
+Two rounds of the gate came in at 9.2 minutes, and the profile said why: the **light stage was 5.6 s of a 5.8 s turn**, and the window renderer
+was asking the store for the light map once per square - 289 queries for a radius of eight.
+
+Three defects, measured rather than guessed:
+
+| Where | What it did |
+| --- | --- |
+| `look` | asked `singletons::light` once per square, and rescanned every field per square |
+| `cast_sunlight_with` | laid its grid out over the **highest coordinate in the world**: 1.44 million cells for **4,005** squares that exist |
+| `run_sunlight_layers` | built a 1.44-million-entry map and merged it, every turn |
+
+The grid is now the box that holds every square with terrain, and the cast is translated into it and back. Light is read once for a window, fields once
+for a window. **Nothing about the pictures changed** - both frame baselines still replay cell for cell, which is the point: this was the same rule, asked
+of a tenth of the squares.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| one window test | 98.5 s | 26.1 s |
+| one walk session | 191.2 s | 30.3 s |
+| the whole suite | 543.8 s | 340.5 s |
+| slow tests | 12 | 2 |
+
+The gate is now about six minutes instead of nine. **The next floor is world generation**: 23.5 s to build a world, paid by nineteen tests, of which
+`draw_the_neighbourhood` is 14 s and the item data 5.5 s.

@@ -1891,21 +1891,23 @@ pub fn cast_sunlight_with(world: &mut World, turns: f64) {
     if terrain_codes.is_empty() {
         return;
     }
-    let side = crate::square::extent(world);
+    // **The grid covers the squares that exist, not the space their coordinates could reach.** The cast used to be laid out over `extent(world)` - the highest
+    // coordinate any creature stood at - which for a drawn neighbourhood of four thousand squares a thousand squares out was a grid of **1.44 million** cells.
+    // Nine tenths of the work was on squares no mapgen ever wrote, and every turn paid it. The box below is the smallest grid that holds every square with
+    // terrain, and the cast is translated into it and back.
+    let Some((min_x, min_y, side)) = square_box(&terrain_codes) else {
+        return;
+    };
     let cells = side * side;
-
+    let local = |x: i32, y: i32| (x - min_x, y - min_y);
     // The sky: open where the outside cache says so, roofed where it does not.
     let mut indoors = vec![false; cells];
     for y in 0..side {
         for x in 0..side {
-            let terrain_code = terrain_codes
-                .get(&(as_i32(x), as_i32(y)))
-                .copied()
-                .unwrap_or(0);
-            let furniture_code = furniture_codes
-                .get(&(as_i32(x), as_i32(y)))
-                .copied()
-                .unwrap_or(0);
+            let (dx, dy) = (as_i32(x), as_i32(y));
+            let square = local(min_x + dx, min_y + dy);
+            let terrain_code = terrain_codes.get(&square).copied().unwrap_or(0);
+            let furniture_code = furniture_codes.get(&square).copied().unwrap_or(0);
             if let Some(slot) = indoors.get_mut(x * side + y) {
                 *slot = terrain.is_indoors(terrain_code) || furniture.is_indoors(furniture_code);
             }
@@ -1918,10 +1920,18 @@ pub fn cast_sunlight_with(world: &mut World, turns: f64) {
             indoors: indoors.clone(),
         },
     );
-
+    // The two tables, re-keyed into the box. Small - one entry per square that exists - and the layers read them by the grid's own coordinates.
+    let boxed_terrain: std::collections::BTreeMap<(i32, i32), u32> = terrain_codes
+        .iter()
+        .map(|((x, y), code)| (local(*x, *y), *code))
+        .collect();
+    let boxed_furniture: std::collections::BTreeMap<(i32, i32), u32> = furniture_codes
+        .iter()
+        .map(|((x, y), code)| (local(*x, *y), *code))
+        .collect();
     let (layer, above) = sunlayers(
-        &terrain_codes,
-        &furniture_codes,
+        &boxed_terrain,
+        &boxed_furniture,
         &terrain,
         &furniture,
         side,
@@ -1929,7 +1939,6 @@ pub fn cast_sunlight_with(world: &mut World, turns: f64) {
         outside_cache,
         outside_light,
     );
-
     run_sunlight_layers(
         world,
         outside_light,
@@ -1937,6 +1946,7 @@ pub fn cast_sunlight_with(world: &mut World, turns: f64) {
         sight_penalty,
         &layer,
         &above,
+        (min_x, min_y),
     );
 }
 
@@ -1988,6 +1998,7 @@ fn run_sunlight(
             }
         }
     }
+    // **The closure-shaped entry point is still laid out from the origin**: it takes a predicate rather than the map's terrain, so it has no box to find.
     run_sunlight_layers(
         world,
         outside_light,
@@ -1995,6 +2006,7 @@ fn run_sunlight(
         sight_penalty,
         &layer,
         &above,
+        (0, 0),
     );
 }
 
@@ -2013,6 +2025,7 @@ fn run_sunlight_layers(
     sight_penalty: f32,
     layer: &cdda_core_types::sunlight_cache::SunLayer,
     above: &cdda_core_types::sunlight_cache::AboveLayer,
+    origin: (i32, i32),
 ) {
     let side = layer.side;
     let cells = side * side;
@@ -2047,7 +2060,8 @@ fn run_sunlight_layers(
                 && cell.max() > 0.0
                 && let (Ok(px), Ok(py)) = (i32::try_from(x), i32::try_from(y))
             {
-                daylight.insert((px, py), *cell);
+                // **Back into the map's own coordinates**: the grid is the box, the light store is the map.
+                daylight.insert((origin.0 + px, origin.1 + py), *cell);
             }
         }
     }
@@ -9045,4 +9059,28 @@ pub fn relative_health(damage: i32, damage_max: i32) -> f64 {
         return 1.0;
     }
     1.0 - f64::from(damage) / f64::from(damage_max)
+}
+
+/// **The smallest square grid that holds every square with terrain**, and where its origin is.
+///
+/// A square that no mapgen wrote is not lit, not walked on and not drawn, so a grid laid out over the highest coordinate in the world spends its time on nothing.
+/// The side is the longer of the two spans: the sunlight cascade is a square grid, and a thin map is cheaper cast in a square box than not at all.
+#[must_use]
+fn square_box(codes: &BTreeMap<(i32, i32), u32>) -> Option<(i32, i32, usize)> {
+    let mut min_x = i32::MAX;
+    let mut min_y = i32::MAX;
+    let mut max_x = i32::MIN;
+    let mut max_y = i32::MIN;
+    for (x, y) in codes.keys() {
+        min_x = min_x.min(*x);
+        min_y = min_y.min(*y);
+        max_x = max_x.max(*x);
+        max_y = max_y.max(*y);
+    }
+    if min_x > max_x {
+        return None;
+    }
+    let wide = usize::try_from(max_x - min_x).ok()? + 1;
+    let tall = usize::try_from(max_y - min_y).ok()? + 1;
+    Some((min_x, min_y, wide.max(tall)))
 }

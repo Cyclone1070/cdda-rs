@@ -6063,6 +6063,12 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
     let prototypes = cdda_sim::singletons::prototypes(world);
     let symbols = prototypes.map(|prototypes| &prototypes.terrain);
     let furniture_symbols = prototypes.map(|prototypes| &prototypes.furniture);
+    // **The light is answered once for the window, not once per square**: the map's light map lives on one entity, and asking the store for it inside the loop below was
+    // a query per square - 289 of them for a radius of eight, which is where this function spent most of its time.
+    let light = cdda_sim::singletons::light(world);
+    // **The fields too**: the strongest field on a square is a question about the whole field set, and asking it per square made the window quadratic in the number of
+    // fields. One pass builds the same answer, and a tie goes to the later entity exactly as the per-square scan did.
+    let fields = strongest_fields(world);
     let mut rows = Vec::with_capacity(usize::try_from(radius * 2 + 1).unwrap_or(0));
     for dy in -radius..=radius {
         let mut line = String::new();
@@ -6086,7 +6092,6 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
             {
                 // **A square the light map has never heard of is dark**, once the map has been built at all - the cast records only what it lights, so an entry that is missing is a
                 // square nothing reaches. A world whose light was never cast (`rebuilds() == 0`) still draws, so a fixture does not have to know about light to use a window.
-                let light = cdda_sim::singletons::light(world);
                 if light.rebuilds() > 0 {
                     let brightest = light.at(x, y).map_or(0.0, |quarters| quarters.max());
                     if cdda_core_types::light::light_at(0.0, brightest)
@@ -6098,8 +6103,8 @@ pub fn look(world: &mut bevy_ecs::prelude::World, at: (i32, i32), radius: i32) -
                 }
             }
             // **A field is drawn over the trap and under the items** (`map::drawsq`), which is the reference's order for a square: ground, furniture, trap, field, items, creatures.
-            if let Some(field) = strongest_field(world, (x, y, 0)).and_then(|(id, intensity)| {
-                cdda_sim::field_registry::glyph_of(world, id, intensity)
+            if let Some(field) = fields.get(&(x, y, 0)).and_then(|(id, intensity)| {
+                cdda_sim::field_registry::glyph_of(world, *id, *intensity)
             }) {
                 line.push(field);
                 continue;
@@ -6259,21 +6264,33 @@ pub fn install_traps(world: &mut bevy_ecs::prelude::World) -> Option<usize> {
     Some(count)
 }
 
-/// **The field that draws on a square**, which is the strongest one there.
+/// **The strongest field on every square, in one pass.**
 ///
-/// Reference: `map::field_at` picks the field with the highest **intensity** among those present (`field.cpp:36-46`), and a square can carry several at once - smoke and fire - so a viewer
-/// that drew the first it found would draw smoke where fire burns.
+/// Reference: `map::field_at` picks the field with the highest **intensity** among those present (`field.cpp:36-46`), and the text window asks that question for every
+/// square it draws. Asked per square it walked the whole field set once per square; asked once it walks it once, and a tie still goes to the later entity because the
+/// comparison keeps what it has unless the new field is at least as strong.
 #[must_use]
-pub fn strongest_field(
+pub fn strongest_fields(
     world: &bevy_ecs::prelude::World,
-    square: (i32, i32, i32),
-) -> Option<(cdda_core_types::field::FieldId, i32)> {
-    let mut query = world.try_query::<(&cdda_sim::Position, &cdda_sim::Field)>()?;
-    query
-        .iter(world)
-        .filter(|(position, _)| (position.x, position.y, position.z) == square)
-        .map(|(_, field)| (field.id, field.entry.intensity()))
-        .max_by_key(|(_, intensity)| *intensity)
+) -> std::collections::BTreeMap<(i32, i32, i32), (cdda_core_types::field::FieldId, i32)> {
+    let mut found: std::collections::BTreeMap<
+        (i32, i32, i32),
+        (cdda_core_types::field::FieldId, i32),
+    > = std::collections::BTreeMap::new();
+    let Some(mut query) = world.try_query::<(&cdda_sim::Position, &cdda_sim::Field)>() else {
+        return found;
+    };
+    for (position, field) in query.iter(world) {
+        let square = (position.x, position.y, position.z);
+        let intensity = field.entry.intensity();
+        let replace = found
+            .get(&square)
+            .is_none_or(|(_, strongest)| intensity >= *strongest);
+        if replace {
+            found.insert(square, (field.id, intensity));
+        }
+    }
+    found
 }
 
 #[cfg(test)]
