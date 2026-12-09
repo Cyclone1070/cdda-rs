@@ -241,6 +241,7 @@ mod singletons;
 mod skill_level;
 mod sounds;
 mod spared_newborns;
+mod speed_enchantment;
 mod spell_add_trap;
 mod spell_bash;
 mod spell_cast_sound;

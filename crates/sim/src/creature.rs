@@ -96,17 +96,47 @@ pub fn set_speed(world: &mut World, entity: Entity, base: i32, bonus: i32) {
     }
 }
 
-/// What a creature's speed is now.
+/// What a creature's speed is now, with its `SPEED` enchantments on it.
+///
+/// Reference: `Character::update_speed` folds the enchantment into the bonus before anything reads `get_speed()` (`character.cpp:12508-12518`). The port asks at the point of use instead,
+/// so there is one number and no second place for a stale one to sit.
 #[must_use]
 pub fn speed_of(world: &World, entity: Entity) -> i32 {
-    world
-        .get::<Speed>(entity)
-        .map_or(0, |speed| speed_now(*speed))
+    let Some(speed) = world.get::<Speed>(entity) else {
+        return 0;
+    };
+    let (add, multiply) =
+        crate::mutations::enchantment_values_in(world, entity, "SPEED").unwrap_or((0.0, 0.0));
+    speed_with_enchantment(speed.base, speed.bonus, (add, multiply))
 }
 
-/// The speed a [`Speed`] adds up to: base plus bonus, in one place so the two callers cannot drift.
-fn speed_now(speed: Speed) -> i32 {
-    speed.base + speed.bonus
+/// **A creature's speed once its enchantments have had their say**, with the reference's penalty cap.
+///
+/// Reference: `Character::update_speed` (`character.cpp:12508-12518`):
+///
+/// - the enchantment runs on the **whole** speed, base plus every bonus already banked: `round( modify_value( SPEED, get_speed() ) )`;
+/// - what comes back is expressed as a bonus **relative to the base**, which is then clamped;
+/// - **the penalty is capped at three quarters of the base** - `static_cast<int>( -0.75 * base )`, truncated - so no stack of mutations can slow a body past a quarter of its own speed.
+///
+/// The cap is applied to the **bonus**, not to the total, which is why a body with a positive bonus of its own keeps it when the enchantment is crippling: its bonus is floored at the cap,
+/// and the base is added back whole.
+#[must_use]
+pub fn speed_with_enchantment(base: i32, bonus: i32, enchantment: (f64, f64)) -> i32 {
+    let (add, multiply) = enchantment;
+    let whole = f64::from(base + bonus);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference answers std::round( ... ) as an int"
+    )]
+    let scaled = crate::mutations::apply_enchantments(whole, add, multiply).round() as i32;
+    // **The enchantment's contribution, relative to the base** - the reference's `speed_bonus_with_enchant`, which is what the cap then judges.
+    let enchantment_bonus = scaled - base;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference's own static_cast<int>( -0.75 * base )"
+    )]
+    let lowest = (-0.75 * f64::from(base)) as i32;
+    base + enchantment_bonus.max(lowest)
 }
 
 /// Gives every creature the action points its speed earns for one turn.
@@ -118,7 +148,15 @@ pub fn bank_a_turn(world: &mut World) {
     let speeds: Vec<(Entity, i32)> = world
         .query::<(Entity, &Speed)>()
         .iter(world)
-        .map(|(entity, speed)| (entity, speed_now(*speed)))
+        .map(|(entity, speed)| (entity, speed.base, speed.bonus))
+        .collect::<Vec<_>>()
+        .into_iter()
+        // **A mutation's speed is the speed the turn banks** (`character.cpp:12508-12518`): the enchantment is asked here, where the creature's own bonuses are in hand.
+        .map(|(entity, base, bonus)| {
+            let (add, multiply) = crate::mutations::enchantment_values_in(world, entity, "SPEED")
+                .unwrap_or((0.0, 0.0));
+            (entity, speed_with_enchantment(base, bonus, (add, multiply)))
+        })
         .collect();
     let earned: Vec<(Entity, i32)> = speeds
         .into_iter()

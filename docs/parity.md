@@ -28789,3 +28789,25 @@ creature's part. The `REGEN_HP` half of `healing_rate_medicine` (`:6299-6329`) i
 | --- | --- | --- |
 | tests | 3,660 | 3,663 |
 | a survivor's healing | not ported at all | **the reference's two terms and its floor** |
+
+## A mutation changes how fast a body is (round 241)
+
+`Character::update_speed` (`character.cpp:12508-12518`) runs the enchantment on the **whole** speed - base plus every bonus already banked - converts the answer back to a bonus
+relative to the base, and then caps the penalty at three quarters of the base, so **no stack of mutations slows a body past a quarter of its own speed**. The `SPEED` figure is the
+divisor of every turn the game takes, and the port now banks the mutated speed: `speed_of` and `bank_a_turn` both ask the creature's pair.
+
+| case | speed |
+| --- | --- |
+| base 100, nothing | 100 |
+| base 100, `QUICK` (+0.1) | **110** |
+| base 100 plus a bonus of 20, `QUICK` | **132** - the enchantment sees the whole speed |
+| base 101, +0.11 | **112** - `std::round`, not a truncation |
+| base 100, -2.0 | **25** - the penalty cap |
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,663 | 3,668 |
+| `SPEED` | in the data, read by nobody | **the number every turn is measured in** |
+
+**Declared:** the reference's `update_speed` also folds in the martial-art speed bonus, the sunlight-dependent penalty and the bionic speed, none of which the port models; the
+enchantment term and its cap are what this round adds, and they are the ones with data.
