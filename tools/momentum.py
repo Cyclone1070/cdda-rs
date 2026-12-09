@@ -25,7 +25,10 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+# **The root is the repository the hook is running for, not the directory this file happens to sit in.**
+# The pre-push hook runs the *pushed commit's* copy of this file from a temporary directory, precisely so that a
+# doctored worktree copy cannot green a push; without this, that copy would ask git about /tmp and resolve nothing.
+ROOT = os.environ.get("CDDA_REPO_ROOT") or os.path.dirname(HERE)
 
 
 def git(*args):

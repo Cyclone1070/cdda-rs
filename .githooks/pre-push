@@ -16,6 +16,7 @@ case "$sha" in
     ;;
 esac
 if git show "$sha:tools/momentum.py" > "$tmp/momentum.py" 2>/dev/null; then
+    export CDDA_REPO_ROOT="$root"
     python3 "$tmp/momentum.py" hook < "$tmp/refs"
     exit $?
 fi
