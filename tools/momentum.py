@@ -91,9 +91,13 @@ def read_receipt(tree=""):
 def write_receipt(entry):
     """Records what the gate tested, under the tree it tested."""
     os.makedirs(os.path.dirname(receipt_path(entry.get("tree", ""))), exist_ok=True)
-    with open(receipt_path(entry.get("tree", "")), "w", encoding="utf-8") as handle:
-        json.dump(entry, handle, indent=2, sort_keys=True)
-        handle.write(chr(10))
+    body = json.dumps(entry, indent=2, sort_keys=True) + chr(10)
+    # **Both the tree's own file and the latest one.** The pre-push checker is read from origin/main, which may be an older
+    # schema than the local tool that just wrote the receipt: a push right after a receipt-schema change would otherwise be
+    # refused by the previous version of this very file, which is a deadlock nobody can push out of.
+    for path in (receipt_path(entry.get("tree", "")), receipt_path()):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(body)
     return entry
 
 
