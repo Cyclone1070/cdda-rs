@@ -28271,3 +28271,19 @@ excuses a character in a vehicle that floats, and the port has no in-step vehicl
 | --- | --- | --- |
 | tests | 3,598 | 3,602 |
 | the burn ratio | base + overburden | base + overburden + swimming |
+
+## What slows the breath back (round 214)
+
+The regen side of the stamina rule, from `stamina_regen_with_mouth_encumbrance` (`char_stamina_test.cpp:487-530`): `update_stamina` multiplies the recovery rate
+by `stamina_recovery_breathing_mod`, and the data defines that modifier as the **breathing limb score** - so what a character wears over their mouth is what
+decides how fast they get their wind back. Ten points of mouth encumbrance is `19 / (19 + 10/3)` = 0.85, and two thousand stamina over a hundred turns
+becomes seventeen hundred.
+
+This needed no new arithmetic: the limb-score machinery the port already had (`limb_score_with`, `encumb_adjusted_limb_value`) answered the question once the
+encumbrance stage had written what is worn. `regeneration::wind_back_for` reads the modifier from the store, and `recover_wind` goes through it - so the
+turn path and the test path are one path.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,602 | 3,604 |
+| the regen rate | base x winded | base x winded x breath |

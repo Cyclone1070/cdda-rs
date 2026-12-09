@@ -371,7 +371,7 @@ pub fn recover_wind(
     winded: bool,
     turns: i64,
 ) -> i32 {
-    let per_turn = wind_back_per_turn(base_rate_per_turn, winded);
+    let per_turn = wind_back_for(world, entity, base_rate_per_turn, winded, 1);
     #[allow(clippy::cast_precision_loss)]
     let total = (per_turn * turns as f64).ceil();
     #[allow(clippy::cast_possible_truncation)]
@@ -477,4 +477,38 @@ pub fn swimming_burn(world: &World, creature: Entity) -> i32 {
     )]
     let addition = addition as i32;
     addition
+}
+
+/// **How much wind comes back in a turn, with the breath that carries it.**
+///
+/// Reference: `Character::update_stamina` (`character.cpp:7040-7044`): `stamina_multiplier * std::max( 1.0f, effective_regen_rate * breathing )` - the winded multiplier
+/// first, then the base rate scaled by the breathing modifier and floored at one, so a mouth covered by a scarf still gets a breath back.
+#[must_use]
+pub fn wind_back_per_turn_with(base_rate_per_turn: f64, winded: bool, breathing: f64) -> f64 {
+    let multiplier: f64 = if winded { 0.1 } else { 1.0 };
+    let multiplier = multiplier.max(0.1);
+    multiplier * (base_rate_per_turn * breathing).max(1.0)
+}
+
+/// **[`wind_back_for`] over some turns, as the reference adds it**: `ceil( stamina_recovery * turns )`.
+#[must_use]
+pub fn wind_back_for(
+    world: &World,
+    creature: Entity,
+    base_rate_per_turn: f64,
+    winded: bool,
+    turns: i64,
+) -> f64 {
+    // **The breath is a fact about the character, read from the store** (`stamina_recovery_breathing_mod`, which is the breathing limb score): a character with no body
+    // installed breathes at one, which is the honest answer for a thing whose parts the port has never been told about.
+    let breathing = crate::character_modifiers::character_modifier(
+        world,
+        creature,
+        "stamina_recovery_breathing_mod",
+    )
+    .unwrap_or(1.0);
+    let per_turn = wind_back_per_turn_with(base_rate_per_turn, winded, breathing);
+    #[expect(clippy::cast_precision_loss, reason = "turns are a small count")]
+    let turns = turns as f64;
+    per_turn * turns
 }

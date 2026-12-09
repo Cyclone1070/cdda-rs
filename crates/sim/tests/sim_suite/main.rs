@@ -31,6 +31,7 @@ mod blast;
 mod body;
 mod body_from_content;
 mod bound_mod;
+mod breathing_regen;
 mod burn_bookkeeping;
 mod burn_products;
 mod butcher_finish;
