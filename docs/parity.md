@@ -28051,3 +28051,21 @@ The other three builtins still answer nothing and are listed by name, which is a
 **The test that matters is the doctored one.** Doubling `limb_footing_movecost_mod` nominator makes a whole body pay 133 for a
 hundred-point step; if the walk were still using the transcribed arithmetic it would pay 100 and the test would fail. Mutation-checked
 by forcing the data path off. The two encodings are also pinned to each other over the real dump, so the fallback cannot drift.
+
+## Walking, running, crouching, prone (round 167)
+
+A step had a body and a trait behind its price, and one thing missing: **how the survivor is moving**. The reference keeps a `move_mode_id`
+(`character.h:1247`) and multiplies the price by `1.0 / move_speed_mult` (`character.cpp:10530-10534`): walking one, running two, crouching half,
+prone a fifth. Four rows of `data/json/move_modes.json`, and the port had none of them.
+
+A new oracle dump (`--dump-move-modes`, the patch regenerated and verified) carries the four rows with their speed, noise, stamina and swim
+numbers; the store holds them as a table and a creature carries `Moving(id)` - an id, never a pointer, exactly as the reference stores it.
+
+| Mode | Price of a hundred-point step |
+| --- | --- |
+| walking | 100 |
+| running | 50 |
+| prone | 500 |
+
+Mutation-checked: ignoring the mode multiplier fails the test. **The stamina multiplier is in the dump and not yet spent** - burning seven
+times the wind for a run is the next rule to port, and its data is now where the rule can reach it.

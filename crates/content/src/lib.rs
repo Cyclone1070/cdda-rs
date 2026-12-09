@@ -58,6 +58,7 @@ pub mod mods;
 pub mod monster_groups;
 pub mod monsters;
 pub mod morale_types;
+pub mod move_modes;
 pub mod mutations;
 pub mod npc_classes;
 pub mod npc_templates;

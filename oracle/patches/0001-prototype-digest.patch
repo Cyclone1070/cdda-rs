@@ -381,11 +381,12 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-09 18:08:59
-@@ -0,0 +1,10402 @@
++++ oracle/src/src/harness.cpp	2026-12-09 20:09:41
+@@ -0,0 +1,10441 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "character_modifier.h"
++#include "move_mode.h"
 +#include "butchery.h"
 +#include "flag.h"
 +#include "martialarts.h"
@@ -10785,10 +10786,48 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}
 +
 +}  // namespace harness
++
++namespace harness
++{
++
++/// **Every movement mode the data declares**, with the numbers a step and a lungful of it cost.
++///
++/// Reference: `move_mode` (`src/move_mode.h:35-110`), loaded from `data/json/move_modes.json`. The four modes are walking, running, crouching and prone, and their numbers
++/// are what `run_cost_effects` multiplies a step by (`1.0 / move_speed_mult`, `character.cpp:10530-10534`): running halves the price of a square and burns seven times the
++/// stamina, crouching doubles the price and halves the noise. **These are data**, so the port reads them rather than transcribing four rows.
++void dump_move_modes( const std::string &path )
++{
++    FILE *out = std::fopen( path.c_str(), "w" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"move_modes\",\"version\":1,\"modes\":[" );
++    bool first = true;
++    for( const move_mode_id &id : move_modes_by_speed() ) {
++        const move_mode &mode = *id;
++        if( !first ) {
++            std::fprintf( out, "," );
++        }
++        first = false;
++        const char *kind = mode.type() == move_mode_type::RUNNING ? "running" :
++                           mode.type() == move_mode_type::CROUCHING ? "crouching" :
++                           mode.type() == move_mode_type::PRONE ? "prone" : "walking";
++        std::fprintf( out,
++                      "{\"id\":\"%s\",\"move_type\":\"%s\",\"move_speed_multiplier\":%g,\"sound_multiplier\":%g,\"stamina_multiplier\":%g,\"swim_speed_mod\":%d}",
++                      id.c_str(), kind, static_cast<double>( mode.move_speed_mult() ),
++                      static_cast<double>( mode.sound_mult() ), static_cast<double>( mode.stamina_mult() ),
++                      mode.swim_speed_mod() );
++    }
++    std::fprintf( out, "]}\n" );
++    std::fclose( out );
++}
++
++}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-09 18:15:08
-@@ -0,0 +1,464 @@
++++ oracle/src/src/harness.h	2026-12-09 20:09:26
+@@ -0,0 +1,467 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -11220,6 +11259,9 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +/// Every `character_mod` the data declares, with the terms its formula reads.
 +void dump_character_modifiers( const std::string &path );
 +
++/// Every movement mode the data declares, with the numbers a step and a lungful of it cost.
++void dump_move_modes( const std::string &path );
++
 +} // namespace harness
 +
 +#endif // CATA_SRC_HARNESS_H
@@ -11540,7 +11582,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-09 18:00:15
++++ oracle/src/src/main.cpp	2026-12-09 20:09:26
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11551,7 +11593,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,197 @@
+@@ -272,6 +275,198 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11734,6 +11776,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_walk;
 +    std::string dump_limb_scores;
 +    std::string dump_character_modifiers;
++    std::string dump_move_modes;
 +    std::string dump_limb_score_types;
 +    std::string dump_stamina;
 +    std::string dump_vehicle_drive;
@@ -11749,7 +11792,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +494,1740 @@
+@@ -300,6 +495,1750 @@
                  }
              },
              {
@@ -11999,6 +12042,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_stamina = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-move-modes", "<file>",
++                "Writes every movement mode, with its speed, noise and stamina numbers",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_move_modes = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13490,7 +13543,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2714,1107 @@
+@@ -786,6 +2725,1119 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -13819,6 +13872,18 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                exit_handler( 2 );
 +            }
 +            harness::dump_stamina( cli.dump_stamina );
++            exit_handler( 0 );
++        }
++
++        if( !cli.dump_move_modes.empty() ) {
++            std::string error;
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            if( !harness::start_headless_game( "harness-fixed", "", error ) ) {
++                std::fprintf( stderr, "harness: %s\n", error.c_str() );
++                exit_handler( 2 );
++            }
++            harness::dump_move_modes( cli.dump_move_modes );
 +            exit_handler( 0 );
 +        }
 +

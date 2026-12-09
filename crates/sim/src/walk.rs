@@ -66,8 +66,20 @@ pub struct LimbCost {
 /// step is the square's own number through the body's two factors. A creature with no [`LimbCost`] pays the square's number unchanged.
 #[must_use]
 pub fn price_of_step(world: &World, creature: Entity, combined: i32) -> i32 {
+    // **The mode a creature is moving in multiplies the price**, before the body does (`character.cpp:10530-10534`): running halves it, crouching doubles it
+    // and prone makes it five times. A creature in no mode is walking, whose multiplier is one.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a multiplier near one, kept in a float by the reference"
+    )]
+    let mode = crate::move_modes::cost_multiplier_of(world, creature) as f32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a square's combined cost is a small count of movement points"
+    )]
+    let in_mode = (f64::from(combined) * f64::from(mode)).round() as i32;
     let Some(limbs) = world.get::<LimbCost>(creature) else {
-        return combined;
+        return in_mode;
     };
     // **The blend is the data's when the data is installed**, which is the path the game runs: `limb_run_cost_modifier` is a builtin over two
     // modifier entries, and the port now answers it from the table. A world built by hand without the table keeps the transcribed arithmetic, and
@@ -91,7 +103,7 @@ pub fn price_of_step(world: &World, creature: Entity, combined: i32) -> i32 {
         clippy::cast_precision_loss,
         reason = "a square's combined cost is a small count of movement points"
     )]
-    let base = combined as f32;
+    let base = in_mode as f32;
     crate::run_cost::run_cost(
         base,
         blend,

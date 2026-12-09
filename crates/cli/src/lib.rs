@@ -1913,6 +1913,13 @@ fn install_the_tables(world: &mut World, outcome: &mut Outcome) {
             .failures
             .push("the limb score dump is not where the scenario expects it".to_owned()),
     }
+    // **How a survivor moves**, so a run costs half of what a walk does and a crawl five times.
+    match install_move_modes(world) {
+        Some(count) => parts.push(format!("{count} movement modes")),
+        None => outcome
+            .failures
+            .push("the movement mode dump is not where the scenario expects it".to_owned()),
+    }
     // **What a trait does to a number**, so a fleet survivor pays 85 for a step and everyone else pays 100.
     match install_mutations(world) {
         Some(count) => parts.push(format!("{count} mutations")),
@@ -6418,5 +6425,19 @@ pub fn install_mutations(world: &mut World) -> Option<usize> {
             |(table, _)| table,
         );
     cdda_sim::mutation_data::install(world, table, categories);
+    Some(count)
+}
+
+/// **The movement modes**, so a step knows whether it is walked, run, crouched or crawled.
+///
+/// Reference: `move_mode` (`src/move_mode.h:35-110`) from `data/json/move_modes.json`. Four rows, and their numbers are balance: running halves the price of a
+/// square and burns seven times the stamina, crouching doubles it and halves the noise.
+pub fn install_move_modes(world: &mut World) -> Option<usize> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let text = std::fs::read(root.join("move-modes.json")).ok()?;
+    let value = cdda_json::parse(&text).ok()?;
+    let modes = cdda_content::move_modes::load_dump(&value).ok()?;
+    let count = modes.len();
+    cdda_sim::move_modes::set_move_modes(world, &modes);
     Some(count)
 }
