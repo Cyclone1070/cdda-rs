@@ -2762,37 +2762,65 @@ mod tests {
 
     /// **A scripted walk replays cell for cell**, which is the P10 gate: the same seed, the same steps and the same window must draw the same characters, with no tolerance.
     ///
-    /// The baselines are committed files (`corpus/frames/<session>.txt`), recorded by `cdda-cli frames <session> --record` and compared by `cdda-cli qa`. The test asserts the two things a
-    /// baseline needs to be worth having: it has **frames in it**, and replaying it produces **none of the differences** the gate reports.
+    /// The baselines are committed files (`corpus/frames/<session>.txt`), recorded by `cdda-cli frames <session> --record` and compared by `cdda-cli qa`. The assertions are the two
+    /// things a baseline needs to be worth having: it has **frames in it**, and replaying it produces **none of the differences** the gate reports.
+    ///
+    /// **One test per session**, not one test over both: generating a world is what costs the time, and a single test that walked both sessions held five of the gate's six cores idle
+    /// for seven minutes while one of them worked. The assertions are the same ones, over the same committed baselines - only the scheduling changed.
+    fn replay(session: crate::frames::Session) -> usize {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../corpus/frames")
+            .join(format!("{}.txt", session.name));
+        let recorded = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("**the baseline is missing, so the gate has nothing to compare**: {error}")
+        });
+        let recorded = crate::frames::frames_of(&recorded);
+        assert_eq!(
+            recorded.len(),
+            session.turns,
+            "**every turn of `{}` was recorded**",
+            session.name
+        );
+        let differences =
+            crate::frames::differences(&recorded, &crate::frames::of_session(session));
+        assert!(
+            differences.is_empty(),
+            "**`{}` replays exactly**: {differences:#?}",
+            session.name
+        );
+        recorded.len()
+    }
+
+    /// The eastward walk, replayed against its committed baseline.
     #[test]
-    fn a_scripted_walk_replays_cell_for_cell() {
+    fn an_eastward_walk_replays_cell_for_cell() {
+        let drawn = replay(crate::frames::SESSIONS[0]);
+        assert_eq!(drawn, 4, "**four frames were drawn**");
+    }
+
+    /// The southward walk, replayed against its committed baseline.
+    #[test]
+    fn a_southward_walk_replays_cell_for_cell() {
+        let drawn = replay(crate::frames::SESSIONS[1]);
+        assert_eq!(drawn, 4, "**four frames were drawn**");
+    }
+
+    /// **Both baselines hold eight frames between them**, which is the aggregate the split tests no longer state by themselves.
+    ///
+    /// This reads the committed files and nothing else, so it costs milliseconds and still fails if a baseline is truncated.
+    #[test]
+    fn the_two_baselines_hold_eight_frames() {
         let mut total = 0;
         for session in crate::frames::SESSIONS {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../corpus/frames")
                 .join(format!("{}.txt", session.name));
-            let recorded = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-                panic!("**the baseline is missing, so the gate has nothing to compare**: {error}")
-            });
-            let recorded = crate::frames::frames_of(&recorded);
-            assert_eq!(
-                recorded.len(),
-                session.turns,
-                "**every turn of `{}` was recorded**",
-                session.name
-            );
-            let differences =
-                crate::frames::differences(&recorded, &crate::frames::of_session(session));
-            assert!(
-                differences.is_empty(),
-                "**`{}` replays exactly**: {differences:#?}",
-                session.name
-            );
-            total += recorded.len();
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("**the baseline is missing**: {error}"));
+            total += crate::frames::frames_of(&text).len();
         }
         assert_eq!(total, 8, "**two sessions, four frames each**");
     }
-
     /// **A room is seen and dim, and the level grid is where that shows**, which is the renderer gap round 533 named: the characters for an interior square are the same at noon and at
     /// midnight, so the level grid must carry the difference - a `l` (low) or `B` (bright) somewhere in the window, and the two answers must not be all-dots.
     #[test]

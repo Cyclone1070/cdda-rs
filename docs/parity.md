@@ -28154,3 +28154,22 @@ reads `kill_chance` or, when resisted, `red_kill_chance` (`effect.cpp:1634-1645`
 The die comes from the store's roll source, so a test that installs a seed can say what the answer is. Mutation-checked by reading the
 resist as false, which kills both creatures. **Still not ported in that block**: `resist_traits` is read but no test exercises a trait rather
 than an effect, and the death message and the death event are not carried - the port kills the body and says nothing about it.
+
+## The slow test was split, and the gate did not get faster (round 173)
+
+The full gate measured 535.8 s, of which **one test was 441.3 s**: `a_scripted_walk_replays_cell_for_cell` walked both baselines in one case. It was
+split into one test per session plus a cheap file-reading test for the aggregate, on the prediction that the suite would fall to about three minutes.
+
+**It did not.** The gate after the split is 543.8 s - five seconds *slower*, inside the noise. Each half costs 191 s and they run at once, but the core
+the old giant test was monopolising went to the other eleven world-generation cases, which then stretched to fill it.
+
+| Suite | Wall | The one test |
+| --- | --- | --- |
+| before | 535.8 s | 441.3 s, both sessions |
+| after | 543.8 s | 191.2 s + 191.5 s, in parallel |
+
+The split is kept anyway, and the reason is not speed: a red gate now names **which** baseline broke, and each half answers in three minutes instead of
+seven. But the lesson is the one worth writing down - **the suite is throughput-bound, not latency-bound**. Twelve tests each generate a world, the box
+has six cores, and no amount of splitting one of them moves the wall. Cutting the gate now means cutting the work: the world a test plays in is generated
+again by every case that needs one, and sharing it would mean a cache outside the store - which the architecture forbids and which is therefore a
+decision, not a cleanup.

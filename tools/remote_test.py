@@ -254,7 +254,8 @@ SLOW_MODULES = ("eoc_programs",)
 SLOW_CASES = (
     "a_house_is_furnished",
     "a_scripted_walk_keeps_its_pictures",
-    "a_scripted_walk_replays_cell_for_cell",
+    "an_eastward_walk_replays_cell_for_cell",
+    "a_southward_walk_replays_cell_for_cell",
     "every_scenario_in_the_repository_passes",
     "the_player_can_see_the_world",
     "the_same_seed_replays_to_the_same_digest",
