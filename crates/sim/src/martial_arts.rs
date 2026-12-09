@@ -403,8 +403,13 @@ pub struct Buff {
     /// The skill levels it needs, by skill id (`min_skill`). **A stance gated at three points of unarmed is worth nothing at two**, which is the reference requirement
     /// `ma_requirements::min_skill` and the half of it the port first forgot.
     pub min_skill: Vec<(String, i32)>,
-    /// The numbers it states, resolved against the creature only when they are asked for.
-    pub bonuses: Vec<cdda_content::martial_arts::Bonus>,
+    /// The flat numbers it states, resolved against the creature only when they are asked for.
+    ///
+    /// **Flat and mult are kept apart on purpose**: the reference has two accessors (`get_flat` and `get_mult`) and they are different arithmetic - one adds, the other multiplies.
+    /// A single list let a multiplier be read as a bonus, which the damage test caught when the scorpion's x1.15 answered as +1.15.
+    pub flat: Vec<cdda_content::martial_arts::Bonus>,
+    /// The multipliers it states, which `mult_of` multiplies together.
+    pub mult: Vec<cdda_content::martial_arts::Bonus>,
 }
 
 /// Whether a creature has the skill levels a stance asks for.
@@ -520,7 +525,7 @@ pub fn flat_bonus(
         .iter()
         .filter(|buff| applies(&buff.requirement, hands, &borrowed))
         .filter(|buff| skills_meet(world, creature, &buff.min_skill))
-        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.bonuses), stat))
+        .map(|buff| flat_of(&bonuses_of(world, creature, &buff.flat), stat))
         .sum()
 }
 
@@ -553,6 +558,57 @@ pub fn hit_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::
 #[must_use]
 pub fn dodge_bonus(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> f64 {
     flat_bonus(world, creature, "dodge")
+}
+
+/// **The flat damage a creature's stance adds to one damage type.**
+///
+/// Reference: `Character::mabuff_damage_bonus( type )` (`martialarts.cpp:1936-1942`), which adds `intensity * damage_bonus( type )` over the active buffs and answers an `int`. The data
+/// states these as scaled figures - the crane's bash is `0.75 * dexterity - 0.75 * strength` - so the answer is a float here and the blow truncates where the reference does.
+#[must_use]
+pub fn damage_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    kind: &str,
+) -> f64 {
+    flat_bonus(world, creature, &format!("damage/{kind}"))
+}
+
+/// **The damage multiplier a creature's stance gives one damage type.**
+///
+/// Reference: `Character::mabuff_damage_mult( type )` (`martialarts.cpp:1925-1935`): starting at one, each buff multiplies `intensity * ( mult - 1 ) + 1` in - which the reference's own
+/// comment explains, **two 20% buffs make 1.4 and not 2.4**. A static buff's intensity is one, so the product of the data's mults is the answer.
+#[must_use]
+pub fn damage_mult(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    kind: &str,
+) -> f64 {
+    let Some(practising) = world
+        .get::<Practising>(creature)
+        .map(|style| style.style.clone())
+    else {
+        return 1.0;
+    };
+    let held = world
+        .get::<crate::creature::Wielding>(creature)
+        .map(|wielded| wielded.0);
+    let categories = held.map_or_else(Vec::new, |kind| {
+        crate::item_registry::categories_peek(world, kind)
+    });
+    let borrowed: Vec<&str> = categories.iter().map(String::as_str).collect();
+    let hands = if held.is_some() {
+        Hands::Weapon("a weapon")
+    } else {
+        Hands::Empty
+    };
+    let key = format!("damage/{kind}");
+    practising
+        .buffs
+        .iter()
+        .filter(|buff| applies(&buff.requirement, hands, &borrowed))
+        .filter(|buff| skills_meet(world, creature, &buff.min_skill))
+        .map(|buff| mult_of(&bonuses_of(world, creature, &buff.mult), &key))
+        .product()
 }
 
 /// Which limb a stance would block with.
@@ -962,13 +1018,8 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     weapon_categories: buff.weapon_categories.clone(),
                 },
                 min_skill: buff.min_skill.clone(),
-                bonuses: buff
-                    .bonuses
-                    .flat
-                    .iter()
-                    .chain(buff.bonuses.mult.iter())
-                    .cloned()
-                    .collect(),
+                flat: buff.bonuses.flat.clone(),
+                mult: buff.bonuses.mult.clone(),
             })
             .collect(),
         techniques: style

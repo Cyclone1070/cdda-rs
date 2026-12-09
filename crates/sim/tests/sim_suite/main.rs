@@ -64,6 +64,7 @@ mod craft_time;
 mod crafting;
 mod creature_fight;
 mod creatures;
+mod damage_buff;
 mod death;
 mod degradation;
 mod dialogue_conditions;

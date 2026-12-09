@@ -28489,3 +28489,24 @@ creature, stat )` door rather than a fourth copy of the requirement gate.
 | --- | --- | --- |
 | tests | 3,627 | 3,629 |
 | dodge | base only | **base and the stance** |
+
+## A stance sharpens the blow (round 227)
+
+`Character::mabuff_damage_bonus( type )` (`martialarts.cpp:1936-1942`) adds a flat figure per damage type and `Character::mabuff_damage_mult( type )` (`:1925-1935`) **multiplies**
+one, each as `intensity * ( mult - 1 ) + 1` so that two 20% buffs make 1.4 and not 2.4. The port adds both to the blow `Character::melee_attack_abstract` sharpens
+(`melee.cpp:625-660`), flat first and the multiplier after, per type.
+
+The data states both shapes: the crane's bash is `0.75 * dexterity - 0.75 * strength` (1.5 for a body of ten and eight) and the scorpion multiplies all three types by 1.15.
+
+**This round found a real defect in a rule written three rounds ago.** The port kept a buff's flat and mult numbers in **one list**, so `flat_of` read a multiplier as a bonus -
+the scorpion's x1.15 answered as +1.15. It had been invisible because every stat used until now (critical chance, accuracy, block effectiveness, block, dodge) has no multiplier in
+the data. The two lists are now separate, which is what the reference's two accessors always said they were.
+
+**A second finding is the data's own shape:** every style that states a damage figure is **unarmed-only**, so a club in the hand carries none of them. That is the requirement
+gate, and the test asserts the absence rather than the bonus.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,629 | 3,632 |
+| a stance's damage | stated in the data, read by nobody | **flat and multiplied in the blow** |
+| flat and mult | one list, so a multiplier was a bonus | two lists |

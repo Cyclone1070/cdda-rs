@@ -3623,16 +3623,27 @@ pub fn blow_from_what_the_character_holds(world: &World, holder: Entity) -> crat
             + crate::melee::hit_weapon_tenths(weapon_level, melee_level, to_hit)
             // **The stance steadies the hand** (`melee.cpp:383`, `mabuff_tohit_bonus`): the buffs answer hit points, and this card keeps tenths.
             + tenths(crate::martial_arts::hit_bonus(world, holder)),
+        // Reference: `Character::melee_attack_abstract` sharpens the blow by the stance before it is dealt (`melee.cpp:625-660`) - the flat figure added and then the multiplier,
+        // per damage type, because the data states them per type. A stance that states nothing for a type leaves it exactly as the weapon made it.
         #[allow(clippy::cast_possible_truncation)]
         fixed: crate::melee::Damage {
-            bash: whole(bash),
-            cut: whole(cut),
-            stab: whole(stab),
+            bash: whole(with_stance(world, holder, "bash", bash)),
+            cut: whole(with_stance(world, holder, "cut", cut)),
+            stab: whole(with_stance(world, holder, "stab", stab)),
             penetration: 0,
         },
         dice: 0,
         sides: 0,
     }
+}
+
+/// One damage type of a blow after the character's stance has had it: **the flat figure first, then the multiplier**.
+///
+/// Reference: `Character::melee_attack_abstract` (`melee.cpp:625-660`) calls `damage_instance::add_damage( dt, mabuff_damage_bonus( dt ) )` and then multiplies the unit by
+/// `mabuff_damage_mult( dt )`; the order is the reference's, and the port's blow truncates to whole points where the reference keeps a float until armour.
+fn with_stance(world: &World, holder: Entity, kind: &str, base: f64) -> f64 {
+    (base + crate::martial_arts::damage_bonus(world, holder, kind))
+        * crate::martial_arts::damage_mult(world, holder, kind)
 }
 
 /// A hit-point bonus as the tenths the blow is kept in.
