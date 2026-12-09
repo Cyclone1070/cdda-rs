@@ -4365,12 +4365,19 @@ pub fn defence_of(world: &World, entity: Entity) -> crate::melee::Defence {
             // **The product is floored at zero**, which is the reference's own `std::max( 0.0, ret )` (`melee.cpp:1229-1231`).
             crate::limbs::reaction_score(&scores)
         };
-        // Reference: `melee.cpp:1233-1235` multiplies the dodge by the **balance, legs and feet** figure, which is one for a whole body and falls as those limbs are hurt.
-        let limb_dodge = crate::limbs::limb_dodge_modifier(
-            limb_score(world, entity, "balance"),
-            limb_score(world, entity, "move_speed"),
-            limb_score(world, entity, "footing"),
-        );
+        // Reference: `melee.cpp:1233-1235` multiplies the dodge by `character_modifier_limb_dodge_mod`, whose arithmetic is the data's
+        // (`character_modifiers.json`: `balance ^ 1.5 * move_speed * footing`, floored at zero). **The data is asked when it is installed**,
+        // which is the path the game runs; a world built by hand without the table falls back to the same formula as transcribed code, and
+        // `the_transcribed_dodge_modifier_is_the_data_one` proves the two agree on the real dump so the fallback cannot drift.
+        let limb_dodge =
+            crate::character_modifiers::character_modifier(world, entity, "limb_dodge_mod")
+                .unwrap_or_else(|| {
+                    crate::limbs::limb_dodge_modifier(
+                        limb_score(world, entity, "balance"),
+                        limb_score(world, entity, "move_speed"),
+                        limb_score(world, entity, "footing"),
+                    )
+                });
         // Reference: the dodge is divided by the body-size ratio last of all (`melee.cpp:1237-1238`), so a bigger target keeps less of it.
         let size = world
             .get::<SizeComparedToHuman>(entity)

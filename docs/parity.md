@@ -28015,3 +28015,22 @@ stage asks what a creature enchants a stat by, and the price of a flat step is t
 
 Mutation-checked: ignoring the enchantment fails the fleet case. **A trait now costs something the turn can measure**, and the table that
 proves it is the game own data rather than a constant.
+
+## The dodge reads the data (round 165)
+
+Round 162 brought the character modifiers into the store and round 163 and 164 read them from the turn. The dodge was the last rule
+with a **transcribed** copy of one: `limbs::limb_dodge_modifier` is the data formula in code - `balance ^ 1.5 * move_speed * footing`,
+floored at zero - and a comment saying so is not the same as reading it.
+
+The dodge now asks the table when it is installed, which is the path the game runs, and falls back to the transcribed formula only for a
+world built by hand without the data. **Two encodings of one rule are a debt**, so the fallback is pinned to the data by a test over the real
+dump: every combination of balance and speed must answer the same from both, and a drifted table fails it.
+
+| Case | Dodge |
+| --- | --- |
+| ten points, whole body | 10 |
+| ten points, balance at half | 4 (the data 1.5 exponent) |
+| the same, with the table doctored to a 2.0 exponent | 3 |
+
+The third row is the one that matters: it fails if the dodge is answered by the fallback instead of the data, which the first two rows
+cannot tell apart. Mutation-checked by forcing the data path off.

@@ -112,3 +112,78 @@ fn a_builtin_is_declared() {
         "**the list names it**: {builtins:?}"
     );
 }
+
+/// **The transcribed dodge modifier and the data's are the same function**, over the real dump.
+///
+/// Reference: `character_modifier_limb_dodge_mod` is `{ "limb_score": [["balance", 1.5], "move_speed", "footing"], "limb_score_op": "x", "min": 0.0 }`
+/// (`data/json/character_modifiers.json`), and `limbs::limb_dodge_modifier` is the same arithmetic as code - the fallback a hand-built world
+/// uses when the table is not installed. **A fallback that answers differently is a second rule**, so this pins them together for a grid of bodies.
+#[test]
+fn the_transcribed_dodge_modifier_is_the_data_one() {
+    let mut world = bevy_ecs::world::World::new();
+    let all = modifiers();
+    set_character_modifiers(&mut world, &all);
+    for balance in [1.0_f32, 0.75, 0.5, 0.25] {
+        for speed in [1.0_f32, 0.5] {
+            let survivor = survivor_with(
+                &mut world,
+                &[
+                    ("balance", balance),
+                    ("move_speed", speed),
+                    ("footing", 1.0),
+                ],
+            );
+            let from_data = character_modifier(&world, survivor, "limb_dodge_mod")
+                .expect("a rule, not a builtin");
+            let from_code =
+                cdda_sim::limbs::limb_dodge_modifier(f64::from(balance), f64::from(speed), 1.0);
+            assert!(
+                (from_data - from_code).abs() < 1e-6,
+                "**balance {balance} at speed {speed}: data {from_data}, code {from_code}**"
+            );
+        }
+    }
+}
+
+/// **A survivor off balance dodges worse, through the data's own modifier** - and the number it produces is the table's, not the code's.
+///
+/// Reference: `Character::get_dodge` multiplies by `get_modifier( character_modifier_limb_dodge_mod )` (`melee.cpp:1233-1235`). The dump says `balance` carries an
+/// exponent of **1.5**; this test installs the same entry with **2.0** and requires the dodge to follow the table, which is the only way to know the data path is
+/// the one running rather than the transcribed fallback that answers the same numbers when the data is missing.
+#[test]
+fn a_survivor_off_balance_dodges_worse_through_the_data() {
+    use cdda_sim::creature::defence_of;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/character-modifiers.json");
+    let Ok(text) = std::fs::read(&path) else {
+        return;
+    };
+    let value = cdda_json::parse(&text).expect("valid json");
+    let mut all = cdda_content::character_modifiers::load_dump(&value).expect("a modifiers array");
+    // **The table, doctored**: the same entry with the balance exponent at two, so a dodge that follows the data answers a quarter rather than
+    // the 0.354 the game's own 1.5 gives. A dodge that follows the transcribed fallback answers four either way and fails here.
+    for modifier in &mut all {
+        if modifier.id == "limb_dodge_mod" {
+            modifier.limb_scores[0].1 = 2.0;
+        }
+    }
+    let mut world = bevy_ecs::world::World::new();
+    set_character_modifiers(&mut world, &all);
+    let survivor = survivor_with(
+        &mut world,
+        &[
+            ("balance", 0.5),
+            ("move_speed", 1.0),
+            ("footing", 1.0),
+            ("reaction", 1.0),
+        ],
+    );
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Dodge { points: 10 });
+    assert_eq!(
+        defence_of(&world, survivor).dodge,
+        3,
+        "**half squared is a quarter, so ten points of dodge is three**"
+    );
+}
