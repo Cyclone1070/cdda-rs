@@ -118,6 +118,7 @@ mod fire_vent;
 mod flags;
 mod focus;
 mod food_summary;
+mod footstep_noise;
 mod foreach;
 mod forest_chunk;
 mod forest_mapgen;

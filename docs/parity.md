@@ -28905,3 +28905,28 @@ shortcut asking merely *whether* the effect was worn passed the mutation check -
 | --- | --- | --- |
 | tests | 3,676 | 3,680 |
 | `HEARING_MULT` | a multiplier with no consumer | **the reach of every sound a character hears** |
+
+## How loud a body walks (round 246)
+
+Character::footstep_noise (character.cpp:2296-2337): a walking body makes **six**, a stealthy one **three**, the movement mode scales it, an **unmounted** body runs it through
+calculate_by_enchantment( volume, FOOTSTEP_NOISE ), and the answer is std::round( volume ). A mounted rider mount overrides the figure entirely, which is the caller business here
+because a mount is its own creature.
+
+| body, walking | noise |
+| --- | --- |
+| plain | **6** |
+| plain, sneaking | **3** |
+| LIGHTSTEP, minus six tenths | **2** - four tenths of six is two point four |
+| CLUMSY, plus seven tenths | **10** - one and seven tenths of six is ten point two |
+| SMALL2, minus one | **0** |
+| plain at a mode multiplier of 1.5 | 9 |
+| LIGHTSTEP at 1.5 | **4** - three point six, rounded **up** |
+
+**The port has never made a footstep sound at all**, so this is the rule and its numbers; sounds::make_sound is what a caller will use to emit it, and the emission itself is the
+next brick rather than a claim here. The order matters and is the reference order: the **mode** scales the step first, the **trait** second, so a fast sneaking body is scaled twice.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,680 | 3,684 |
+| FOOTSTEP_NOISE | in the data, read by nobody | **the loudest thing a walking body does** |
+| footsteps | no rule at all | the volume rule, with emission named as the next brick |

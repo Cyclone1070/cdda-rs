@@ -96,6 +96,33 @@ pub fn set_speed(world: &mut World, entity: Entity, base: i32, bonus: i32) {
     }
 }
 
+/// **How loud a creature's footsteps are**, which is the sound the monsters walk towards.
+///
+/// Reference: `Character::footstep_noise` (`character.cpp:2296-2337`): a walking body makes **six**, a stealthy one **three**, the movement mode scales it, and an **unmounted** body then runs
+/// it through `calculate_by_enchantment( volume, FOOTSTEP_NOISE )` - a mounted rider's mount overrides the figure entirely, which the caller owns because a mount is its own creature here.
+/// The answer is `std::round( volume )`, so four tenths of six is two and not two point four.
+///
+/// The movement mode arrives as its sound multiplier rather than as a mode, because the port's modes are data and the multiplier is the number this rule needs.
+#[must_use]
+pub fn footstep_noise_of(
+    world: &World,
+    entity: Entity,
+    stealthy: bool,
+    mode_sound_multiplier: f64,
+) -> i32 {
+    let mut volume = if stealthy { 3.0 } else { 6.0 };
+    volume *= mode_sound_multiplier;
+    let (add, multiply) = crate::mutations::enchantment_values_in(world, entity, "FOOTSTEP_NOISE")
+        .unwrap_or((0.0, 0.0));
+    volume = crate::mutations::apply_enchantments(volume, add, multiply);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference rounds the volume to a whole number of sound points and stores it as an int"
+    )]
+    {
+        volume.round() as i32
+    }
+}
 /// **Whether a creature hears a sound**: a volume against a distance, through its ears and its deafness.
 ///
 /// Reference: `Character::can_hear` (`character.cpp:10858-10871`): `( volume - weather_attn ) * hearing_ability() >= rl_dist( source )`, and `is_deaf` short-circuits it. `is_deaf`
