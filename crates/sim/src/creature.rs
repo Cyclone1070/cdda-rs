@@ -123,6 +123,34 @@ pub fn footstep_noise_of(
         volume.round() as i32
     }
 }
+/// **Makes the sound of a creature's own footsteps**, if it makes any at all.
+///
+/// Reference: `Character::make_footstep_noise` (`character.cpp:2344-2360`): a volume of zero or less returns **before** the sound is made, and otherwise
+/// `sounds::sound( pos, volume, sound_t::movement, _( "footsteps" ), true, ... )` - the `true` is *provocative*, so a step awakens the sleeping and pulls the wandering.
+/// A hallucination makes none, which the caller owns: the port has no hallucination flag on a creature yet, and it is named in parity rather than guessed at.
+///
+/// Answers the sound it made, which is what a caller that wants to follow it needs.
+pub fn make_footstep_noise(
+    world: &mut World,
+    entity: Entity,
+    stealthy: bool,
+    mode_sound_multiplier: f64,
+) -> Option<Entity> {
+    let volume = footstep_noise_of(world, entity, stealthy, mode_sound_multiplier);
+    if volume <= 0 {
+        return None;
+    }
+    let place = world.get::<crate::Position>(entity)?;
+    // **A step is provocative whatever its volume** (`character.cpp:2357`): the reference passes `true` explicitly, which is why the movement category, not being in the provocative table,
+    // does not make footsteps the one sound monsters ignore.
+    crate::sounds::make_a_sound_that_provokes(
+        world,
+        (place.x, place.y, place.z),
+        volume,
+        "footsteps",
+        crate::sounds::SoundCategory::Movement,
+    )
+}
 /// **Whether a creature hears a sound**: a volume against a distance, through its ears and its deafness.
 ///
 /// Reference: `Character::can_hear` (`character.cpp:10858-10871`): `( volume - weather_attn ) * hearing_ability() >= rl_dist( source )`, and `is_deaf` short-circuits it. `is_deaf`

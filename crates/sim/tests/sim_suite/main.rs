@@ -119,6 +119,7 @@ mod flags;
 mod focus;
 mod food_summary;
 mod footstep_noise;
+mod footstep_sound;
 mod foreach;
 mod forest_chunk;
 mod forest_mapgen;

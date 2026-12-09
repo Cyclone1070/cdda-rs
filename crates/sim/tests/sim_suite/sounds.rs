@@ -70,6 +70,7 @@ fn a_sound_is_louder_the_closer_you_stand_and_ends_with_the_turn() {
         volume: 10,
         category: sounds::SoundCategory::Combat,
         description: "bang!".to_owned(),
+        provocative: false,
     };
     assert_eq!(sounds::volume_at(&sound, (0, 0, 0)), 10, "at the source");
     assert_eq!(
@@ -157,7 +158,9 @@ fn a_sound_is_provocative_by_its_kind_or_its_loudness() {
     let mut dice = Rolls::new(77);
     // Loudness alone: a combat sound of ten never beats a roll around thirty, and one of sixty always does.
     let quiet = (0..200)
-        .filter(|_| heard_as_provocative(SoundCategory::Combat, 10, &mut dice))
+        .filter(|_| {
+            heard_as_provocative(sounds::is_provocative(SoundCategory::Combat), 10, &mut dice)
+        })
         .count();
     assert_eq!(
         quiet, 0,
@@ -165,7 +168,9 @@ fn a_sound_is_provocative_by_its_kind_or_its_loudness() {
     );
     let mut dice = Rolls::new(77);
     let loud = (0..200)
-        .filter(|_| heard_as_provocative(SoundCategory::Combat, 60, &mut dice))
+        .filter(|_| {
+            heard_as_provocative(sounds::is_provocative(SoundCategory::Combat), 60, &mut dice)
+        })
         .count();
     assert!(
         loud > 190,
@@ -176,18 +181,24 @@ fn a_sound_is_provocative_by_its_kind_or_its_loudness() {
     let mut dice = Rolls::new(77);
     for _ in 0..100 {
         assert!(
-            heard_as_provocative(SoundCategory::Speech, 1, &mut dice),
+            heard_as_provocative(sounds::is_provocative(SoundCategory::Speech), 1, &mut dice),
             "somebody talking is always worth a look"
         );
         assert!(
-            heard_as_provocative(SoundCategory::Order, 1, &mut dice),
+            heard_as_provocative(sounds::is_provocative(SoundCategory::Order), 1, &mut dice),
             "and an order more so"
         );
     }
     // And the famous line: a hundred and fifty-four squares of gunshot is provocative because it is loud, not because it is violent.
     let mut dice = Rolls::new(77);
     let shot = (0..200)
-        .filter(|_| heard_as_provocative(SoundCategory::Combat, 154, &mut dice))
+        .filter(|_| {
+            heard_as_provocative(
+                sounds::is_provocative(SoundCategory::Combat),
+                154,
+                &mut dice,
+            )
+        })
         .count();
     assert_eq!(
         shot, 200,

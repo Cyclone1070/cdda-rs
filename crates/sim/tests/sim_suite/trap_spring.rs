@@ -1291,6 +1291,7 @@ fn a_humming_trap_says_how_loud_it_is() {
                 volume: 0,
                 category: cdda_sim::sounds::SoundCategory::Activity,
                 description: String::new(),
+                provocative: false,
             });
         heard.push(line);
     }

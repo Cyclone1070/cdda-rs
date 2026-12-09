@@ -155,7 +155,7 @@ pub fn hear_sounds(world: &mut World) -> usize {
             // Reference: `provocative || volume >= normal_roll( 30, 5 )` (`monster.cpp:3939`) - the loudness half is drawn here, once per sound heard.
             let mut dice = crate::singletons::take_rolls(world);
             let provocative = dice.as_mut().is_some_and(|rolls| {
-                crate::sounds::heard_as_provocative(sound.category, volume, rolls)
+                crate::sounds::heard_as_provocative(sound.provocative, volume, rolls)
             });
             if let Some(rolls) = dice {
                 crate::singletons::put_rolls(world, rolls);

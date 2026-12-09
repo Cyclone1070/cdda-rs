@@ -28930,3 +28930,30 @@ next brick rather than a claim here. The order matters and is the reference orde
 | tests | 3,680 | 3,684 |
 | FOOTSTEP_NOISE | in the data, read by nobody | **the loudest thing a walking body does** |
 | footsteps | no rule at all | the volume rule, with emission named as the next brick |
+
+## A step is heard, and a step provokes (round 247)
+
+`Character::make_footstep_noise` (`character.cpp:2344-2360`) returns before the sound when the volume is not positive, and otherwise calls `sounds::sound` with the movement category, the
+description `footsteps`, and **`provocative` true**. The loop the last three rounds built now closes: `footstep_noise_of` gives the volume, `make_footstep_noise` makes the sound, `hear_sounds`
+gives the monster its goal.
+
+**And the fifth argument exposed a hole.** The reference sound event carries a provocative flag of its own, and the port was deriving it from the category at the earshot check. Movement is
+not in the provocative table, so a footstep passed explicitly-true in the reference would have been merely-background in the port - the one sound that could not pull a wandering monster.
+`Sound` now carries `provocative`, the emitter sets it from the category by default, `make_a_sound_that_provokes` forces it, and `heard_as_provocative` ORs the flag with the loudness roll
+exactly as `monster.cpp:3939` does.
+
+| what | result |
+| --- | --- |
+| a walk | one sound, volume 6, at the body square, saying footsteps |
+| a mode multiplier of zero | **no sound at all**, not a silent one |
+| a monster five squares away | **wanders to it** |
+| a monster six squares away | does not - volume minus distance is not positive |
+| a sneak of three | **provocative anyway**, because the reference says so |
+
+**Declared:** the hallucination guard is not ported (no hallucination flag exists here), and the mounted branch is the caller's because a mount is its own creature.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,684 | 3,688 |
+| footsteps | a volume rule with no emitter | **a sound the monsters walk towards** |
+| `Sound` | no provocative flag | **the reference event's flag, set by the emitter and read by the earshot check** |

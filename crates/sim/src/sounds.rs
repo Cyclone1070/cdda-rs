@@ -72,6 +72,12 @@ pub struct Sound {
     /// What it sounded like: `bang!`, `Thunk!`, `whizz!` - the reference's `sound_event::description`, which its own comment calls **"not an optional parameter"**
     /// (`sounds.cpp:326-329`). A QA run and a player both read this line, so a port that dropped it could not say what was heard.
     pub description: String,
+    /// Whether the sound is worth investigating **whatever its volume**: the reference's `sound_event::provocative`, which `sounds::sound` sets from the event or from the category and
+    /// `monster::hear_sound`'s `tmp_provocative = provocative || volume >= normal_roll( 30, 5 )` ORs with the loudness roll (`monster.cpp:3939`).
+    ///
+    /// **It is carried on the sound and not derived at the earshot check**, because a footstep passes the flag explicitly: `make_footstep_noise` calls `sounds::sound( ..., true, ... )` with the
+    /// movement category, which the category table alone would not make provocative (`character.cpp:2357`).
+    pub provocative: bool,
 }
 
 /// Makes a sound, and answers the entity holding it.
@@ -121,9 +127,29 @@ pub fn make_a_sound_of_kind(
                 volume,
                 category,
                 description: description.to_owned(),
+                // The reference's default when an event does not state one (`sounds::sound`'s `provocative` argument defaults to false, and the category decides the rest).
+                provocative: is_provocative(category),
             })
             .id(),
     )
+}
+
+/// Makes a sound the world **always** finds worth investigating, whatever its volume and its category.
+///
+/// Reference: `sounds::sound`'s fifth argument, which `Character::make_footstep_noise` passes as `true` (`character.cpp:2357`) - so a footstep pulls the wandering and awakens the sleeping even
+/// though movement is not in the provocative category table.
+pub fn make_a_sound_that_provokes(
+    world: &mut World,
+    position: (i32, i32, i32),
+    volume: i32,
+    description: &str,
+    category: SoundCategory,
+) -> Option<Entity> {
+    let sound = make_a_sound_of_kind(world, position, volume, description, category)?;
+    if let Some(mut made) = world.get_mut::<Sound>(sound) {
+        made.provocative = true;
+    }
+    Some(sound)
 }
 
 /// Every sound made this turn, in the order the store holds them.
@@ -164,10 +190,10 @@ pub fn clear(world: &mut World) {
 /// ignoring exactly the sounds the game is famous for.
 #[must_use]
 pub fn heard_as_provocative(
-    category: SoundCategory,
+    provocative: bool,
     volume: i32,
     dice: &mut cdda_core_types::rng::Rolls,
 ) -> bool {
     let loud_enough = f64::from(volume) >= dice.normal_roll(30.0, 5.0);
-    is_provocative(category) || loud_enough
+    provocative || loud_enough
 }
