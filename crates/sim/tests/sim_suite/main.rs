@@ -224,6 +224,7 @@ mod scent_terrain;
 mod set_fault;
 mod setters;
 mod shield;
+mod shield_block;
 mod shock_vent;
 mod shop;
 mod sight;

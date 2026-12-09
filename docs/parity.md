@@ -28457,3 +28457,18 @@ next round's work rather than a second guess now.
 | --- | --- | --- |
 | tests | 3,623 | 3,625 |
 | a shield | no item technique data | **589 types with their techniques, and the score** |
+
+## A shield blocks in the block itself (round 225)
+
+`block_the_blow` now answers the shield **first** and falls through to the limbs only when there is none, which is the reference's order in `Character::block_hit` (`melee.cpp:2036-2070`):
+a shield scores `get_arm_str() + block_bonus + melee_skill` and the block is an **item** block, which is the flag that lets it divide elemental damage by five.
+
+The fight is the same one as before - a `WBLOCK_2` weapon in the hand, five points of melee - and nineteen of score stops more than eight points of a twenty-point blow.
+
+**Declared:** the elemental half of an item block is not observable through the strike yet, because a melee blow in the port carries only bash, cut and stab; the divided-by-five
+rule is tested where it lives (`cdda_sim::block::damage_blocked`), and the flag travels with the block so the day a shock reaches it the rule is already right.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,626 | 3,627 |
+| a shield | a score with no consumer | **damage taken off a blow** |

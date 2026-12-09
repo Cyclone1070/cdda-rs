@@ -783,12 +783,19 @@ pub fn block_the_blow(
     if let Some(mut blocks) = world.get_mut::<Blocks>(victim) {
         blocks.left -= 1;
     }
-    let arm = crate::martial_arts::can_block_with(world, victim, crate::martial_arts::Limb::Arm);
-    let leg = crate::martial_arts::can_block_with(world, victim, crate::martial_arts::Limb::Leg);
-    let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
-    let limb = crate::martial_arts::blocking_limb(world, victim, arm, leg, false, fraction)?;
-    let score = crate::martial_arts::block_score_with_limb(world, victim, &limb.part)?;
-    let flat = crate::martial_arts::flat_bonus(world, victim, "block");
+    // **A shield is answered first and needs no limb** (`melee.cpp:2036-2070`): the reference asks `best_shield()` before the limb branch, and only a shield-less character falls
+    // through to the arms and legs. An item block is what divides elemental damage by five, so the flag travels.
+    let shield = shield_of(world, victim);
+    let (score, item_blocking) = if let Some((_, bonus)) = shield {
+        (shield_block_score(world, victim, bonus), true)
+    } else {
+        let arm = can_block_with(world, victim, Limb::Arm);
+        let leg = can_block_with(world, victim, Limb::Leg);
+        let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
+        let limb = blocking_limb(world, victim, arm, leg, false, fraction)?;
+        (block_score_with_limb(world, victim, &limb.part)?, false)
+    };
+    let flat = flat_bonus(world, victim, "block");
     let kinds = crate::damage_kinds::peek(world)?;
     let units = [
         ("bash".to_owned(), f64::from(damage.bash)),
@@ -796,7 +803,12 @@ pub fn block_the_blow(
         ("stab".to_owned(), f64::from(damage.stab)),
     ];
     Some(crate::block::damage_blocked(
-        score, flat, false, false, &units, &kinds.0,
+        score,
+        flat,
+        item_blocking,
+        false,
+        &units,
+        &kinds.0,
     ))
 }
 
