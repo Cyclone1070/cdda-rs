@@ -28034,3 +28034,20 @@ dump: every combination of balance and speed must answer the same from both, and
 
 The third row is the one that matters: it fails if the dodge is answered by the fallback instead of the data, which the first two rows
 cannot tell apart. Mutation-checked by forcing the data path off.
+
+## The step price has no code-side numbers left (round 166)
+
+Rounds 163 to 165 wired the body, a trait and the dodge into the data. The step price still held two transcribed formulas:
+`limb_run_cost_modifier` and `stamina_cost_modifier`. Both are **builtins** in the reference - arithmetic over other modifiers - and the port
+now answers them from the table it already reads:
+
+| Builtin | The rule |
+| --- | --- |
+| `limb_run_cost_modifier` | `( footing + speed * 2 ) / 3`, each term the reciprocal clamped by its own entry |
+| `stamina_move_cost_modifier` | `( stamina / stamina_max + 1 ) / 2` |
+
+The other three builtins still answer nothing and are listed by name, which is a declared gap rather than a guess.
+
+**The test that matters is the doctored one.** Doubling `limb_footing_movecost_mod` nominator makes a whole body pay 133 for a
+hundred-point step; if the walk were still using the transcribed arithmetic it would pay 100 and the test would fail. Mutation-checked
+by forcing the data path off. The two encodings are also pinned to each other over the real dump, so the fallback cannot drift.

@@ -69,10 +69,24 @@ pub fn price_of_step(world: &World, creature: Entity, combined: i32) -> i32 {
     let Some(limbs) = world.get::<LimbCost>(creature) else {
         return combined;
     };
-    let blend = crate::run_cost::limb_run_cost_modifier(
-        crate::run_cost::limb_cost_modifier(limbs.footing),
-        crate::run_cost::limb_cost_modifier(limbs.move_speed),
-    );
+    // **The blend is the data's when the data is installed**, which is the path the game runs: `limb_run_cost_modifier` is a builtin over two
+    // modifier entries, and the port now answers it from the table. A world built by hand without the table keeps the transcribed arithmetic, and
+    // `the_transcribed_run_cost_modifier_is_the_data_one` pins the two together over the real dump.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a multiplier near one, kept in a float by the reference"
+    )]
+    let blend =
+        crate::character_modifiers::character_modifier(world, creature, "limb_run_cost_mod")
+            .map_or_else(
+                || {
+                    crate::run_cost::limb_run_cost_modifier(
+                        crate::run_cost::limb_cost_modifier(limbs.footing),
+                        crate::run_cost::limb_cost_modifier(limbs.move_speed),
+                    )
+                },
+                |blend| blend as f32,
+            );
     #[expect(
         clippy::cast_precision_loss,
         reason = "a square's combined cost is a small count of movement points"

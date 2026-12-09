@@ -103,12 +103,12 @@ fn a_builtin_is_declared() {
     set_character_modifiers(&mut world, &all);
     let survivor = survivor_with(&mut world, &[("balance", 1.0)]);
     assert!(
-        character_modifier(&world, survivor, "limb_run_cost_mod").is_none(),
-        "**run cost is a builtin and is not guessed**"
+        character_modifier(&world, survivor, "aim_speed_dex_mod").is_none(),
+        "**a builtin the port has not ported answers nothing rather than a guess**"
     );
     let builtins = cdda_sim::character_modifiers::builtins(&world);
     assert!(
-        builtins.contains(&"limb_run_cost_modifier".to_owned()),
+        builtins.contains(&"aim_speed_dex_modifier".to_owned()),
         "**the list names it**: {builtins:?}"
     );
 }
@@ -185,5 +185,75 @@ fn a_survivor_off_balance_dodges_worse_through_the_data() {
         defence_of(&world, survivor).dodge,
         3,
         "**half squared is a quarter, so ten points of dodge is three**"
+    );
+}
+
+/// **The transcribed run-cost blend and the data's are the same function**, over the real dump.
+///
+/// Reference: `limb_run_cost_modifier` (`character_modifier.cpp:302-306`) is `( footing + speed * 2 ) / 3`, where each term is the reciprocal of a limb score
+/// clamped by its data entry. `run_cost::limb_run_cost_modifier` is the same arithmetic as code, the fallback a hand-built world uses.
+#[test]
+fn the_transcribed_run_cost_modifier_is_the_data_one() {
+    let mut world = bevy_ecs::world::World::new();
+    let all = modifiers();
+    set_character_modifiers(&mut world, &all);
+    for speed in [1.0_f32, 0.75, 0.5] {
+        for footing in [1.0_f32, 0.5] {
+            let survivor =
+                survivor_with(&mut world, &[("move_speed", speed), ("footing", footing)]);
+            let from_data = character_modifier(&world, survivor, "limb_run_cost_mod")
+                .expect("a builtin the port answers");
+            let from_code = f64::from(cdda_sim::run_cost::limb_run_cost_modifier(
+                cdda_sim::run_cost::limb_cost_modifier(footing),
+                cdda_sim::run_cost::limb_cost_modifier(speed),
+            ));
+            assert!(
+                (from_data - from_code).abs() < 1e-6,
+                "**speed {speed} at footing {footing}: data {from_data}, code {from_code}**"
+            );
+        }
+    }
+}
+
+/// **A doctored table changes the price of a step**, which is how a test knows the data is what runs and not the transcribed formula.
+///
+/// The entry `limb_footing_movecost_mod` is `1 / footing`, clamped by its own `max`. Doubling its `nominator` doubles the footing term, so a
+/// whole body pays `( 2 + 2 ) / 3` of a hundred rather than one hundred.
+#[test]
+fn a_doctored_run_cost_table_changes_the_price_of_a_step() {
+    use cdda_sim::limbs::{ScoreRule, set_limb_score_rules};
+    let mut all = modifiers();
+    for modifier in &mut all {
+        if modifier.id == "limb_footing_movecost_mod" {
+            modifier.nominator = 2.0;
+        }
+    }
+    let mut world = bevy_ecs::world::World::new();
+    set_character_modifiers(&mut world, &all);
+    set_limb_score_rules(
+        &mut world,
+        &[
+            (
+                "move_speed".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+            (
+                "footing".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+        ],
+    );
+    let survivor = survivor_with(&mut world, &[("move_speed", 1.0), ("footing", 1.0)]);
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::walk::price_of_step(&world, survivor, 100),
+        133,
+        "**two and two over three is a third again**"
     );
 }

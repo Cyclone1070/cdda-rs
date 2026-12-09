@@ -49,7 +49,27 @@ pub fn modifier_of(
 pub fn character_modifier(world: &World, creature: Entity, id: &str) -> Option<f64> {
     let modifier = modifier_of(world, id)?;
     if !modifier.builtin.is_empty() {
-        return None;
+        // **The two builtins that are arithmetic over other modifiers**, and nothing else: `call_builtin` (`character_modifier.cpp:308-326`) names five, and the other
+        // three read a character state the port does not model yet. A builtin the port has not ported answers nothing, which is a declared gap rather than a guess.
+        return match modifier.builtin.as_str() {
+            "limb_run_cost_modifier" => {
+                let footing = character_modifier(world, creature, "limb_footing_movecost_mod")?;
+                let speed = character_modifier(world, creature, "limb_speed_movecost_mod")?;
+                // Reference: `( footing + speed * 2 ) / 3` (`character_modifier.cpp:302-306`) - footing counts once and speed twice, which is why bad legs cost more
+                // than bad balance.
+                Some((footing + speed * 2.0) / 3.0)
+            }
+            "stamina_move_cost_modifier" => {
+                let stamina = world.get::<crate::creature::Stamina>(creature)?;
+                // Reference: `( stamina / stamina_max + 1 ) / 2` (`character_modifier.cpp:295-300`) - half speed with the tank empty, full speed full.
+                let ratio = stamina.cur / stamina.max;
+                // Written as the reference writes it, `( ratio + 1 ) / 2`, rather than as a midpoint: the shape is the rule.
+                #[allow(clippy::manual_midpoint)]
+                let halved = (ratio + 1.0) / 2.0;
+                Some(halved)
+            }
+            _ => None,
+        };
     }
     let epsilon = f64::from(f32::EPSILON);
     let wounds = match modifier.override_wounds {
