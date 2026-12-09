@@ -305,3 +305,24 @@ pub fn shape_of(spec: &cdda_content::pockets::PocketSpec) -> crate::pockets::Poc
         ablative: spec.ablative,
     }
 }
+
+/// **[`weight_of`], with the weights read from the store** rather than a snapshot of the registry.
+///
+/// The registry is a singleton the world already holds (`item_registry::weight_of`), so a rule that runs inside the store - the wind a step costs, which asks how loaded
+/// a character is - can weigh what is carried without being handed a table. The snapshot-taking twin above stays for the report surface, which reads a world it does not
+/// own.
+#[must_use]
+pub fn weight_of_now(world: &mut World, thing: Entity, include_contents: bool) -> i64 {
+    let Some(held) = world.get::<GroundItem>(thing) else {
+        return 0;
+    };
+    let kind = held.kind;
+    let charges = i64::from(held.charges.max(1));
+    let mut total = crate::item_registry::weight_of(world, kind) * charges;
+    if include_contents {
+        for inside in contents_of(world, thing) {
+            total += weight_of_now(world, inside, true);
+        }
+    }
+    total
+}

@@ -219,14 +219,18 @@ pub fn burn(world: &mut World, creature: Entity, moves: i32) -> i32 {
     if world.get::<crate::creature::Stamina>(creature).is_none() {
         return 0;
     }
+    // **What the load costs before the mode does** (`character.cpp:6972-6992`): the ratio gains the percentage the character is over their capacity by, and only then is
+    // it multiplied by the move mode's own factors.
+    let overburden = overburden_percentage(world, creature);
     // **The mode is part of what a step costs in wind** (`character.cpp:7006-7010`): a run burns seven times a walk's stamina for the same movement points, and the
     // mode's speed multiplier is applied too - so the two pull against each other exactly as they do in the reference.
     let (stamina_mult, speed_mult) = crate::move_modes::burn_factors(world, creature);
-    let burn = burn_for_mode(
+    let burn = burn_for_mode_with(
         moves,
         stamina_ratio(world, creature),
         stamina_mult,
         speed_mult,
+        overburden,
     );
     if let Some(mut tank) = world.get_mut::<crate::creature::Stamina>(creature) {
         tank.cur = (tank.cur - f64::from(burn)).max(0.0);
@@ -250,6 +254,78 @@ pub fn burn_for(moves: i32, ratio: f32) -> i32 {
 /// which is why running is faster than it is cheap.
 #[must_use]
 pub fn burn_for_mode(moves: i32, ratio: f32, stamina_mult: f32, speed_mult: f32) -> i32 {
+    burn_for_mode_with(moves, ratio, stamina_mult, speed_mult, 0)
+}
+
+/// **The percentage a character is over their capacity by**, which is what the burn ratio gains.
+///
+/// Reference: `Character::burn_move_stamina` (`character.cpp:6972-6992`). The carried weight is everything held, **plus half the difference between the healthy weight's
+/// calories and the stored ones** - a character who has been starving is carrying their deficit with them (the reference's `fat_penalty`), and it is what the capacity is
+/// measured against. A percentage is `( current - capacity ) * 100 / capacity`, truncated and never negative, and the capacity is floored at a gram so a creature that can
+/// carry nothing is overburdened by everything rather than dividing by zero.
+#[must_use]
+pub fn overburden_percentage(world: &mut World, creature: Entity) -> i32 {
+    let carried = crate::inventory::weight_carried_now(world, creature);
+    let capacity = crate::creature::carrying_capacity(world, creature).max(1);
+    let fat_penalty = {
+        // `get_healthy_kcal()` and `get_stored_kcal()`, both in kilocalories, and `KCAL_PER_KG` - the reference's own conversion (`character.h:123`).
+        const KCAL_PER_KG: f64 = 3_500.0 * 2.204_62;
+        let body = world
+            .get::<crate::body::BodyClock>(creature)
+            .map(|clock| clock.healthy_kcal);
+        let needs = world
+            .get::<crate::body::Needs>(creature)
+            .map(|needs| needs.stored_calories);
+        match (body, needs) {
+            (Some(healthy), Some(stored)) => {
+                let deficit = (healthy - stored / 1_000).max(0);
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "a calorie deficit is a small count of kilocalories"
+                )]
+                let deficit = deficit as f64;
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "the reference carries the penalty in grams"
+                )]
+                let grams = (0.5 * deficit / KCAL_PER_KG * 1_000.0) as i64;
+                grams
+            }
+            _ => 0,
+        }
+    };
+    overburden_of(carried + fat_penalty, capacity)
+}
+
+/// **The percentage itself**: the excess over capacity, in whole percent, or nothing when the load is within it.
+///
+/// Reference: `( current_weight - max_weight ) * 100 / max_weight` in `units::mass` - which is integer division on the mass's own units, so the port does it on grams
+/// and truncates. The upstream case (`char_stamina_test.cpp:341-365`) pins the edges: 101 % of capacity is one percent over, 199 % is ninety-nine, and 200 % is a hundred.
+#[must_use]
+pub fn overburden_of(carried_g: i64, capacity_g: i64) -> i32 {
+    let capacity = capacity_g.max(1);
+    if carried_g <= capacity {
+        return 0;
+    }
+    let excess = carried_g - capacity;
+    // The quotient is a percentage: a load of a few million grams against a few thousand cannot overflow an i64, and the cast is the reference's truncation.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a percentage of weight is small"
+    )]
+    let percent = (excess * 100 / capacity) as i32;
+    percent
+}
+
+/// [`burn_for_mode`], with the overburden percentage the ratio gains.
+#[must_use]
+pub fn burn_for_mode_with(
+    moves: i32,
+    ratio: f32,
+    stamina_mult: f32,
+    speed_mult: f32,
+    overburden: i32,
+) -> i32 {
     let modifier = crate::run_cost::stamina_cost_modifier(ratio);
     #[expect(
         clippy::cast_precision_loss,
@@ -260,7 +336,7 @@ pub fn burn_for_mode(moves: i32, ratio: f32, stamina_mult: f32, speed_mult: f32)
         clippy::cast_precision_loss,
         reason = "the burn ratio is a small percentage"
     )]
-    let share = BASE_STAMINA_BURN_RATE as f32;
+    let share = (BASE_STAMINA_BURN_RATE + overburden) as f32;
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the reference burns a whole number of stamina points"

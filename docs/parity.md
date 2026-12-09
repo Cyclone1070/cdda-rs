@@ -28225,3 +28225,19 @@ process, the way the item tree and the constructions already were.
 What is left is **real work, not waste**: a world costs 3.7 s to generate, 1.2 s to draw its chunk, and the item tree is parsed by every test process
 because nextest runs each test in its own - a process cache cannot cross that line. Further cuts need a pre-parsed item table on disk or a shared world,
 and both are decisions rather than cleanups.
+
+## The load a step carries (round 211)
+
+The stamina burn ratio has named the overburden term as missing since round 168. It is in, from the reference expression
+(character.cpp:6972-6992) and the upstream case (char_stamina_test.cpp:341-365): a character carrying more than their capacity gains
+overburden_percentage - the excess in whole percent - to the burn ratio, and only then does the move mode multiply it. So a walk over the
+line burns base + one per percent over, a run burns fourteen times that, and a crouch half of it.
+
+The percentage is measured against everything held **plus half the calorie deficit**, the reference fat_penalty: a character who has
+been starving carries their deficit too. Two new functions read the store rather than a snapshot: containment::weight_of_now and
+inventory::weight_carried_now, because a rule that runs inside the store should not be handed a copy of the item table it already holds.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,592 | 3,594 |
+| the burn ratio | base only | base + the percentage over capacity |

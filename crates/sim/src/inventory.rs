@@ -286,3 +286,23 @@ pub fn hand_over(
     }
     true
 }
+
+/// **What everything a creature carries weighs, read from the store's own item table.**
+///
+/// Reference: `Character::weight_carried`. The burn rule asks this of every step, so it reads the registry singleton instead of building a snapshot: a character's
+/// load is a fact about the store, and a rule inside the store should not have to be handed a copy of it.
+#[must_use]
+pub fn weight_carried_now(world: &mut World, creature: Entity) -> i64 {
+    let mut total = 0;
+    let mut held: Vec<bevy_ecs::prelude::Entity> = Vec::new();
+    let mut query = world.query::<(bevy_ecs::prelude::Entity, &Carried)>();
+    for (entity, carried) in query.iter(world) {
+        if carried.0 == creature {
+            held.push(entity);
+        }
+    }
+    for entity in held {
+        total += crate::containment::weight_of_now(world, entity, true);
+    }
+    total
+}
