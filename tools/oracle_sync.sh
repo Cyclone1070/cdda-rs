@@ -50,7 +50,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 "$REMOTE" \
     >/dev/null 2>&1 || true
 
 ssh -o BatchMode=yes "$REMOTE" "mkdir -p $DIR/oracle/src"
-rsync -a --no-times --delete --exclude build "$ROOT/oracle/src/" "$REMOTE:$DIR/oracle/src/"
+# **Checksums, and the times kept.** `--no-times` made every file arrive with a fresh mtime, so ninja rebuilt the whole
+# reference on every sync; without `-c` rsync re-sent every file to do it. `-c` compares content and `-a` already keeps
+# times, which is what ninja keys on: an unchanged tree transfers nothing and compiles nothing.
+rsync -a -c --delete --exclude build "$ROOT/oracle/src/" "$REMOTE:$DIR/oracle/src/"
 
 # Layers 1 and 3b: sent as a script rather than a quoted command line, so the far side reads as a script does.
 read -r -d '' REMOTE_BUILD <<'REMOTE_EOF' || true

@@ -163,18 +163,37 @@ def command_status(_argv):
 
 
 def command_push(argv):
-    """The one way to push: prove the tree first, then push every ref."""
-    if "--unverified" not in argv and not preflight():
-        print("the build host does not answer. Queue the work, or pass --unverified to let CI decide.")
+    """The one way to push: prove the tree first, then push every ref.
+
+    **The arguments are passed through to git, not filtered.** The previous version dropped every argument starting with
+    "-", so `momentum push --dry-run` performed a real push and `-u` or `--force-with-lease` were silently discarded - a
+    dry run that pushes is worse than no dry run at all.
+    """
+    reason = ""
+    rest = []
+    index = 0
+    while index < len(argv):
+        if argv[index] == "--reason":
+            reason = argv[index + 1] if index + 1 < len(argv) else ""
+            index += 2
+            continue
+        rest.append(argv[index])
+        index += 1
+    if not reason and not preflight():
+        print("the build host does not answer. Queue the work, or pass --reason <sha>:<why>.")
         return 2
     advice = gate_advice()
     print(advice)
-    if advice.startswith("needs gate") and "--unverified" not in argv:
+    head = git("rev-parse", "HEAD")
+    if reason and head not in reason:
+        print("a reason must name the sha it is about: --reason " + head + ":<why>")
+        return 5
+    if advice.startswith("needs gate") and not reason:
         print("run: python3 tools/remote_test.py --all --receipt")
         return 3
-    if "--unverified" in argv:
-        record("push", {"ok": None, "unverified": True, "tree": tree_of()})
-    done = subprocess.run(["git", "push", *[a for a in argv if a.startswith("-") is False and a != "--unverified"]],
+    if reason:
+        record("push", {"ok": None, "unverified": True, "reason": reason, "tree": tree_of()})
+    done = subprocess.run(["git", "push", *rest],
                           cwd=ROOT, capture_output=True, text=True, check=False)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
@@ -183,40 +202,23 @@ def command_push(argv):
 
 
 def command_receipt(argv):
-    """Reads the receipt, or writes one from what the gate just proved."""
-    if not argv:
-        print(json.dumps(read_receipt() or {}, indent=2, sort_keys=True))
-        return 0
-    fields = {}
-    for item in argv:
-        key, _, value = item.partition("=")
-        fields[key] = value
-    # Only a full gate may write a receipt, and only for the tree it was handed: a focused run minting receipts would
-    # make every push look proven.
-    if fields.get("mode") != "all":
-        print("a receipt needs mode=all: a focused gate proves nothing about the whole workspace")
+    """Reads the receipt. **Nothing may write one from arguments**: a receipt is a claim about a gate run, and the gate
+    is the only thing that ran it.
+
+    The writer used to accept `receipt mode=all tree=<sha> suite=1` and write exactly that, which made every refusal in
+    this file advisory: a push could be greened by typing one line. A receipt now comes from `remote_test.py --all
+    --receipt` or it does not exist.
+    """
+    if argv:
+        print("receipts are written by the gate: python3 tools/remote_test.py --all --receipt")
         return 4
-    entry = {
-        "tree": fields.get("tree", tree_of()),
-        "sha": fields.get("sha", git("rev-parse", "HEAD")),
-        "when": time.time(),
-        "mode": fields.get("mode"),
-        "slow": fields.get("slow") == "1",
-        "host": fields.get("host", remote()),
-        "rustc": fields.get("rustc", ""),
-        "reference_head": fields.get("reference_head", ""),
-        "suite": fields.get("suite", "?"),
-        "skipped": fields.get("skipped", "?"),
-        "checks": fields.get("checks", ""),
-    }
-    write_receipt(entry)
-    record("gate", {"tree": entry["tree"], "mode": entry["mode"], "slow": entry["slow"]})
-    print("receipt written for " + entry["tree"])
+    print(json.dumps(read_receipt() or {}, indent=2, sort_keys=True))
     return 0
 
 
-def command_log(_argv):
+def command_log(argv):
     """Prints the momentum numbers: gate runs per push, and what a tree cost."""
+    durations = bool(argv) and "--durations" in argv
     lines = []
     try:
         with open(runs_path(), encoding="utf-8") as handle:
@@ -233,6 +235,24 @@ def command_log(_argv):
     print("pushes:    " + str(len(pushes)))
     if pushes:
         print("gates per push: " + str(round(len(gates) / float(len(pushes)), 2)))
+    # **Where the time goes**, stage by stage, from every run that recorded one: a number nobody can see is a number
+    # nobody can improve, and the first thing to measure is which stage is worth attacking.
+    if durations:
+        runs = [entry for entry in lines if entry.get("kind") == "run"]
+        if not runs:
+            print("no run has recorded a stage timing yet")
+            return 0
+        by_stage = {}
+        for entry in runs:
+            for stage, seconds in (entry.get("stages") or {}).items():
+                by_stage.setdefault(stage, []).append(seconds)
+        for stage, seconds in sorted(by_stage.items()):
+            seconds.sort()
+            middle = seconds[len(seconds) // 2]
+            print(f"{stage}: median {middle}s over {len(seconds)} runs (max {seconds[-1]}s)")
+        total = sum(len(entry.get("stages") or {}) for entry in runs)
+        failures = sum(1 for entry in runs if entry.get("ok") is False)
+        print(f"runs recorded: {len(runs)} ({failures} failed, {total} stages)")
     return 0
 
 
@@ -276,10 +296,13 @@ def command_hook(_argv):
     """The pre-push check: every ref being pushed must have a receipt for its own tree.
 
     Git hands the hook one line per ref: local sha, remote sha, ref name. A delete has an all-zero local sha and needs no
-    receipt. A tag points at a commit and is judged by that commit's tree. MOMENTUM_UNVERIFIED=1 lets a push through when
-    the gate host is down, and records that it did.
+    receipt. A tag points at a commit and is judged by that commit's tree. A push of a tree with no receipt is refused unless
+    CDDA_PUSH_REASON names the pushed sha and a reason, which is recorded: CI is then the authority, and the log says so.
     """
-    unverified = os.environ.get("MOMENTUM_UNVERIFIED") == "1"
+    # **A bypass is a sentence, not a flag.** The old boolean environment variable could be set once and forgotten, so
+    # every push after it was unverified and nobody could tell. A reason must name the full sha it is about, which makes
+    # it impossible to carry over to another commit, and it is written to the run log where it can be counted.
+    reason = os.environ.get("CDDA_PUSH_REASON", "")
     lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
     if not lines:
         return 0
@@ -297,12 +320,14 @@ def command_hook(_argv):
         receipt = read_receipt()
         if receipt is None or receipt.get("tree") != tree:
             problems.append(ref + " at " + local[:8] + " has no receipt for tree " + tree[:12])
+    pushed = [parts[0] for parts in lines if len(parts) >= 3 and set(parts[0]) != {"0"}]
+    unverified = bool(reason) and all(sha in reason for sha in pushed)
     if problems and not unverified:
         for problem in problems:
             print("momentum: " + problem)
         print("")
         print("gate it once:  python3 tools/remote_test.py --all --receipt")
-        print("or let CI:     MOMENTUM_UNVERIFIED=1 git push")
+        print("or say why:    CDDA_PUSH_REASON=<full sha>:<why> git push")
         return 1
     if problems:
         record("push", {"ok": None, "unverified": True, "problems": len(problems)})

@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import base64
+import hashlib
 import momentum
 import re
 import os
@@ -283,6 +284,27 @@ def nextest_expression(filters: list[str], slow: bool) -> str:
     return " and ".join(parts)
 
 
+#: The wall time each stage of this run took, keyed by the label it ran under.
+STAGE_SECONDS: dict[str, float] = {}
+
+
+def clippy_inputs_changed() -> bool:
+    """Whether the lint inputs moved, which is the only time the touch sweep buys anything."""
+    try:
+        toml = (ROOT / "clippy.toml").read_bytes()
+    except OSError:
+        toml = b""
+    code, version = ssh_quiet("cargo +1.98.0 --version; rustc --version")
+    stamp = hashlib.sha256(toml + version.encode()).hexdigest()
+    path = ROOT / ".git" / "momentum" / "clippy-stamp"
+    try:
+        if path.read_text(encoding="utf-8").strip() == stamp:
+            return False
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(stamp, encoding="utf-8")
+    return True
 def big_sync_needed(changed: set[str]) -> bool:
     """Whether the big directories have to be copied: never copied before, asked for, or a change inside them."""
     if any(
@@ -341,6 +363,7 @@ def run(command: str, label: str, jobs: int) -> int:
     the remote, and each poll is a short call that can fail on its own without losing either.
     """
     command = command.replace("{jobs}", str(jobs))
+    stage_started = time.monotonic()
     print(f"\n=== {label} on {REMOTE}\n$ {command}\n", flush=True)
     slug = "".join(character if character.isalnum() else "-" for character in label.lower()).strip("-")
     script = f"/tmp/cve-gate-{slug}.sh"
@@ -383,6 +406,7 @@ def run(command: str, label: str, jobs: int) -> int:
     attempt(f"read {label} log", [*ssh_args(), f"cat {log} 2>/dev/null"], check=False)
     if code != 0:
         print(f"\n=== {label} failed with {code}", flush=True)
+    STAGE_SECONDS[label] = round(time.monotonic() - stage_started, 1)
     return code
 
 
@@ -497,6 +521,27 @@ def main() -> int:
         if subprocess.run([sys.executable, "oracle/apply_harness_patches.py", "--verify"], capture_output=True).returncode != 0:
             failed.append("oracle")
 
+    # **Lints before tests, because a lint is cheap to discover and a suite is not.** The order used to be the reverse, so a
+    # one-character clippy error cost the whole suite before anyone could read it: nine minutes to learn what thirty seconds
+    # would have said. Clippy also reports compile errors, so there is no separate `cargo check` stage to pay for.
+    if options.all:
+        # **The touch sweep is for lints that already existed in code nobody changed**, which `cargo clippy` will not
+        # re-emit: a crate whose fingerprint has not moved is not re-checked, and its warnings are never printed for
+        # `-D warnings` to fail on. That only matters when the lints themselves changed - a new `clippy.toml`, a new
+        # toolchain - and doing it on every full run made every full run a cold build of the entire workspace.
+        if clippy_inputs_changed():
+            run("find crates -name '*.rs' -exec touch {} +", "touch every source file on the build machine", jobs)
+        if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
+            failed.append("clippy")
+    elif options.clippy or focused:
+        if packages:
+            selector = " ".join(f"-p {name}" for name in packages)
+            if run(f"cargo clippy {selector} --all-targets -- -D warnings", "clippy of the changed packages", jobs) != 0:
+                failed.append("clippy")
+        elif options.clippy:
+            if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
+            failed.append("clippy")
+
     if options.all or options.tests:
         # **The full suite is the whole workspace minus the slow modules.** `--slow` is what puts them back, and CI runs
         # everything regardless: the focused gate is for the edit loop, this is for before a push, and neither is the
@@ -515,28 +560,28 @@ def main() -> int:
         else:
             print("\nnothing under crates/ changed: no tests to run", flush=True)
 
-    if options.all:
-        # **Touch every crate root first, or cargo's cache eats the gate.** `cargo clippy -D warnings` only fails on
-        # diagnostics it *emits*, and a crate whose fingerprint has not changed is not re-checked. A full run therefore
-        # forces the diagnostics out; a focused run does not need to, because the crates it looks at have just changed.
-        run("find crates -name '*.rs' -exec touch {} +", "touch every source file on the build machine", jobs)
-        if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
-            failed.append("clippy")
-    elif options.clippy or focused:
-        if packages:
-            selector = " ".join(f"-p {name}" for name in packages)
-            if run(f"cargo clippy {selector} --all-targets -- -D warnings", "clippy of the changed packages", jobs) != 0:
-                failed.append("clippy")
-        elif options.clippy:
-            if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
-                failed.append("clippy")
-
     print()
+    # **Every run is recorded, failed ones included**, because a median built only from successes is a median of the
+    # runs that were easy: the expensive ones are the ones that failed and were re-run.
+    momentum.record("run", {
+        "mode": tested_mode,
+        "slow": options.slow,
+        "ok": not failed,
+        "failed": failed,
+        "trigger": "receipt" if options.receipt else "manual",
+        "stages": dict(STAGE_SECONDS),
+        "tree": tested_tree,
+        "dirty": bool(started_dirty),
+        "when": time.time(),
+    })
     if failed:
         print(f"FAILED: {', '.join(failed)}")
         return 1
     print(f"all green on {REMOTE} ({jobs} jobs)")
     if options.receipt:
+        if started_dirty:
+            print("the worktree had uncommitted changes when the gate started: no receipt written", flush=True)
+            return 0
         if momentum.tree_of() != tested_tree or momentum.dirty() != started_dirty:
             print("the tree changed during the gate: no receipt written", flush=True)
             return 0

@@ -1,0 +1,35 @@
+#!/bin/sh
+# Formatting, locally, over the index: seconds, no network, and it refuses nothing else.
+#
+# **The worktree is not what gets committed.** Formatting checked in the worktree can pass while the index holds
+# something else (partial staging, `git commit --only`, an amend), so the files are materialised from the index with
+# `git checkout-index` and checked there. Nothing else runs here: a commit must never wait on a host, and a lint or
+# test at commit time is exactly the friction that teaches a person to type --no-verify.
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' || true)
+[ -n "$files" ] || exit 0
+command -v rustfmt >/dev/null 2>&1 || {
+    echo "rustfmt is not installed: install it, or the commit is unchecked"
+    exit 1
+}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index -a --prefix="$tmp/"
+failed=""
+for path in $files; do
+    [ -f "$tmp/$path" ] || continue
+    if ! rustfmt --edition 2024 --check "$tmp/$path" >/dev/null 2>&1; then
+        failed="$failed $path"
+    fi
+done
+if [ -n "$failed" ]; then
+    echo "not formatted, and so not committed:"
+    for path in $failed; do
+        echo "  $path"
+    done
+    echo "run: cargo fmt --all"
+    exit 1
+fi
+exit 0

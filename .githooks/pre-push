@@ -1,4 +1,24 @@
 #!/bin/sh
 # A push is only allowed for a tree the full gate has already passed.
-# Set MOMENTUM_UNVERIFIED=1 when the build host is down: CI is then the authority.
-exec python3 "$(git rev-parse --show-toplevel)/tools/momentum.py" hook
+#
+# **The check runs the pushed commit's momentum, not the worktree's.** A tracked file the pusher can edit is not an
+# enforcement: one line of sys.exit(0) in the worktree copy used to disable every push.
+set -eu
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/refs"
+sha=$(head -n 1 "$tmp/refs" | cut -d' ' -f1)
+case "$sha" in
+  000000*)
+    echo "momentum: a branch delete needs no gate"
+    exit 0
+    ;;
+esac
+if git show "$sha:tools/momentum.py" > "$tmp/momentum.py" 2>/dev/null; then
+    python3 "$tmp/momentum.py" hook < "$tmp/refs"
+    exit $?
+fi
+echo "momentum: $sha predates tools/momentum.py, so there is nothing to ask it"
+echo "push it with CDDA_PUSH_REASON=$sha:<why>, and read the diff first"
+exit 1
