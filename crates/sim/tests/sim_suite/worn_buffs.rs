@@ -150,3 +150,41 @@ fn a_buff_stacks_to_its_limit() {
         "**four hits are four stacks and a fifth is four**"
     );
 }
+
+/// **A turn spends the buff's clock**: two turns of walking wear karate's on-hit stance off, and the block it was worth goes with it.
+#[test]
+fn a_turn_spends_the_buff() {
+    let (mut world, me) = a_world();
+    assert!(cdda_sim::martial_arts::learn_style(
+        &mut world,
+        me,
+        "style_karate"
+    ));
+    cdda_sim::martial_arts::wear_what_the_hit_earned(&mut world, me);
+    assert_eq!(
+        cdda_sim::martial_arts::blocks_bonus(&world, me),
+        1,
+        "**the hit's block**"
+    );
+    // **The creature must be one that takes turns**, which is what the turn loop walks over.
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Moves::default());
+    cdda_sim::creature::take_turns(&mut world);
+    assert_eq!(
+        cdda_sim::martial_arts::turns_of_the_buff(&world, me, "buff_karate_onhit"),
+        Some(1),
+        "**one turn leaves one**"
+    );
+    cdda_sim::creature::take_turns(&mut world);
+    assert_eq!(
+        cdda_sim::martial_arts::turns_of_the_buff(&world, me, "buff_karate_onhit"),
+        None,
+        "**and two spent it**"
+    );
+    assert_eq!(
+        cdda_sim::martial_arts::blocks_bonus(&world, me),
+        0,
+        "**the block went with it**"
+    );
+}

@@ -28654,10 +28654,21 @@ multiplier arithmetic is the reference's own `intensity * ( mult - 1 ) + 1`, whi
 | snake on-hit (unarmed 2) | a blow that drew blood | 2 turns | **4** |
 
 **Declared:** the tick is a function and not yet a step in a creature's turn - the schedule has no per-creature buff step, so nothing calls `spend_a_turn_of_the_buffs` in play yet.
-The rule is complete and tested; the hook is the next round's work, and it is written here rather than implied.
+The rule is complete and tested, and **the turn now spends it**: `take_turns` ticks every creature's worn buffs beside the effects pass, so a two-turn stance is gone by the second turn and the
+block it was worth goes with it.
 
 | Measure | Before | After |
 | --- | --- | --- |
 | tests | 3,645 | 3,648 |
 | temporary buffs | 70 in the data, read by nobody | **worn, stacking, and expiring** |
 | intensity | always one | **one for a stance, the stacks for a worn buff** |
+
+## The turn spends the buff (round 235)
+
+The gap named last round is closed: `take_turns` walks every creature that takes a turn and calls `spend_a_turn_of_the_buffs` beside `friendly::spend_a_turn`, which is the same pass the
+effects tick sits in. The clock stays with the buff - one list, one owner - rather than being a second copy inside the effect store.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,648 | 3,649 |
+| a worn buff in play | never ticked | **spent by the turn, and its figure with it** |

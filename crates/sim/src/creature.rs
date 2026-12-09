@@ -2902,6 +2902,9 @@ pub fn take_turns(world: &mut World) {
         .collect();
     for creature in taking_turns {
         crate::friendly::spend_a_turn(world, creature);
+        // **A stance's buff is spent by the same turn** (`Character::process_turn` drops a martial-art effect when its duration ends). The clock sits here rather than in the effect store
+        // because the buff keeps its own turns: one list, one owner, and no second copy to disagree.
+        crate::martial_arts::spend_a_turn_of_the_buffs(world, creature);
     }
     let busy: Vec<(Entity, String, Option<Entity>)> = world
         .query::<(Entity, &Doing)>()
