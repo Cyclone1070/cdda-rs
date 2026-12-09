@@ -207,6 +207,40 @@ pub struct ItemUseActions(
 #[derive(Debug, Clone, Copy, Default, bevy_ecs::component::Component)]
 pub struct TheItemUseActions;
 
+/// The **martial techniques** each kind carries, by kind - the reference's `itype::techniques` (`itype.h:1434`).
+///
+/// Reference: `melee::blocking_ability` (`melee.cpp:1950-1965`) reads a thing's techniques to decide what it is worth as a shield, and `item::has_technique` is a lookup in the set the
+/// factory filled. The port's `Kind` carries numbers only, so the techniques live in a table of their own - the same shape as the use actions, and for the same reason: adding a name list to
+/// `Kind` would have rewritten every fixture that states one.
+#[derive(bevy_ecs::component::Component, Debug, Clone, Default)]
+pub struct ItemTechniques(pub std::collections::BTreeMap<ItemTypeId, Vec<String>>);
+
+/// Marks the entity holding the item techniques.
+#[derive(Debug, Clone, Copy, Default, Component)]
+pub struct TheItemTechniques;
+
+/// Installs the techniques each kind carries, replacing whatever was there.
+pub fn set_item_techniques(world: &mut World, techniques: &[(ItemTypeId, &[&str])]) {
+    let holder = singletons::singleton::<ItemTechniques, TheItemTechniques>(world);
+    let mut by_kind = std::collections::BTreeMap::new();
+    for (kind, names) in techniques {
+        by_kind.insert(*kind, names.iter().map(|name| (*name).to_owned()).collect());
+    }
+    world.entity_mut(holder).insert(ItemTechniques(by_kind));
+}
+
+/// The techniques a kind carries, empty when it carries none - which is a fact about the kind rather than a missing table.
+#[must_use]
+pub fn techniques_of(world: &World, kind: ItemTypeId) -> Vec<String> {
+    let Some(holder) = singletons::holder::<TheItemTechniques>(world) else {
+        return Vec::new();
+    };
+    world
+        .get::<ItemTechniques>(holder)
+        .and_then(|table| table.0.get(&kind).cloned())
+        .unwrap_or_default()
+}
+
 /// Installs the use actions each kind offers, replacing whatever was there.
 pub fn set_use_actions(world: &mut World, actions: &[(ItemTypeId, &[&str])]) {
     let holder = singletons::singleton::<ItemUseActions, TheItemUseActions>(world);

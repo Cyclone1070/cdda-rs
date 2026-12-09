@@ -99,6 +99,7 @@ mod item_length;
 mod item_melee_parity;
 mod item_nutrition;
 mod item_pockets;
+mod item_techniques;
 mod items;
 mod limb_scores;
 mod link_ups;

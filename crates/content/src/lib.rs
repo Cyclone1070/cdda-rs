@@ -46,6 +46,7 @@ pub mod harvest_drops;
 pub mod item_damage;
 pub mod item_group_draw;
 pub mod item_groups;
+pub mod item_techniques;
 pub mod items;
 pub mod jmath;
 pub mod limb_scores;

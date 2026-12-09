@@ -223,6 +223,7 @@ mod scent_session;
 mod scent_terrain;
 mod set_fault;
 mod setters;
+mod shield;
 mod shock_vent;
 mod shop;
 mod sight;

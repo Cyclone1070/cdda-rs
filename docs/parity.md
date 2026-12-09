@@ -28440,3 +28440,20 @@ reference allows on the first turn of the game.
 | --- | --- | --- |
 | tests | 3,622 | 3,623 |
 | a fight | blocking was four unwired rules | **a block takes damage off a real blow** |
+
+## A shield is worth what its technique says (round 224)
+
+`Character::best_shield` (`melee.cpp:1967-1976`), `melee::blocking_ability` (`melee.cpp:1950-1965`) and the shield branch of the score (`melee.cpp:2036`):
+`block_score = get_arm_str() + block_bonus + melee_skill`, and the stance's effectiveness on top of that. Eight of arm, six of a `WBLOCK_2` weapon and five of melee are nineteen.
+
+The techniques arrived as **data**: `--dump-item-techniques` writes every item type that carries one, and the pin answers **589 types**, 547 of them with a `WBLOCK`. Two facts
+worth having: a `helmet_riot` is a `WBLOCK_1` shield, and **exactly one item in the whole pin carries `WBLOCK_3`** - `testflames`, the flame test. A rule that assumed
+a populated ladder would have been inventing its own data.
+
+**Declared:** the block itself still answers only the limb path in `block_the_blow`; `shield_of` and `shield_block_score` are the rule, and wiring them into the strike is the
+next round's work rather than a second guess now.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,623 | 3,625 |
+| a shield | no item technique data | **589 types with their techniques, and the score** |

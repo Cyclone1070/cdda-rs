@@ -817,6 +817,84 @@ pub fn damage_after_block(blocked: &crate::block::Blocked) -> crate::melee::Dama
     }
 }
 
+/// **What a creature has to block with, and what it is worth.**
+///
+/// Reference: `Character::best_shield` (`melee.cpp:1967-1976`) asks the weapon's `blocking_ability`, throws away a weapon's worn-only two, and prefers a **worn** shield when it ties
+/// or beats the weapon. The port takes the weapon's techniques from the item table and the worn ones from the garments the creature wears - each garment's own techniques, best first.
+///
+/// The answer is the value from `blocking_ability` and whether it is in the hand or worn, or `None` when the creature has nothing worth blocking with.
+#[must_use]
+pub fn shield_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> Option<(crate::melee::Shield, i32)> {
+    let weapon = world
+        .get::<crate::creature::Wielding>(creature)
+        .map(|held| held.0)
+        .map_or(0, |kind| {
+            let names = crate::item_registry::techniques_of(world, kind);
+            let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
+            let worn = crate::item_registry::kind_has_flag(world, kind, "BLOCK_WHILE_WORN");
+            crate::melee::blocking_ability(&borrowed, worn)
+        });
+    let best_worn = worn_shield_value(world, creature);
+    match crate::melee::best_shield(weapon, best_worn) {
+        crate::melee::Shield::None => None,
+        crate::melee::Shield::Weapon => Some((crate::melee::Shield::Weapon, weapon)),
+        crate::melee::Shield::Worn => best_worn.map(|value| (crate::melee::Shield::Worn, value)),
+    }
+}
+
+/// The best block any garment the creature wears is worth, by the garment's own techniques and flag.
+fn worn_shield_value(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> Option<i32> {
+    let mut tried = world.try_query::<(&crate::creature::WornBy, &crate::GroundItem)>();
+    let mut query = tried.take()?;
+    let mut best: Option<i32> = None;
+    for (worn, item) in query.iter(world) {
+        if worn.0 != creature {
+            continue;
+        }
+        let names = crate::item_registry::techniques_of(world, item.kind);
+        let borrowed: Vec<&str> = names.iter().map(String::as_str).collect();
+        let worn_flag = crate::item_registry::kind_has_flag(world, item.kind, "BLOCK_WHILE_WORN");
+        let value = crate::melee::blocking_ability(&borrowed, worn_flag);
+        if value > 0 && best.is_none_or(|best| value > best) {
+            best = Some(value);
+        }
+    }
+    best
+}
+
+/// **The block score when the block is made with a shield.**
+///
+/// Reference: `Character::block_hit`'s shield branch (`melee.cpp:2036`): `block_score = get_arm_str() + block_bonus + melee_skill`, and the stance's effectiveness is added after it like
+/// every other path. A limb block answers the unarmed skill instead, so the two are alternatives rather than a sum.
+#[must_use]
+pub fn shield_block_score(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    bonus: i32,
+) -> i32 {
+    let strength = f64::from(crate::creature::effective_strength(world, creature));
+    let lift = crate::character_modifiers::character_modifier(world, creature, "limb_str_mod")
+        .unwrap_or(1.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the arm's strength as an int"
+    )]
+    let arm_strength = (strength * lift) as i32;
+    let melee = crate::skills_of::level_of(world, creature, "melee");
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference adds the stance's float to an int score, which truncates"
+    )]
+    let stance = block_effectiveness_bonus(world, creature) as i32;
+    arm_strength + bonus + melee + stance
+}
+
 /// The data's styles, kept where a creature can learn one.
 ///
 /// Reference: `martialart` objects live in the reference's own registry (`martialarts.cpp:71`), and a character's `martial_arts_data` names one by id. The port keeps them the same way every other
