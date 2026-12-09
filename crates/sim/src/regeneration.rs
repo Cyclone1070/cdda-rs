@@ -221,7 +221,7 @@ pub fn burn(world: &mut World, creature: Entity, moves: i32) -> i32 {
     }
     // **What the load costs before the mode does** (`character.cpp:6972-6992`): the ratio gains the percentage the character is over their capacity by, and only then is
     // it multiplied by the move mode's own factors.
-    let overburden = overburden_percentage(world, creature);
+    let overburden = overburden_percentage(world, creature) + swimming_burn(world, creature);
     // **The mode is part of what a step costs in wind** (`character.cpp:7006-7010`): a run burns seven times a walk's stamina for the same movement points, and the
     // mode's speed multiplier is applied too - so the two pull against each other exactly as they do in the reference.
     let (stamina_mult, speed_mult) = crate::move_modes::burn_factors(world, creature);
@@ -434,4 +434,47 @@ pub fn strain_pain(world: &mut World, creature: Entity) -> Option<i32> {
         return Some(1);
     }
     None
+}
+
+/// **What deep water adds to the burn ratio**: the swimming term (`character.cpp:6994-7003`).
+///
+/// A character standing in deep water who is not waterwalking, and is not walking a floor under it, adds `100 / pow( 1.1, swimming skill )` to the ratio -
+/// a hundred at no skill, sixty-two at five, thirty-eight at ten. The reference's last negation is a vehicle that floats, which the port has no in-step vehicle
+/// for; the term is declared in `docs/parity.md` rather than guessed at.
+#[must_use]
+pub fn swimming_burn(world: &World, creature: Entity) -> i32 {
+    let Some(position) = world.get::<crate::Position>(creature) else {
+        return 0;
+    };
+    let square = (position.x, position.y, position.z);
+    let Some(code) = crate::square::terrain_at(world, square) else {
+        return 0;
+    };
+    if !crate::terrain_types::has_flag(world, code, "DEEP_WATER") {
+        return 0;
+    }
+    if crate::creature_flags::has_flag(world, creature, "WATERWALKING") {
+        return 0;
+    }
+    // `( !has_flag( WALK_UNDERWATER ) || here.has_flag( GOES_DOWN, pos ) )`: a character who can walk the bottom is not swimming when there is a bottom to walk.
+    if crate::creature_flags::has_flag(world, creature, "WALK_UNDERWATER")
+        && crate::terrain_types::has_flag(world, code, "GOES_DOWN")
+    {
+        return 0;
+    }
+    // `!has_flag_furn( BRIDGE )`: a bridge over deep water is a floor.
+    if crate::square::furniture_at(world, square)
+        .is_some_and(|code| crate::furniture_types::has_flag(world, code, "BRIDGE"))
+    {
+        return 0;
+    }
+    let skill = f64::from(crate::skills_of::level_of(world, creature, "swimming"));
+    let addition = 100.0 / 1.1_f64.powf(skill);
+    // The reference adds a double to an int, which truncates toward zero - `burn_ratio += 100 / pow(...)`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference truncates the ratio's addition"
+    )]
+    let addition = addition as i32;
+    addition
 }

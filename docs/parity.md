@@ -28256,3 +28256,18 @@ pain is one the port models as unable to feel it - the fixture gives a character
 | Measure | Before | After |
 | --- | --- | --- |
 | tests | 3,594 | 3,598 |
+
+## Deep water costs a hundred more (round 213)
+
+The third term of the burn ratio, transcribed from `character.cpp:6994-7003`: a character standing in deep water who is not waterwalking, and
+is not walking a floor under it, adds `100 / pow(1.1, swimming skill)` - a hundred at no skill, sixty-two at five, thirty-eight at ten. A bridge
+over the water is a floor and costs nothing. Shallow water is a walk.
+
+Two gates the port already had, put to use: `terrain_types::has_flag` answers `DEEP_WATER` and `GOES_DOWN`, and `creature_flags::has_flag`
+answers `WATERWALKING` and `WALK_UNDERWATER`. **One negation is not ported** and is named here rather than guessed at: the reference also
+excuses a character in a vehicle that floats, and the port has no in-step vehicle for that question yet.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,598 | 3,602 |
+| the burn ratio | base + overburden | base + overburden + swimming |

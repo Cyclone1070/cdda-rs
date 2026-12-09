@@ -310,6 +310,7 @@ mod save;
 
 mod sell_item;
 mod stamina;
+mod swimming_burn;
 mod switch_effect;
 mod transform_line;
 mod trap_avoidance;
