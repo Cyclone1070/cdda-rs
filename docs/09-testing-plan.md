@@ -63,10 +63,11 @@ wall-clock equivalent of piping a gate. **Read the SHA**: a run that is green on
 pushed says nothing about yours.
 
 
-**The default run does not include clippy**, and a round that says "the full gate passed" without naming
-`--clippy` has not run the lint gate. That is how the lint gate went red for several rounds while every
-receipt said "clippy clean": the findings were there to read, but the gate was never named and the command
-was piped, so nobody read the exit status. A piped gate is a report about the pipe.
+**The default run includes clippy, and so does the full one**, because the lint gate going red is not a
+thing a person should have to remember to ask about. It used to be the opposite: a focused run named no lint,
+a full run ran the suite first, and the lint gate was red for several rounds while every receipt said
+"clippy clean". The order is now **formatting, then lints, then tests**, so a one-character lint error costs
+seconds instead of the nine minutes the suite takes. A piped gate is a report about the pipe: read `exit=$?`.
 
 **A dropped link is not a failing gate.** The sync each invocation begins with is retried - up to
 `CVE_SYNC_ATTEMPTS` times (three by default) with `CVE_SYNC_RETRY_DELAY` between them - but only when the

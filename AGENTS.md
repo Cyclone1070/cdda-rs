@@ -103,6 +103,24 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 - **Delegate the independent, serialise the shared** — subagents for reading and dumping; never two edits to one file.
 - **One question per round**, written down before the code. If a gate takes ten minutes, the fix is usually to make
   the *change* smaller, not to run the gate less often.
+- **Never two gates at once.** They share one cargo lock and six cores on the build host, so a second run does not
+  halve the wait - it doubles both and makes every timing measured under it meaningless.
+- **Measure before optimising.** `python3 tools/momentum.py log --durations` reports the median of every stage of
+  every run, failures included. The numbers that matter today: **clippy 8 s, build 6 s, the suite 530 s**, and the
+  suite is dominated by the `cdda-cli` scenario and frame cases (60-180 s each), not by the port own tests.
+
+### How the gate is enforced, and what is not enforced
+
+| Layer | Mechanism | Defeated by |
+| --- | --- | --- |
+| formatting at commit | `.githooks/pre-commit` checks the **index snapshot** (`git checkout-index`), locally, offline, <2 s | `--no-verify` |
+| the push | `.githooks/pre-push` runs `tools/momentum.py` **from the pushed commit**, not the worktree | `--no-verify` |
+| the receipt | written only by `remote_test.py --all --receipt`; a dirty worktree mints none, and no command can type one | a doctored gate |
+| the bypass | `CDDA_PUSH_REASON=<full sha>:<why>` must name the sha it is about, and is recorded in the run log | an untrue reason |
+| the server | CI runs the suite, clippy and the documents on every push | main is not protected: a `--no-verify` push can land red |
+
+The first four keep the habit honest; **only the last one stops a lie**, and it only does that once `main` requires
+the check. Nothing local is bulletproof, and anything that says otherwise is a promise, not a mechanism.
 
 ### One gate per tree, enforced
 
