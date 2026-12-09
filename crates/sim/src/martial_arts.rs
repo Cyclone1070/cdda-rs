@@ -400,8 +400,26 @@ pub struct Buff {
     pub id: String,
     /// What it needs in hand.
     pub requirement: Requirement,
+    /// The skill levels it needs, by skill id (`min_skill`). **A stance gated at three points of unarmed is worth nothing at two**, which is the reference requirement
+    /// `ma_requirements::min_skill` and the half of it the port first forgot.
+    pub min_skill: Vec<(String, i32)>,
     /// The numbers it states, resolved against the creature only when they are asked for.
     pub bonuses: Vec<cdda_content::martial_arts::Bonus>,
+}
+
+/// Whether a creature has the skill levels a stance asks for.
+///
+/// Reference: `ma_requirements::is_valid_character` (`martialarts.cpp:713-760`), whose `min_skill` list is read as "at least this level in each named skill"; a stance that names
+/// none asks for nothing, which is the empty list.
+#[must_use]
+pub fn skills_meet(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    min_skill: &[(String, i32)],
+) -> bool {
+    min_skill
+        .iter()
+        .all(|(skill, level)| crate::skills_of::level_of(world, creature, skill) >= *level)
 }
 
 /// What a bonus's scaling names, as a value read from the creature.
@@ -501,6 +519,7 @@ pub fn flat_bonus(
         .buffs
         .iter()
         .filter(|buff| applies(&buff.requirement, hands, &borrowed))
+        .filter(|buff| skills_meet(world, creature, &buff.min_skill))
         .map(|buff| flat_of(&bonuses_of(world, creature, &buff.bonuses), stat))
         .sum()
 }
@@ -580,6 +599,49 @@ pub fn can_block_with(
     crate::creature::limb_score_of_type(world, creature, "block", limb.kind()) >= 0.5
 }
 
+/// **The block effectiveness a creature's stance is worth**: the reference's `mabuff_block_effectiveness_bonus` (`melee.cpp:2065`).
+#[must_use]
+pub fn block_effectiveness_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> f64 {
+    flat_bonus(world, creature, "block_effectiveness")
+}
+
+/// **What a creature's block is worth**, or nothing when it cannot block at all.
+///
+/// Reference: `Character::block_hit`'s score (`melee.cpp:2030-2066`): a limb block is `get_arm_str() + unarmed_skill`, and every path then adds the stance's block
+/// effectiveness. `get_arm_str()` is `str_cur * get_modifier( limb_str_mod )` (`character.cpp:4351-4354`), which is the lift score the data already prices.
+///
+/// **The shield half is not ported here and is named rather than guessed**: the reference's `best_shield()` path adds `block_bonus + melee_skill` instead of the unarmed skill, and
+/// this function answers `None` for a character whose only block would be a shield. A caller that needs that path gets the honest absence.
+#[must_use]
+pub fn block_score_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> Option<i32> {
+    if !can_block_with(world, creature, Limb::Arm) && !can_block_with(world, creature, Limb::Leg) {
+        return None;
+    }
+    let strength = f64::from(crate::creature::effective_strength(world, creature));
+    // **A body the port has no modifier table for still has its strength**: `limb_str_mod` is one when the data has not said otherwise, which is the reference's own default for a
+    // character with nothing wrong with their arms.
+    let lift = crate::character_modifiers::character_modifier(world, creature, "limb_str_mod")
+        .unwrap_or(1.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the arm's strength as an int"
+    )]
+    let arm_strength = (strength * lift) as i32;
+    let unarmed = crate::skills_of::level_of(world, creature, "unarmed");
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference adds the stance's float to an int score, which truncates"
+    )]
+    let stance = block_effectiveness_bonus(world, creature) as i32;
+    Some(arm_strength + unarmed + stance)
+}
+
 /// The data's styles, kept where a creature can learn one.
 ///
 /// Reference: `martialart` objects live in the reference's own registry (`martialarts.cpp:71`), and a character's `martial_arts_data` names one by id. The port keeps them the same way every other
@@ -625,6 +687,7 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     wall_adjacent: buff.wall_adjacent,
                     weapon_categories: buff.weapon_categories.clone(),
                 },
+                min_skill: buff.min_skill.clone(),
                 bonuses: buff
                     .bonuses
                     .flat

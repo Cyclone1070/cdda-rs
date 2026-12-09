@@ -28358,3 +28358,21 @@ weighted by its `limbtypes` share, with the same wound and encumbrance adjustmen
 | Measure | Before | After |
 | --- | --- | --- |
 | tests | 3,609 | 3,612 |
+
+## Four and three and two and one (round 219)
+
+`Character::block_hit`'s score (`melee.cpp:2030-2066`): a limb block is `get_arm_str() + unarmed_skill`, and **every** path adds the stance's block effectiveness.
+`get_arm_str()` is `str_cur * get_modifier( limb_str_mod )`, and that modifier is the data's lift score, so the port reads both the strength and the modifier
+instead of assuming one. A character who can block with neither limb nor shield answers **nothing**, which is the reference's `return false` rather than a zero.
+
+The round also found a gap the first draft of the test hid: **a stance's `min_skill` was not read at all**. Aikido's three stances are a ladder - one free, one at
+three points of unarmed, one at five - and each adds a point of block effectiveness, so a gate that ignored the skill answered eleven where the reference answers
+ten. `skills_meet` is now half of the buff gate beside the hand requirement. Without the ladder being visible in the data, that bug would have been a quiet one.
+
+**The shield half is declared, not guessed**: `best_shield()` adds `block_bonus + melee_skill` instead of the unarmed skill, and `block_score_of` answers `None`
+for a character whose only block would be a shield.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,612 | 3,614 |
+| the stance gate | the hand only | the hand and `min_skill` |
