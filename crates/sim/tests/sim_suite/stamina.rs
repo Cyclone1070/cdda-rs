@@ -131,3 +131,55 @@ fn breath_comes_back_twenty_a_turn() {
     );
     assert_eq!(nothing, 0, "a creature without a tank is left alone");
 }
+
+/// **A turn at rest gives the wind back, and a winded survivor gets a tenth of it**, which is the unwinding of the loop the last three rounds wound.
+///
+/// Reference: `Character::update_stamina( 1 )` (`character.cpp:7022-7082`) adds `stamina_multiplier * max( 1, effective_regen_rate )` a turn, where the multiplier is a tenth
+/// while the winded effect is on. A survivor who has just spent everything therefore recovers two points a turn instead of twenty - and the price of a step stays high
+/// until it has recovered, which is the punishment the reference means by the effect.
+#[test]
+fn a_turn_gives_the_wind_back_and_a_winded_survivor_gets_a_tenth() {
+    use cdda_sim::creature::{Stamina, spawn_creature};
+    let mut world = bevy_ecs::world::World::new();
+    let rested = spawn_creature(&mut world, "the rested", (0, 0, 0));
+    world.entity_mut(rested).insert(Stamina {
+        cur: 500.0,
+        max: 1000.0,
+    });
+    let winded = spawn_creature(&mut world, "the winded", (1, 0, 0));
+    world.entity_mut(winded).insert(Stamina {
+        cur: 500.0,
+        max: 1000.0,
+    });
+    cdda_sim::applied_effects::add(
+        &mut world,
+        winded,
+        cdda_sim::effects::ActiveEffect {
+            id: "winded".to_owned(),
+            intensity: 1,
+            duration: 100,
+            permanent: false,
+        },
+    );
+    cdda_sim::turn::run_turn(&mut world);
+    let after = |world: &bevy_ecs::world::World, entity: bevy_ecs::entity::Entity| {
+        world
+            .get::<Stamina>(entity)
+            .copied()
+            .unwrap_or_default()
+            .cur
+    };
+    let near = |left: f64, right: f64, why: &str| {
+        assert!((left - right).abs() < 1e-6, "{why}: {left} is not {right}");
+    };
+    near(
+        after(&world, rested),
+        520.0,
+        "**twenty points a turn at rest**",
+    );
+    near(
+        after(&world, winded),
+        502.0,
+        "**and two while winded, which is a tenth**",
+    );
+}

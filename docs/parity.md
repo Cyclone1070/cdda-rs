@@ -28104,3 +28104,21 @@ could have produced it. Mutation-checked by holding the stamina ratio at one, wh
 Two things the fixture taught, worth writing down because they will catch the next test too: a creature straight out of the spawner has
 **no moves**, so a step answers TooSlow until a turn gives it some; and a floor square is **two points**, because combined_move_cost bills
 a step in hundredths.
+
+## The wind comes back, and being winded is what slows it (round 170)
+
+The last four rounds wound a loop: a run halves the price of a square and multiplies what it takes out of the wind, and the wind sets the price of
+the next square. This round is the other direction, and it found that the recovery was **already wired** - the needs stage has given every
+creature its breath back since the stamina work of an earlier phase.
+
+What was missing was proof that the **winded** half of the rule is reached from the store rather than from a member. A turn now gives a rested
+survivor twenty points and a winded one two, which is the tenth the reference names (
+
+| Survivor | Stamina at 500/1000, after one turn |
+| --- | --- |
+| rested | 520 |
+| winded | 502 |
+
+Mutation-checked by reading the flag as false, which makes the winded survivor recover at the full rate and fails the test. **A duplicated stage
+was written first and deleted**: the recovery already lived in the needs stage, and the turn ran it twice - 540 for a rested survivor - which the
+test caught before the gate did. That is the whole reason the test asserts a number rather than that something went up.
