@@ -1013,7 +1013,7 @@ fn a_turn_has_one_order() {
             "**{stage:?} has no system in the list**"
         );
     }
-    // **Counts prove the check saw the corpus**: fifteen systems over ten stages, and a list that shrank to nothing would pass the loop above.
-    assert_eq!(STAGES.len(), 15, "the turn's systems");
+    // **Counts prove the check saw the corpus**: sixteen systems over ten stages, and a list that shrank to nothing would pass the loop above.
+    assert_eq!(STAGES.len(), 16, "the turn's systems");
     assert_eq!(TurnStage::ORDER.len(), 10, "the stages they run in");
 }
