@@ -207,6 +207,7 @@ mod mutation_activation;
 mod mutations;
 mod nearest_city;
 mod needs;
+mod needs_rates;
 mod neighbour_order;
 mod no_corpse_quiet;
 mod npc_templates;

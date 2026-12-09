@@ -155,10 +155,47 @@ pub fn metabolic_rate_of(
     rate.clamp(0.0, f32::MAX)
 }
 
-/// Assembles the rates: `Character::calc_needs_rates` (`src/character.cpp:5273-5316`) for an **awake** character with no traits that touch it.
+/// **The three clocks a creature runs on**, with its `METABOLISM`, `HUNGER`, `THIRST` and `SLEEPINESS` mutations on them.
 ///
-/// **Declared:** the sleeping path (`calc_sleep_recovery_rate`, which halves both rates and reads every body part's temperature), the `ROOTS2`/`ROOTS3`/`CHLOROMORPH`
-/// tree-communion halving, `TRANSPIRATION`'s use of the local temperature, and the `HUNGER` / `THIRST` / `SLEEPINESS` enchantment modifiers.
+/// Reference: `Character::calc_needs_rates` (`character.cpp:5273-5319`): the option supplies each base, and then `HUNGER` runs on `rates.hunger` - which is already `metabolic_rate()` with
+/// `METABOLISM` applied - while `SLEEPINESS` and `THIRST` run on their options directly. **The nesting is the rule**: metabolism scales the hunger base, the hunger modifier scales that result,
+/// and a body with both has the two multiplied rather than one taking the place of the other.
+///
+/// The sleeping path, the tree-communion halving and `TRANSPIRATION`\'s weather term are the caller\'s, and are named in parity; this is the awake body with its traits.
+#[must_use]
+pub fn needs_rates_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    bmr: i32,
+    hunger_option: f32,
+    thirst_option: f32,
+    sleepiness_option: f32,
+) -> NeedsRates {
+    let hunger = metabolic_rate_of(world, creature, hunger_option);
+    let hunger = modified(world, creature, "HUNGER", hunger);
+    let thirst = modified(world, creature, "THIRST", thirst_option);
+    let sleepiness = modified(world, creature, "SLEEPINESS", sleepiness_option);
+    needs_rates(bmr, hunger, thirst, sleepiness)
+}
+
+/// One figure through one enchantment, which is what `modify_value` is.
+fn modified(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    stat: &str,
+    base: f32,
+) -> f32 {
+    let (add, multiply) =
+        crate::mutations::enchantment_values_in(world, creature, stat).unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps every rate in a float and its modify_value answers a double"
+    )]
+    let scaled = crate::mutations::apply_enchantments(f64::from(base), add, multiply) as f32;
+    scaled
+}
+
+/// Assembles the rates from the figures a rule has already worked out: the numbers alone, with no creature and no store, which is what the rules above answer with.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 #[must_use]
 pub fn needs_rates(

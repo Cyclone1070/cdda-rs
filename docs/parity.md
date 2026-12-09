@@ -29029,3 +29029,28 @@ approximated.
 | --- | --- | --- |
 | tests | 3,693 | 3,697 |
 | `CONSUME_TIME_MOD` | in the data, read by nobody | **the length of every meal a body eats** |
+
+## The three clocks a body runs on (round 251)
+
+`Character::calc_needs_rates` (`character.cpp:5273-5319`) takes each base from an option and then runs all three through `modify_value`: `HUNGER` on `rates.hunger`, **which is already the
+metabolic rate with `METABOLISM` applied**, and `SLEEPINESS` and `THIRST` on their options directly. `needs::needs_rates_of` is that composition, and the nesting is the rule - metabolism
+scales the hunger base, the hunger modifier scales that result, and a body with both has the two multiplied.
+
+| mutation | effect |
+| --- | --- |
+| `SLEEPY` (+0.333) | sleepiness **1.333**, hunger and thirst untouched |
+| `WAKEFUL3` (-0.5) | sleepiness **0.5** |
+| `THIRST3` (+2.0) | thirst **3.0** |
+| `PLANTSKIN` (-0.2) | thirst **0.8** |
+| `MET_RAT` | hunger **1.333** *and* sleepiness **1.5** - two rules, one row |
+| a hand-built `HUNGER` row of +0.5 | hunger **1.5**, layered on the metabolic figure |
+
+**The pin has no `HUNGER` row at all**, so that last one is hand-built: without it a port that ignored `HUNGER` entirely would pass every corpus case, which is the same trap `DODGE_CHANCE` set and
+the same answer to it.
+
+**Declared:** the sleeping path, the tree-communion halving and `TRANSPIRATION`'s weather term stay the caller's, and the options are the caller's because the port has no options table.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,697 | 3,702 |
+| `HUNGER`, `THIRST`, `SLEEPINESS` | in the data, read by nobody | **the three clocks, composed in the reference's order** |
