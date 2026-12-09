@@ -208,3 +208,64 @@ fn an_effect_takes_off_what_its_data_says_it_removes() {
         .collect();
     assert_eq!(left, vec!["valium".to_owned()], "**the calmer one stays**");
 }
+
+/// **An effect can kill, and a creature that resists it is harder to kill with it.**
+///
+/// Reference: `Creature::process_effects` asks each worn effect's `kill_roll( resists_effect( e ) )` (`creature.cpp:2110-2112`); `effect::kill_roll` reads the
+/// type's `kill_chance` or, when resisted, its `red_kill_chance` (`effect.cpp:1634-1645`). The test gives the effect a certain death and no resisted chance, which is
+/// the shape the data uses for the few effects that kill outright.
+#[test]
+fn an_effect_can_kill_and_a_resist_can_spare_the_creature() {
+    let mut world = bevy_ecs::world::World::new();
+    let mut plague = cdda_sim::effect_registry::bare("plague");
+    plague.kill_chance = vec![(1, 1)];
+    plague.resist_effects = vec!["resist".to_owned()];
+    let resist = cdda_sim::effect_registry::bare("resist");
+    cdda_sim::effect_registry::set_effect_types(&mut world, &[plague, resist]);
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
+    let doomed = world.spawn_empty().id();
+    let spared = world.spawn_empty().id();
+    for creature in [doomed, spared] {
+        cdda_sim::creature::set_health(&mut world, creature, 10);
+        cdda_sim::applied_effects::add(
+            &mut world,
+            creature,
+            cdda_sim::effects::ActiveEffect {
+                id: "plague".to_owned(),
+                intensity: 1,
+                duration: 10,
+                permanent: false,
+            },
+        );
+    }
+    // **The spare is wearing the effect that resists the plague**, which is the data's own shape: `resist_effects` names an effect, not a trait.
+    cdda_sim::applied_effects::add(
+        &mut world,
+        spared,
+        cdda_sim::effects::ActiveEffect {
+            id: "resist".to_owned(),
+            intensity: 1,
+            duration: 10,
+            permanent: false,
+        },
+    );
+    assert!(cdda_sim::applied_effects::resists_effect(
+        &world, spared, "plague"
+    ));
+    assert!(!cdda_sim::applied_effects::resists_effect(
+        &world, doomed, "plague"
+    ));
+    assert!(cdda_sim::applied_effects::roll_kills(&mut world, doomed));
+    assert!(
+        !cdda_sim::applied_effects::roll_kills(&mut world, spared),
+        "**a resisted effect with no resisted chance never kills**"
+    );
+    assert!(
+        cdda_sim::creature::health_of(&world, doomed).is_some_and(|hp| hp <= 0),
+        "**the doomed creature is dead**"
+    );
+    assert!(
+        cdda_sim::creature::health_of(&world, spared).is_some_and(|hp| hp > 0),
+        "**the spared one is not**"
+    );
+}

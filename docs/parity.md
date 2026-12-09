@@ -28136,3 +28136,21 @@ turn and keeps `valium`.
 Mutation-checked by never applying the list, which leaves both worn and fails the test. **The rest of `process_effects` is still not ported**:
 `resist_effects`, `kill_roll` and the body-part granularity are declared gaps, and the parity entry says so rather than implying the whole rule
 is in.
+
+## An effect can kill, and a resist spares it (round 172)
+
+The grep-first habit found the other half of last round's block. `kill_roll` was ported and tested, and **nothing ever called it** - so an
+effect that states a kill chance never killed anybody. `resists_effect` did not exist at all, even though the registry has carried
+`resist_effects` and `resist_traits` since the effects loader was written.
+
+Reference: `Creature::process_effects` asks each worn effect's `kill_roll( resists_effect( e ) )` (`creature.cpp:2110-2112`), and `kill_roll`
+reads `kill_chance` or, when resisted, `red_kill_chance` (`effect.cpp:1634-1645`).
+
+| Creature wearing an effect with a certain kill chance | Result |
+| --- | --- |
+| nothing resisting it | dead |
+| an effect its data names as a resist | alive (no resisted chance stated) |
+
+The die comes from the store's roll source, so a test that installs a seed can say what the answer is. Mutation-checked by reading the
+resist as false, which kills both creatures. **Still not ported in that block**: `resist_traits` is read but no test exercises a trait rather
+than an effect, and the death message and the death event are not carried - the port kills the body and says nothing about it.

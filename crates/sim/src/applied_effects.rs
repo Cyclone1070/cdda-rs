@@ -121,3 +121,58 @@ pub fn spend_a_turn(world: &mut World, creature: Entity) -> usize {
     }
     before - worn.0.len()
 }
+
+/// **Whether a creature shrugs an effect off**, by wearing one that resists it or by having a trait that does.
+///
+/// Reference: `Creature::resists_effect` (`creature.cpp:2132-2144`) walks the effect type's `resist_effects` asking `has_effect`, then its `resist_traits` asking
+/// `has_trait`. Both lists are the data's (`effect.cpp:1550-1554`), and both questions are over components the creature already carries - so this is a read, not a
+/// new store.
+#[must_use]
+pub fn resists_effect(world: &World, creature: Entity, id: &str) -> bool {
+    let Some(kind) = crate::effect_registry::kind_named(world, id) else {
+        return false;
+    };
+    let by_effect = kind
+        .resist_effects
+        .iter()
+        .any(|other| has(world, creature, other));
+    by_effect
+        || kind
+            .resist_traits
+            .iter()
+            .any(|trait_id| crate::mutations::has(world, creature, trait_id))
+}
+
+/// **Whether the effects a creature is wearing kill it this turn.** Reference: `Creature::process_effects` asks each worn effect's
+/// `kill_roll( resists_effect( e ) )` (`creature.cpp:2110-2112`), and an effect that answers true kills the creature outright (`die( &here )`).
+///
+/// The die comes from the store's own roll source rather than from a thread-local: the reference's `x_in_y` reads `rng` and the port keeps the same generator on an
+/// entity, so a test that installs a seed can say what the answer is. Answers whether the creature died.
+pub fn roll_kills(world: &mut World, creature: Entity) -> bool {
+    let Some(rolls) = crate::singletons::take_rolls(world) else {
+        return false;
+    };
+    let mut rolls = rolls;
+    let worn = self::worn(world, creature);
+    let mut died = false;
+    for effect in &worn {
+        let Some(kind) = crate::effect_registry::kind_named(world, &effect.id) else {
+            continue;
+        };
+        let reduced = resists_effect(world, creature, &effect.id);
+        if crate::effects::kill_roll(&kind, u8::from(reduced), effect.intensity, &mut rolls) {
+            died = true;
+            break;
+        }
+    }
+    crate::singletons::put_rolls(world, rolls);
+    if died {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a creature's hit points are a small count, and the blow is its own size"
+        )]
+        let wound = crate::creature::health_of(world, creature).map_or(1.0, |hp| hp as f32);
+        crate::creature::hurt(world, creature, wound.max(1.0));
+    }
+    died
+}
