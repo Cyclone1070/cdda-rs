@@ -552,8 +552,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-10 04:50:42
-@@ -0,0 +1,10504 @@
++++ oracle/src/src/harness.cpp	2026-12-10 06:06:13
+@@ -0,0 +1,10561 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "character_modifier.h"
@@ -4312,14 +4312,17 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +        // **The static buffs by id, and the requirements each one states**: a buff is a *requirement* first and a set of bonuses second, and the requirement is the half that decides whether
 +        // the buff is in play at all (`ma_buff::is_valid_character`, `martialarts.cpp:713-760`).
 +        out << "],\"static_buffs\":[";
-+        bool first_buff = true;
-+        for( const mabuff_id &buff_id : style.static_buffs ) {
-+            const ma_buff &buff = buff_id.obj();
-+            if( !first_buff ) {
-+                out << ",";
-+            }
-+            first_buff = false;
++        // **One writer for every buff list**, because the reference keeps the same `ma_buff` in nine places - static, onmove, onattack, onhit, ondodge, onblock, ongethit, onmiss, oncrit
++        // and onkill - and a dump that wrote each list separately would drift the moment one of them gained a field. The list name is the only thing that changes.
++        const auto write_buff = [&out]( const ma_buff &buff ) {
 +            out << "{\"id\":\"" << buff.id.str() << "\""
++                // **How long it lasts and how many it stacks to** (`ma_buff::buff_duration`, `max_stacks`): a static buff is permanent by construction, so a zero here is what "static" means,
++                // and a temporary one that says nothing lasts nothing.
++                << ",\"buff_duration\":" << to_turns<int>( buff.buff_duration )
++                << ",\"max_stacks\":" << buff.max_stacks
++                << ",\"persists\":" << ( buff.persists ? "true" : "false" )
++                << ",\"dodges_bonus\":" << buff.dodges_bonus
++                << ",\"blocks_bonus\":" << buff.blocks_bonus
 +                << ",\"unarmed_allowed\":" << ( buff.reqs.unarmed_allowed ? "true" : "false" )
 +                << ",\"melee_allowed\":" << ( buff.reqs.melee_allowed ? "true" : "false" )
 +                << ",\"strictly_unarmed\":" << ( buff.reqs.strictly_unarmed ? "true" : "false" )
@@ -4365,10 +4368,52 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            out << "],\"bonuses\":";
 +            buff.bonuses.dump( out );
 +            out << "}";
++        };
++        const auto write_buff_list = [&out, &write_buff]( const std::vector<mabuff_id> &list ) {
++            out << "[";
++            bool first_of_list = true;
++            for( const mabuff_id &buff_id : list ) {
++                if( !first_of_list ) {
++                    out << ",";
++                }
++                first_of_list = false;
++                write_buff( buff_id.obj() );
++            }
++            out << "]";
++        };
++        bool first_buff = true;
++        for( const mabuff_id &buff_id : style.static_buffs ) {
++            if( !first_buff ) {
++                out << ",";
++            }
++            first_buff = false;
++            write_buff( buff_id.obj() );
 +        }
++        // **The eight temporary lists** (`martialart::onmove_buffs` and its siblings, `martialarts.h:409-445`): a buff that fires on an event and lasts `buff_duration`.
++        out << "],\"onmove_buffs\":";
++        write_buff_list( style.onmove_buffs );
++        out << ",\"onpause_buffs\":";
++        write_buff_list( style.onpause_buffs );
++        out << ",\"onattack_buffs\":";
++        write_buff_list( style.onattack_buffs );
++        out << ",\"onhit_buffs\":";
++        write_buff_list( style.onhit_buffs );
++        out << ",\"ondodge_buffs\":";
++        write_buff_list( style.ondodge_buffs );
++        out << ",\"onblock_buffs\":";
++        write_buff_list( style.onblock_buffs );
++        out << ",\"ongethit_buffs\":";
++        write_buff_list( style.ongethit_buffs );
++        out << ",\"onmiss_buffs\":";
++        write_buff_list( style.onmiss_buffs );
++        out << ",\"oncrit_buffs\":";
++        write_buff_list( style.oncrit_buffs );
++        out << ",\"onkill_buffs\":";
++        write_buff_list( style.onkill_buffs );
 +        // **The techniques the style offers** (`martialart::techniques`, `martialarts.h:409`): a style is a set of buffs *and* a set of moves, and every move states the same kind of requirement
-+        // a buff does. The reference reaches a technique by id, so the dump walks the style's own set rather than a registry the reference keeps private.
-+        out << "],\"techniques\":[";
++        // a buff does. The reference reaches a technique by id, so the dump walks the style's own set rather than a registry the reference keeps private. The list above is already closed by
++        // `write_buff_list`, so this one opens with a comma rather than closing the previous array.
++        out << ",\"techniques\":[";
 +        bool first_technique = true;
 +        for( const matec_id &technique_id : style.techniques ) {
 +            const ma_technique &technique = technique_id.obj();
@@ -4430,6 +4475,18 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +            out << "]"
 +                << ",\"down_dur\":" << technique.down_dur
 +                << ",\"stun_dur\":" << technique.stun_dur
++                // **What the move is worth** (`ma_technique::bonuses`, `martialarts.h:225-240`): the same container a buff carries, so a technique's damage multiplier and its flat bonus are
++                // dumped the same way. The repeat counts, the knockback and the area are the move's shape rather than its numbers, and each is a bare field.
++                << ",\"bonuses\":";
++            technique.bonuses.dump( out );
++            out << ",\"repeat_min\":" << technique.repeat_min
++                << ",\"repeat_max\":" << technique.repeat_max
++                << ",\"knockback_dist\":" << technique.knockback_dist
++                << ",\"knockback_spread\":" << technique.knockback_spread
++                << ",\"knockback_follow\":" << ( technique.knockback_follow ? "true" : "false" )
++                << ",\"miss_recovery\":" << ( technique.miss_recovery ? "true" : "false" )
++                << ",\"grab_break\":" << ( technique.grab_break ? "true" : "false" )
++                << ",\"aoe\":\"" << harness_escape( technique.aoe ) << "\""
 +                << ",\"effects\":[";
 +            bool first_effect = true;
 +            for( const tech_effect_data &effect : technique.tech_effects ) {

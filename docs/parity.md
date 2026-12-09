@@ -28510,3 +28510,30 @@ gate, and the test asserts the absence rather than the bonus.
 | tests | 3,629 | 3,632 |
 | a stance's damage | stated in the data, read by nobody | **flat and multiplied in the blow** |
 | flat and mult | one list, so a multiplier was a bonus | two lists |
+
+## The half of a style the dump could not see (round 228)
+
+**Oracle first, then loader.** `--dump-martial-arts` wrote only a style's static buffs and its moves' *requirements*, so the port could not see the buffs that fire on an event or the
+numbers a move itself carries. The dumper now writes all ten `ma_buff` lists (`martialarts.h:418-427`) through **one writer** - a list written separately would drift the moment the
+shared struct gained a field - with each buff's `buff_duration`, `max_stacks`, `persists`, `dodges_bonus` and `blocks_bonus`, and each technique's own `bonuses` container plus its
+repeat counts, knockback and area.
+
+What the pin then answers:
+
+| | |
+| --- | --- |
+| temporary buffs | **70** across the ten events - onmove 13, onpause 12, onblock 9, ondodge 9, onhit 8, oncrit 6, onkill 4, onattack 4, onmiss 3, ongethit 2 |
+| a hit's buff | karate's `buff_karate_onhit` lasts **2 turns** and stacks **once**; the snake's lasts 2 and stacks **4** |
+| a move's numbers | **120 of the 171 moves** state a multiplier; bojutsu's front strike multiplies bash by **1.4** |
+
+The loader reads them: `read_buff` is one reader for the ten lists, `read_temporary` tags each buff with the event that wakes it, and the technique's bonuses are now read from
+the move rather than defaulted to nothing - the old comment claiming a technique carried no buff numbers was wrong, and the dump is what proved it.
+
+**Declared:** the buffs are read and not yet **worn** - nothing fires an on-hit buff or expires one, and a move's multiplier is not yet applied to the blow. That is the next round, and
+it now has its data.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,632 | 3,634 |
+| temporary buffs | invisible to the port | **70 in the data, with their durations** |
+| a move's numbers | defaulted to nothing | **120 moves read** |

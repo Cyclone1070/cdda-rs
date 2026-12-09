@@ -48,6 +48,14 @@ pub struct BuffRequirement {
     pub weapon_categories: Vec<String>,
     /// The skills it needs, with the level each must reach.
     pub min_skill: Vec<(String, i32)>,
+    /// **How long it lasts in turns**, which is what separates a stance from a buff a move leaves behind: a static buff states nothing and a temporary one states its turns.
+    pub duration: i32,
+    /// How many it may stack to.
+    pub max_stacks: i32,
+    /// The extra dodges it grants (`ma_buff::dodges_bonus`), which karate and a few others state.
+    pub dodges_bonus: i32,
+    /// The extra blocks it grants (`ma_buff::blocks_bonus`).
+    pub blocks_bonus: i32,
     /// The numbers it is worth when it applies.
     pub bonuses: Bonuses,
 }
@@ -121,6 +129,11 @@ pub struct Style {
     pub weapon_categories: Vec<String>,
     /// Its static buffs, in the data's order.
     pub static_buffs: Vec<BuffRequirement>,
+    /// **The buffs that fire on an event and last a while**, each with the event that wakes it (`onhit`, `onmove`, `onblock`, ...).
+    ///
+    /// Reference: `martialart::onhit_buffs` and its eight siblings (`martialarts.h:418-427`). The port keeps them in one list tagged by event rather than nine lists, because the event is a
+    /// name the fight asks for and nine parallel vectors are nine places to forget one.
+    pub temporary: Vec<(String, BuffRequirement)>,
     /// The moves it offers, each with the requirement it states.
     pub techniques: Vec<Technique>,
 }
@@ -306,6 +319,63 @@ fn words(object: &Object, key: &str) -> Vec<String> {
     }
 }
 
+/// Reads one buff, or nothing when the row names no id.
+#[must_use]
+pub fn read_buff(buff: &Object) -> Option<BuffRequirement> {
+    let buff_id = text(buff, "id")?;
+    let mut min_skill = Vec::new();
+    if let Some(Value::Array(needs)) = buff.get("min_skill") {
+        for need in needs {
+            let Value::Object(requirement) = need else {
+                continue;
+            };
+            if let Some(skill) = text(requirement, "skill") {
+                min_skill.push((skill, number(requirement, "level", 0)));
+            }
+        }
+    }
+    Some(BuffRequirement {
+        id: buff_id,
+        unarmed_allowed: flag(buff, "unarmed_allowed"),
+        melee_allowed: flag(buff, "melee_allowed"),
+        strictly_unarmed: flag(buff, "strictly_unarmed"),
+        wall_adjacent: flag(buff, "wall_adjacent"),
+        weapon_categories: words(buff, "weapon_categories"),
+        min_skill,
+        duration: number(buff, "buff_duration", 0),
+        max_stacks: number(buff, "max_stacks", 0),
+        dodges_bonus: number(buff, "dodges_bonus", 0),
+        blocks_bonus: number(buff, "blocks_bonus", 0),
+        bonuses: read_bonuses(buff),
+    })
+}
+
+/// One buff list of a style, as `( event , buff )` where the event is the list's own name.
+///
+/// Reference: the nine `martialart::on*_buffs` lists (`martialarts.h:418-427`). A list the data does not carry reads as nothing, which is the same thing as a style that never fires it.
+fn read_temporary(style: &Object) -> Vec<(String, BuffRequirement)> {
+    const EVENTS: [&str; 10] = [
+        "onmove", "onpause", "onattack", "onhit", "ondodge", "onblock", "ongethit", "onmiss",
+        "oncrit", "onkill",
+    ];
+    let mut temporary = Vec::new();
+    for event in EVENTS {
+        let key = format!("{event}_buffs");
+        let Some(Value::Array(entries)) = style.get(key.as_str()) else {
+            continue;
+        };
+        for entry in entries {
+            let Value::Object(buff) = entry else {
+                continue;
+            };
+            if let Some(read) = read_buff(buff) {
+                temporary.push((event.to_owned(), read));
+            }
+        }
+    }
+    temporary
+}
+
 /// Reads one style, or nothing when the row names no id.
 #[allow(clippy::too_many_lines)]
 #[must_use]
@@ -317,32 +387,12 @@ pub fn read_style(object: &Object) -> Option<Style> {
             let Value::Object(buff) = entry else {
                 continue;
             };
-            let Some(buff_id) = text(buff, "id") else {
-                continue;
-            };
-            let mut min_skill = Vec::new();
-            if let Some(Value::Array(needs)) = buff.get("min_skill") {
-                for need in needs {
-                    let Value::Object(requirement) = need else {
-                        continue;
-                    };
-                    if let Some(skill) = text(requirement, "skill") {
-                        min_skill.push((skill, number(requirement, "level", 0)));
-                    }
-                }
+            if let Some(read) = read_buff(buff) {
+                static_buffs.push(read);
             }
-            static_buffs.push(BuffRequirement {
-                id: buff_id,
-                unarmed_allowed: flag(buff, "unarmed_allowed"),
-                melee_allowed: flag(buff, "melee_allowed"),
-                strictly_unarmed: flag(buff, "strictly_unarmed"),
-                wall_adjacent: flag(buff, "wall_adjacent"),
-                weapon_categories: words(buff, "weapon_categories"),
-                min_skill,
-                bonuses: read_bonuses(buff),
-            });
         }
     }
+    let temporary = read_temporary(object);
     let mut techniques = Vec::new();
     if let Some(Value::Array(entries)) = object.get("techniques") {
         for entry in entries {
@@ -403,8 +453,13 @@ pub fn read_style(object: &Object) -> Option<Style> {
                     wall_adjacent: flag(technique, "wall_adjacent"),
                     weapon_categories: words(technique, "weapon_categories"),
                     min_skill: Vec::new(),
-                    // **A technique carries no buff numbers**: it is a move, and what it does is stated as effects, a knock-down and a stun.
-                    bonuses: Bonuses::default(),
+                    duration: 0,
+                    max_stacks: 0,
+                    dodges_bonus: 0,
+                    blocks_bonus: 0,
+                    // **A technique carries numbers of its own** (`ma_technique::bonuses`, `martialarts.h:225`): the same container a buff has, which is how a move states its damage
+                    // multiplier. The port reads them here and applies them where the move is applied.
+                    bonuses: read_bonuses(technique),
                 },
                 id: technique_id,
             });
@@ -421,6 +476,7 @@ pub fn read_style(object: &Object) -> Option<Style> {
         force_unarmed: flag(object, "force_unarmed"),
         weapon_categories: words(object, "weapon_categories"),
         static_buffs,
+        temporary,
         techniques,
         id,
     })
