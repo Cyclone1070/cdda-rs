@@ -160,6 +160,7 @@ mod light_replay;
 mod light_session;
 mod light_system;
 mod limb_block;
+mod limb_choice;
 mod limbs;
 mod line_rules;
 mod liquid_source;

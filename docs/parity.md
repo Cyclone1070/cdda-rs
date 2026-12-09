@@ -28405,3 +28405,19 @@ would have halved, and that is the fact worth remembering from this round.
 | --- | --- | --- |
 | tests | 3,615 | 3,620 |
 | a block | a score with no consumer | **damage stopped, and what got through** |
+
+## The limb the block is made with (round 222)
+
+`anatomy::select_blocking_part` (`anatomy.cpp:258-318`) and the multiply that follows it (`melee.cpp:2082`): every eligible part is a candidate **weighted by its own
+adjusted block score**, a kind the stance forbids is dropped, and the chosen part's figure **multiplies** the score. So two arms of different health block differently,
+and aikido at three points of unarmed blocks with the healthier one about twice as often.
+
+The draw reuses the port's existing `weighted_float_list::pick` (`martial_arts_vectors::weighted_pick`), which is the reference's own walk: a boundary draw stays with
+the earlier candidate. A second copy of that arithmetic would have been the round-1358 mistake.
+
+**Declared, not guessed:** the `ALWAYS_BLOCK` and `NONSTANDARD_BLOCK` part flags and the worn shield's fivefold weight, because the port has no per-part flag table yet.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,620 | 3,622 |
+| the block's limb | unstated | **drawn by its score, then multiplied in** |

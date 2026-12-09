@@ -642,6 +642,91 @@ pub fn block_score_of(
     Some(arm_strength + unarmed + stance)
 }
 
+/// A limb a block could be made with, and the weight its own score gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockLimb {
+    /// The part's id, which is how everything else names a body part.
+    pub part: String,
+    /// The part's own block score, adjusted for its wounds and what it carries.
+    pub score: f64,
+}
+
+/// **Which limb a block is made with.**
+///
+/// Reference: `anatomy::select_blocking_part` (`anatomy.cpp:258-318`): each eligible part is a candidate **weighted by its adjusted block score**, and a part of a kind the stance
+/// forbids is dropped - an arm needs `arm`, a leg `leg`, and anything else `nonstandard`. The draw is the port's existing `weighted_float_list::pick`
+/// ([`crate::martial_arts_vectors::weighted_pick`]), so a boundary draw stays with the earlier part as the reference's walk does.
+///
+/// **The `ALWAYS_BLOCK` and `NONSTANDARD_BLOCK` part flags and the worn shield's fivefold weight are not ported here** and are declared in `docs/parity.md`; the port has no
+/// per-part flag table for them yet, and a rule that guessed would invent a number.
+#[must_use]
+pub fn blocking_limb(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    arm: bool,
+    leg: bool,
+    nonstandard: bool,
+    fraction: f64,
+) -> Option<BlockLimb> {
+    let body = world.get::<crate::creature::Body>(creature)?;
+    let mut candidates: Vec<crate::martial_arts_vectors::WeightedAim> = Vec::new();
+    let mut scores: Vec<f64> = Vec::new();
+    for part in &body.parts {
+        let score = crate::creature::part_block_score(world, creature, part);
+        if score <= 0.0 {
+            continue;
+        }
+        let is_arm = part.limb_types.iter().any(|(kind, _)| kind == "arm");
+        let is_leg = part.limb_types.iter().any(|(kind, _)| kind == "leg");
+        let permitted = if is_arm {
+            arm
+        } else if is_leg {
+            leg
+        } else {
+            nonstandard
+        };
+        if !permitted {
+            continue;
+        }
+        candidates.push(crate::martial_arts_vectors::WeightedAim {
+            id: part.id.clone(),
+            weight: score,
+        });
+        scores.push(score);
+    }
+    let picked = crate::martial_arts_vectors::weighted_pick(&candidates, fraction)?;
+    let index = candidates.iter().position(|aim| aim.id == picked)?;
+    Some(BlockLimb {
+        part: picked,
+        score: scores.get(index).copied().unwrap_or_default(),
+    })
+}
+
+/// **The block score with the chosen limb's own figure in it.**
+///
+/// Reference: `Character::block_hit` multiplies after the choice - `block_score *= get_part( bp_hit )->get_limb_score( *this, limb_score_block )` (`melee.cpp:2082`) - and the
+/// score is an `int`, so the product truncates. A part the body does not have answers nothing, which is the honest absence rather than a zero.
+#[must_use]
+pub fn block_score_with_limb(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    part: &str,
+) -> Option<i32> {
+    let base = block_score_of(world, creature)?;
+    let body = world.get::<crate::creature::Body>(creature)?;
+    let figure = body
+        .parts
+        .iter()
+        .find(|body_part| body_part.id == part)
+        .map(|body_part| crate::creature::part_block_score(world, creature, body_part))?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the score as an int and truncates the product"
+    )]
+    let scaled = (f64::from(base) * figure) as i32;
+    Some(scaled)
+}
+
 /// The data's styles, kept where a creature can learn one.
 ///
 /// Reference: `martialart` objects live in the reference's own registry (`martialarts.cpp:71`), and a character's `martial_arts_data` names one by id. The port keeps them the same way every other

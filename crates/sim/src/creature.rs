@@ -4270,6 +4270,41 @@ pub fn limb_score_with(
     f64::from(total)
 }
 
+/// **One part's block score, adjusted for its wounds and what it carries.**
+///
+/// Reference: `bodypart::get_limb_score( blocker, limb_score_block )` (`bodypart.cpp:584-588` plus the adjustment chain the anatomy-wide sum uses): the part's own figure, reduced by
+/// its wounds and its load, and **zero when it carries no block figure** - which is a fact about the part, not a missing number.
+#[must_use]
+pub fn part_block_score(
+    world: &World,
+    entity: Entity,
+    part: &crate::hit_location::BodyPart,
+) -> f64 {
+    let figure = part
+        .limb_scores
+        .iter()
+        .find(|(score, _, _)| score == "block")
+        .map_or(0.0, |(_, value, _)| *value);
+    let figure = if crate::limbs::wounds_move(world, "block") {
+        let wound = wound_on(world, entity, &part.id);
+        crate::limbs::wound_adjusted_limb_value(figure, (part.base_hp - wound).max(0), part.base_hp)
+    } else {
+        figure
+    };
+    let figure = if crate::limbs::encumbrance_moves(world, "block") {
+        let load = crate::encumbrance::part_encumbrance(world, entity, &part.id);
+        crate::limbs::encumb_adjusted_limb_value(
+            figure,
+            load,
+            part.encumbrance_threshold,
+            load >= part.encumbrance_limit,
+        )
+    } else {
+        figure
+    };
+    f64::from(figure)
+}
+
 /// **One limb type's share of a score**, which is what a limb block asks about.
 ///
 /// Reference: `Character::get_limb_score( score, body_part_type::type )` (`character_modifier.cpp:222-266`): only the parts that carry that limb type contribute, each weighted by
