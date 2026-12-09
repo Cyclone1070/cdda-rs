@@ -540,7 +540,7 @@ def main() -> int:
                 failed.append("clippy")
         elif options.clippy:
             if run("cargo clippy --workspace --all-targets -- -D warnings", "clippy", jobs) != 0:
-            failed.append("clippy")
+                failed.append("clippy")
 
     if options.all or options.tests:
         # **The full suite is the whole workspace minus the slow modules.** `--slow` is what puts them back, and CI runs
