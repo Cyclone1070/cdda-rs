@@ -28537,3 +28537,22 @@ it now has its data.
 | tests | 3,632 | 3,634 |
 | temporary buffs | invisible to the port | **70 in the data, with their durations** |
 | a move's numbers | defaulted to nothing | **120 moves read** |
+
+## The move the fighter chose sharpens its own blow (round 229)
+
+`Character::perform_technique` (`melee.cpp:1736-1748`) walks the damage types and applies the chosen move's multiplier and then its flat figure, and `ma_technique::damage_multiplier`
+(`martialarts.cpp:2063-2066`) is the same `bonuses.get_mult` a buff asks. The port picks the move before the blow lands, so the two now meet in `with_the_move`, between the pick and the strike.
+
+| | |
+| --- | --- |
+| bojutsu | a front strike is **x1.4** bash, a thrust **x1.2**, and neither touches cut or stab |
+| barbaran | the **disarm is x0.66** on all three types - the data saying a disarm is a weaker blow |
+| a real swing | a club of ten, doubled and given one, deals **twenty-two**; the same swing with no style deals ten |
+
+The order is the reference's: the multiplier first, the flat figure after - inside the blow, which is the opposite of the *stance's* order (flat then mult) because the two rules are
+different rules that happen to share a container.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,634 | 3,637 |
+| a move's numbers | read, applied by nobody | **in the blow, per damage type** |

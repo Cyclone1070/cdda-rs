@@ -3637,6 +3637,37 @@ pub fn blow_from_what_the_character_holds(world: &World, holder: Entity) -> crat
     }
 }
 
+/// **The blow after the move that was chosen has had it**: the multiplier, then the flat figure, per damage type.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1736-1748`), which walks the damage types in the order the reference keeps them: `mult_type_damage` first and `add_damage` after.
+/// The port's blow carries three types because a melee blow does, so three are scaled and a type the move does not name is multiplied by one and added nothing.
+fn with_the_move(
+    world: &World,
+    holder: Entity,
+    attack: crate::melee::Attack,
+) -> crate::melee::Attack {
+    let Some(move_id) = world
+        .get::<crate::martial_arts::LastMove>(holder)
+        .and_then(|last| last.0.clone())
+    else {
+        return attack;
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    let scaled = |kind: &str, base: i32| {
+        let (flat, mult) = crate::martial_arts::move_damage(world, holder, &move_id, kind);
+        ((f64::from(base) + flat) * mult) as i32
+    };
+    crate::melee::Attack {
+        fixed: crate::melee::Damage {
+            bash: scaled("bash", attack.fixed.bash),
+            cut: scaled("cut", attack.fixed.cut),
+            stab: scaled("stab", attack.fixed.stab),
+            penetration: attack.fixed.penetration,
+        },
+        ..attack
+    }
+}
+
 /// One damage type of a blow after the character's stance has had it: **the flat figure first, then the multiplier**.
 ///
 /// Reference: `Character::melee_attack_abstract` (`melee.cpp:625-660`) calls `damage_instance::add_damage( dt, mabuff_damage_bonus( dt ) )` and then multiplies the unit by
@@ -3772,6 +3803,9 @@ pub fn swing_what_the_character_holds(
             crate::martial_arts_vectors::LastAim(aim),
         ));
     }
+    // **The move the striker chose sharpens the blow it named** (`melee.cpp:1736-1748`): its multiplier applies to the type it names and its flat figure is added after, which is `perform_technique`'s
+    // order. The blow was built before the move was picked, so this is where the two meet - and a body that chose no move keeps the blow exactly as its weapon made it.
+    let attack = with_the_move(world, holder, attack);
     let crit_inputs = crit_inputs_of(world, holder);
     // Reference: the attacker's half of a weak point is `generic_weakpoint_skill` - the weapon's skill and melee averaged, the stat bonus, and the vision and reaction figures as a multiplier
     // (`weakpoint.cpp:82-90`) - which a monster answers with its melee skill alone (`monster.cpp:76-79`).

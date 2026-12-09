@@ -549,6 +549,7 @@ fn the_store_answers_which_move_a_striker_makes() {
                 },
                 flags: ordinary,
                 movement: cdda_sim::martial_arts::AppliedMove::default(),
+                bonuses: cdda_content::martial_arts::Bonuses::default(),
                 vectors: Vec::new(),
             },
             Technique {
@@ -562,6 +563,7 @@ fn the_store_answers_which_move_a_striker_makes() {
                 },
                 flags: critical,
                 movement: cdda_sim::martial_arts::AppliedMove::default(),
+                bonuses: cdda_content::martial_arts::Bonuses::default(),
                 vectors: Vec::new(),
             },
         ],
@@ -746,6 +748,7 @@ fn the_swing_asks_the_style_and_leaves_the_move_it_made() {
                 },
                 flags,
                 movement: cdda_sim::martial_arts::AppliedMove::default(),
+                bonuses: cdda_content::martial_arts::Bonuses::default(),
                 vectors: Vec::new(),
             }],
         },
@@ -958,6 +961,7 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
                     weapon_categories: Vec::new(),
                 },
                 flags,
+                bonuses: cdda_content::martial_arts::Bonuses::default(),
                 movement: AppliedMove {
                     effects: vec![MoveEffect {
                         id: "bleed".to_owned(),
@@ -1487,6 +1491,7 @@ fn the_swing_leaves_the_aim_it_took() {
                 id: "tec_aimed".to_owned(),
                 requirement: requirement.clone(),
                 flags: flags.clone(),
+                bonuses: cdda_content::martial_arts::Bonuses::default(),
                 movement: AppliedMove::default(),
                 vectors,
             }],

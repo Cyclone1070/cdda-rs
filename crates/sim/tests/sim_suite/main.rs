@@ -187,6 +187,8 @@ mod monster_strike_world;
 mod monster_turn;
 mod monster_world;
 mod morale;
+mod move_blow;
+mod move_damage;
 mod move_modes;
 mod multiple_work;
 mod mutation_activation;

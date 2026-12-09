@@ -273,7 +273,7 @@ pub fn offers(flags: &TechniqueFlags, moment: &Moment, roll: f64) -> bool {
 }
 
 /// A move as the store hands it over: what it is called and how it is offered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Technique {
     /// Its id.
     pub id: String,
@@ -283,6 +283,9 @@ pub struct Technique {
     pub flags: TechniqueFlags,
     /// What it does to the body it lands on, beyond the damage.
     pub movement: AppliedMove,
+    /// **The numbers the move itself is worth** (`ma_technique::bonuses`, `martialarts.h:225`): a multiplier and a flat figure per damage type, which
+    /// `Character::perform_technique` applies before any of the move's effects run.
+    pub bonuses: cdda_content::martial_arts::Bonuses,
     /// What it may aim at.
     pub vectors: Vec<Vector>,
 }
@@ -609,6 +612,36 @@ pub fn damage_mult(
         .filter(|buff| skills_meet(world, creature, &buff.min_skill))
         .map(|buff| mult_of(&bonuses_of(world, creature, &buff.mult), &key))
         .product()
+}
+
+/// **What a move does to one damage type of the blow**: the flat figure it adds and the multiplier it applies, in that order.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1736-1748`) multiplies when the multiplier is not one (`mult_type_damage`) and then adds the flat figure with its penetration
+/// (`add_damage`). `ma_technique::damage_multiplier` (`martialarts.cpp:2063-2066`) is the same `bonuses.get_mult` a buff asks, so a move's numbers are read through the same door.
+///
+/// The move must be one the style offers: a move id nobody knows answers one and nothing, which is the identity a blow keeps when no move was chosen.
+#[must_use]
+pub fn move_damage(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    move_id: &str,
+    kind: &str,
+) -> (f64, f64) {
+    let Some(practising) = world.get::<Practising>(creature) else {
+        return (0.0, 1.0);
+    };
+    let Some(technique) = practising
+        .style
+        .techniques
+        .iter()
+        .find(|technique| technique.id == move_id)
+    else {
+        return (0.0, 1.0);
+    };
+    let flat = bonuses_of(world, creature, &technique.bonuses.flat);
+    let mult = bonuses_of(world, creature, &technique.bonuses.mult);
+    let key = format!("damage/{kind}");
+    (flat_of(&flat, &key), mult_of(&mult, &key))
 }
 
 /// Which limb a stance would block with.
@@ -1034,6 +1067,7 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     wall_adjacent: technique.requirement.wall_adjacent,
                     weapon_categories: technique.requirement.weapon_categories.clone(),
                 },
+                bonuses: technique.requirement.bonuses.clone(),
                 vectors: technique
                     .attack_vectors
                     .iter()

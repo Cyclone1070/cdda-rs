@@ -1,0 +1,125 @@
+//! **A move that doubles the blow, in a real swing**: the chosen technique's numbers reach the damage a body takes.
+//!
+//! Reference: `Character::perform_technique` (`melee.cpp:1736-1748`) scales the blow by the move it chose, and `melee_attack` picks that move before the blow lands. The port picks in
+//! `swing_what_the_character_holds` and settles the blow afterwards, so the two meet between them.
+
+#![allow(clippy::expect_used, clippy::float_cmp, clippy::panic)]
+
+use bevy_ecs::prelude::*;
+
+/// A style whose only move doubles bash and adds one, so the pick cannot land anywhere else.
+fn a_doubling_style() -> cdda_sim::martial_arts::Style {
+    cdda_sim::martial_arts::Style {
+        id: "style_double".to_owned(),
+        arm_block: 0,
+        leg_block: 99,
+        buffs: Vec::new(),
+        techniques: vec![cdda_sim::martial_arts::Technique {
+            id: "tec_double".to_owned(),
+            requirement: cdda_sim::martial_arts::Requirement {
+                unarmed_allowed: true,
+                melee_allowed: true,
+                strictly_unarmed: false,
+                wall_adjacent: false,
+                weapon_categories: Vec::new(),
+            },
+            flags: cdda_sim::martial_arts::TechniqueFlags {
+                weighting: 1,
+                dummy: false,
+                defensive: false,
+                crit_tec: false,
+                crit_ok: false,
+                reach_tec: false,
+                reach_ok: false,
+                dodge_counter: false,
+                block_counter: false,
+                needs_ammo: false,
+                disarms: false,
+                take_weapon: false,
+            },
+            movement: cdda_sim::martial_arts::AppliedMove::default(),
+            bonuses: cdda_content::martial_arts::Bonuses {
+                flat: vec![cdda_content::martial_arts::Bonus {
+                    stat: "damage".to_owned(),
+                    damage_type: "bash".to_owned(),
+                    scaling: String::new(),
+                    scale: 1.0,
+                }],
+                mult: vec![cdda_content::martial_arts::Bonus {
+                    stat: "damage".to_owned(),
+                    damage_type: "bash".to_owned(),
+                    scaling: String::new(),
+                    scale: 2.0,
+                }],
+            },
+            vectors: Vec::new(),
+        }],
+    }
+}
+
+fn a_world(styled: bool) -> (World, Entity, Entity) {
+    let mut world = World::new();
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(7));
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "club",
+            volume_ml: 400,
+            weight_g: 700,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 10.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 5,
+        }],
+    );
+    let club = cdda_sim::item_registry::id_of(&mut world, "club").expect("a club");
+    let striker = cdda_sim::creature::spawn_creature(&mut world, "striker", (0, 0, 0));
+    world
+        .entity_mut(striker)
+        .insert(cdda_sim::creature::Dexterity { base: 12 })
+        .insert(cdda_sim::creature::Wielding(club));
+    if styled {
+        world
+            .entity_mut(striker)
+            .insert(cdda_sim::martial_arts::Practising {
+                style: a_doubling_style(),
+            });
+    }
+    let victim = cdda_sim::creature::spawn_creature(&mut world, "victim", (1, 0, 0));
+    world
+        .entity_mut(victim)
+        .insert(cdda_sim::creature::Dexterity { base: 1 })
+        .insert(cdda_sim::creature::Armour {
+            bash: 0,
+            cut: 0,
+            stab: 0,
+        });
+    cdda_sim::creature::set_health(&mut world, victim, 200);
+    (world, striker, victim)
+}
+
+/// **The doubled blow is twenty-two where the plain one is ten**: (10 + 1) * 2, and the same swing without the style is the weapon's own ten.
+#[test]
+fn the_move_doubles_the_blow() {
+    let mut plain = 0;
+    let mut doubled = 0;
+    for _ in 0..12 {
+        let (mut world, striker, victim) = a_world(false);
+        plain = plain.max(
+            cdda_sim::creature::swing_what_the_character_holds(&mut world, striker, victim)
+                .expect("**a swing answers**"),
+        );
+        let (mut world, striker, victim) = a_world(true);
+        doubled = doubled.max(
+            cdda_sim::creature::swing_what_the_character_holds(&mut world, striker, victim)
+                .expect("**a swing answers**"),
+        );
+    }
+    assert_eq!(plain, 10, "**a club of ten is ten**");
+    assert_eq!(
+        doubled, 22,
+        "**and the doubling move makes eleven twenty-two**"
+    );
+}
