@@ -11,6 +11,7 @@
     clippy::indexing_slicing
 )]
 
+// **The stance tests compare reals**, and the corpus is a fixture they may rely on.
 use cdda_sim::martial_arts::{Hands, Requirement, applies};
 
 fn requirement(unarmed: bool, melee: bool) -> Requirement {
@@ -533,6 +534,7 @@ fn the_store_answers_which_move_a_striker_makes() {
     let ordinary = plain.clone();
     let style = Style {
         id: "style_test".to_owned(),
+        buffs: Vec::new(),
         techniques: vec![
             Technique {
                 id: "tec_ordinary".to_owned(),
@@ -727,6 +729,7 @@ fn the_swing_asks_the_style_and_leaves_the_move_it_made() {
     };
     world.entity_mut(survivor).insert(Practising {
         style: Style {
+            buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {
                 id: "tec_always".to_owned(),
@@ -937,6 +940,7 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
     };
     world.entity_mut(survivor).insert(Practising {
         style: Style {
+            buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {
                 id: "tec_stunner".to_owned(),
@@ -1469,6 +1473,7 @@ fn the_swing_leaves_the_aim_it_took() {
     };
     let styled = |vectors: Vec<Vector>| Practising {
         style: Style {
+            buffs: Vec::new(),
             id: "style_test".to_owned(),
             techniques: vec![Technique {
                 id: "tec_aimed".to_owned(),
@@ -1508,4 +1513,129 @@ fn the_swing_leaves_the_aim_it_took() {
         Some("vector_elbow"),
         "**and a move with an aim the body can take leaves it**"
     );
+}
+
+// **What a stance is worth**: the critical chance a martial-art buff adds, from the data's own numbers.
+//
+// Reference: `Character::mabuff_critical_hit_chance_bonus` (`martialarts.cpp:1864-1870`), which sums every active buff's `critical_hit_chance` bonus, and `Character::crit_chance`
+// (`melee.cpp:1119`), which divides that sum by a hundred. The data states it two ways: ninjutsu's second stance is a plain **+25**, and the leopard's is **+1 per point of dexterity**, so a
+// rule that read the scale and ignored the scaling would agree with ninjutsu and be wrong for the leopard.
+
+use bevy_ecs::prelude::*;
+
+/// The styles a parsed dump holds, read the way the content loader reads them.
+fn styles_of(value: &cdda_json::Value) -> Vec<cdda_content::martial_arts::Style> {
+    let cdda_json::Value::Object(root) = value else {
+        panic!("the dump is an object");
+    };
+    let Some(cdda_json::Value::Array(rows)) = root.get("styles") else {
+        panic!("the dump holds styles");
+    };
+    rows.iter()
+        .filter_map(|row| match row {
+            cdda_json::Value::Object(object) => cdda_content::martial_arts::read_style(object),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The data's styles, from the corpus.
+fn the_styles(world: &mut World) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/martial-arts/martial-arts.json");
+    let text = std::fs::read(&path).expect("the martial arts dump");
+    let value = cdda_json::parse(&text).expect("valid json");
+    let styles = styles_of(&value);
+    cdda_sim::martial_arts::install(world, &cdda_content::martial_arts::Styles { all: styles });
+}
+
+/// **A fist-fighting stance is worth its stated critical chance**, and only while the hand is empty.
+#[test]
+fn a_stance_adds_its_critical_chance() {
+    let mut world = World::new();
+    the_styles(&mut world);
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "pipe",
+            volume_ml: 500,
+            weight_g: 900,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 12.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 1,
+        }],
+    );
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    assert!(
+        cdda_sim::martial_arts::learn_style(&mut world, me, "style_ninjutsu"),
+        "**the data teaches ninjutsu**"
+    );
+    // With an empty hand the stance applies: the reference's twenty-five percent, kept as a percentage here.
+    let bare = cdda_sim::martial_arts::critical_hit_chance_bonus(&world, me);
+    assert!(
+        (bare - 25.0).abs() < 1e-9,
+        "**twenty-five percent from the stance**: {bare}"
+    );
+}
+/// **A stance scaled by dexterity is worth what the body says**, which is the case that separates the scale from the scaling.
+#[test]
+fn a_scaled_stance_follows_the_body() {
+    let mut world = World::new();
+    let styles = the_styles_of();
+    cdda_sim::martial_arts::install(&mut world, &styles);
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    // **A body has a dexterity**, and a creature the port invented has none: the reference's own survivor is a ten, so the fixture is one.
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Dexterity { base: 10 });
+    assert!(
+        cdda_sim::martial_arts::learn_style(&mut world, me, "style_leopard"),
+        "**the data teaches leopard**"
+    );
+    let dexterity = cdda_sim::creature::effective_dexterity(&world, me);
+    let bonus = cdda_sim::martial_arts::critical_hit_chance_bonus(&world, me);
+    let wanted = f64::from(dexterity);
+    assert_eq!(dexterity, 10, "**a body's ten, not an absent zero**");
+    assert!(
+        (bonus - wanted).abs() < 1e-9,
+        "**one percent a point of dexterity**: {bonus} from {dexterity}"
+    );
+    // **The leopard's stances are unarmed-only**, so a weapon takes them away - which is the requirement gate and not the number.
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[cdda_sim::item_registry::Kind {
+            id: "club",
+            volume_ml: 400,
+            weight_g: 700,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 10.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 1,
+        }],
+    );
+    let kind = cdda_sim::item_registry::id_of(&mut world, "club").expect("a club");
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Wielding(kind));
+    assert_eq!(
+        cdda_sim::martial_arts::critical_hit_chance_bonus(&world, me),
+        0.0,
+        "**a weapon in the hand is not an unarmed stance**"
+    );
+}
+
+/// The corpus's styles, loaded once for a world.
+fn the_styles_of() -> cdda_content::martial_arts::Styles {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/martial-arts/martial-arts.json");
+    let text = std::fs::read(&path).expect("the martial arts dump");
+    let value = cdda_json::parse(&text).expect("valid json");
+    let all = styles_of(&value);
+    // **The installed table is keyed by id**, so a second install in a fresh world is what the test needs.
+    cdda_content::martial_arts::Styles { all }
 }

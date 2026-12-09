@@ -1406,6 +1406,18 @@ pub fn weapon_categories_of(world: &mut World, kind: ItemTypeId) -> Vec<String> 
         .unwrap_or_default()
 }
 
+/// What weapon categories an item belongs to, without asking the store for a holder.
+///
+/// Reference: `item::is_weapon_category` (`item.cpp`), which reads the item type's own category list. A rule that reads it while only holding the store - a critical chance, which a swing asks before it
+/// touches anything - needs the answer without the right to create a table, so this is the same lookup written read-only.
+#[must_use]
+pub fn categories_peek(world: &World, kind: ItemTypeId) -> Vec<String> {
+    singletons::holder::<TheItemWeaponCategories>(world)
+        .and_then(|holder| world.get::<ItemWeaponCategories>(holder))
+        .and_then(|table| table.0.get(&kind).cloned())
+        .unwrap_or_default()
+}
+
 /// Whether an item has enough charges to be used once.
 ///
 /// Reference: `item::ammo_sufficient( carrier, qty = 1 )` (`item.cpp:11569-11582`), which is the rule `f_has_ammo` asks (`condition.cpp:1963-1974`):

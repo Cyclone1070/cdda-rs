@@ -28306,3 +28306,25 @@ The port reads them: `martial_arts::Bonus` and `Bonuses`, and thirty-seven of th
 | --- | --- | --- |
 | tests | 3,604 | 3,605 |
 | the martial-arts dump | requirements | requirements and numbers |
+
+## A stance is worth a critical chance (round 216)
+
+`Character::mabuff_critical_hit_chance_bonus` (`martialarts.cpp:1864-1870`) summed over every active buff whose requirement holds, divided by a hundred where
+`crit_chance` adds it (`melee.cpp:1119`). The data states it two ways and the port has to honour both: ninjutsu is a plain **+25**, the leopard is **+1 a point of
+dexterity** - a rule that read the scale and ignored the scaling would agree with ninjutsu and be wrong for the leopard. The leopard proves the requirement gate too:
+its stances are unarmed-only, so a club in the hand is worth nothing.
+
+This made `flat_of` and `mult_of` - written at round 1311 and never called - into live arithmetic, and added `item_registry::categories_peek` for a rule that reads
+what is in the hand without needing the right to create a table.
+
+Two test lessons, both caught by the mutation rather than by reading:
+
+- the first leopard test **passed vacuously**, because a creature the port spawns carries no `Dexterity` and the fixture measured an absent zero; the test now sets a
+  body of ten and asserts it;
+- my mutation script twice edited the **wrong occurrence** of a line - the technique filter instead of the buff filter - and the first restore silently matched
+  nothing. A mutation only means something once it is proven to be in the file that ran.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,605 | 3,607 |
+| `crit_chance` | stance bonus always zero | the stance own buffs |

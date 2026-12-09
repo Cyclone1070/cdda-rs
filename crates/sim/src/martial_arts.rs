@@ -307,17 +307,19 @@ pub struct Vector {
 ///
 /// Reference: `character_martial_arts` (`martialarts.h:445-460`) keeps the **selected style**, and the moves are the style's own set (`martialart::techniques`). The port keeps the style itself as
 /// a component, because a creature's training is something it carries rather than a table to look up.
-#[derive(Debug, Clone, PartialEq, Eq, Component)]
+#[derive(Debug, Clone, PartialEq, Component)]
 pub struct Practising {
     /// The style.
     pub style: Style,
 }
 
 /// One style, as far as picking a move needs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     /// Which style.
     pub id: String,
+    /// The stances it offers, each with what it needs and what it is worth.
+    pub buffs: Vec<Buff>,
     /// The moves it offers.
     pub techniques: Vec<Technique>,
 }
@@ -357,7 +359,7 @@ pub fn pick_for(
         .get::<crate::creature::Wielding>(striker)
         .map(|wielded| wielded.0);
     let categories = held.map_or_else(Vec::new, |kind| {
-        crate::item_registry::weapon_categories_of(world, kind)
+        crate::item_registry::categories_peek(world, kind)
     });
     let borrowed: Vec<&str> = categories.iter().map(String::as_str).collect();
     let hands = if held.is_some() {
@@ -384,11 +386,130 @@ pub fn pick_for(
     pick(&qualified, roll)
 }
 
+/// One static buff as the fight reads it: what it needs, and the numbers it is worth.
+///
+/// Reference: `ma_buff` (`martialarts.h:247-300`): a `ma_requirement` and a `bonus_container`. **The requirement decides whether the numbers are in play at all**, which is why the two halves
+/// live in one struct here rather than in two lists that could drift apart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Buff {
+    /// Its id, which is what the data calls it.
+    pub id: String,
+    /// What it needs in hand.
+    pub requirement: Requirement,
+    /// The numbers it states, resolved against the creature only when they are asked for.
+    pub bonuses: Vec<cdda_content::martial_arts::Bonus>,
+}
+
+/// What a bonus's scaling names, as a value read from the creature.
+///
+/// Reference: `effect_scaling::get` (`bonuses.cpp:318-372`) switching over `scaling_stat`. A name the port has no reading for answers `Unknown`, which is worth **nothing** rather than the
+/// scale - a distinction the reference's own `STAT_NULL` case makes plain.
+#[must_use]
+pub fn scaling_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    name: &str,
+) -> Scaling {
+    match name {
+        // `STAT_NULL`, the empty name, is the scale itself.
+        "" => Scaling::None,
+        "strength" => Scaling::Stat {
+            name: name.to_owned(),
+            value: f64::from(crate::creature::effective_strength(world, creature)),
+        },
+        "dexterity" => Scaling::Stat {
+            name: name.to_owned(),
+            value: f64::from(crate::creature::effective_dexterity(world, creature)),
+        },
+        "perception" => Scaling::Stat {
+            name: name.to_owned(),
+            value: f64::from(crate::creature::effective_perception(world, creature)),
+        },
+        "bashing" | "cutting" | "dodging" | "melee" | "stabbing" | "swimming" | "unarmed"
+        | "marksmanship" | "pistols" | "rifles" | "shotguns" | "smgs" | "archery" | "throwing"
+        | "launchers" | "driving" | "health_care" | "spellcraft" => Scaling::Skill {
+            name: name.to_owned(),
+            level: f64::from(crate::skills_of::level_of(world, creature, name)),
+        },
+        // **A stat the port does not model answers nothing rather than a guess**: the creature has no intelligence component (`creature.rs:698` says why), so a bonus scaled by it is worth
+        // nothing until one exists - which is a declared gap, not a zero the rule invented.
+        other => Scaling::Unknown(other.to_owned()),
+    }
+}
+
+/// A buff's numbers, in the shape the bonus arithmetic reads: one entry per stat, its rows resolved.
+///
+/// **A stat about a damage type is keyed with it**, `damage/bashing`, because the reference keys bonuses by the pair `( stat, damage type )` (`affected_type`, `bonuses.h:69-80`) and a map of names
+/// is how the port spells a pair.
+#[must_use]
+pub fn bonuses_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    rows: &[cdda_content::martial_arts::Bonus],
+) -> std::collections::BTreeMap<String, Vec<Bonus>> {
+    let mut by_stat: std::collections::BTreeMap<String, Vec<Bonus>> =
+        std::collections::BTreeMap::new();
+    for row in rows {
+        let key = if row.damage_type.is_empty() {
+            row.stat.clone()
+        } else {
+            format!("damage/{}", row.damage_type)
+        };
+        by_stat.entry(key).or_default().push(Bonus {
+            scale: row.scale,
+            scaling: scaling_of(world, creature, &row.scaling),
+        });
+    }
+    by_stat
+}
+
+/// **The critical chance a creature's stance is worth**, as the reference asks it before a swing.
+///
+/// Reference: `Character::mabuff_critical_hit_chance_bonus` (`martialarts.cpp:1864-1870`): every active martial-art buff adds `intensity * critical_hit_chance_bonus`, and a static buff's
+/// intensity is one. The answer is a **percentage**, which `Character::crit_chance` divides by a hundred (`melee.cpp:1119`) - so the port keeps the reference's unit here and converts at the
+/// place that multiplies.
+#[must_use]
+pub fn critical_hit_chance_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> f64 {
+    let Some(practising) = world
+        .get::<Practising>(creature)
+        .map(|style| style.style.clone())
+    else {
+        return 0.0;
+    };
+    // **What is in the hand decides which buffs are in play**, exactly as it does for a move: a stance that wants an empty hand is worth nothing with a crowbar in it.
+    let held = world
+        .get::<crate::creature::Wielding>(creature)
+        .map(|wielded| wielded.0);
+    let categories = held.map_or_else(Vec::new, |kind| {
+        crate::item_registry::categories_peek(world, kind)
+    });
+    let borrowed: Vec<&str> = categories.iter().map(String::as_str).collect();
+    let hands = if held.is_some() {
+        Hands::Weapon("a weapon")
+    } else {
+        Hands::Empty
+    };
+    practising
+        .buffs
+        .iter()
+        .filter(|buff| applies(&buff.requirement, hands, &borrowed))
+        .map(|buff| {
+            flat_of(
+                &bonuses_of(world, creature, &buff.bonuses),
+                "critical_hit_chance",
+            )
+        })
+        .sum()
+}
+
 /// The data's styles, kept where a creature can learn one.
 ///
 /// Reference: `martialart` objects live in the reference's own registry (`martialarts.cpp:71`), and a character's `martial_arts_data` names one by id. The port keeps them the same way every other
 /// table is kept: a component on one entity, with a marker saying which table it is.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Component)]
+#[derive(Debug, Clone, Default, PartialEq, Component)]
 pub struct StyleTable {
     /// The styles by id.
     pub by_id: std::collections::BTreeMap<String, Style>,
@@ -415,6 +536,27 @@ pub fn install(world: &mut bevy_ecs::prelude::World, styles: &cdda_content::mart
 pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
     Style {
         id: style.id.clone(),
+        buffs: style
+            .static_buffs
+            .iter()
+            .map(|buff| Buff {
+                id: buff.id.clone(),
+                requirement: Requirement {
+                    unarmed_allowed: buff.unarmed_allowed,
+                    melee_allowed: buff.melee_allowed,
+                    strictly_unarmed: buff.strictly_unarmed,
+                    wall_adjacent: buff.wall_adjacent,
+                    weapon_categories: buff.weapon_categories.clone(),
+                },
+                bonuses: buff
+                    .bonuses
+                    .flat
+                    .iter()
+                    .chain(buff.bonuses.mult.iter())
+                    .cloned()
+                    .collect(),
+            })
+            .collect(),
         techniques: style
             .techniques
             .iter()

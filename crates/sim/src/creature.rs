@@ -4173,7 +4173,8 @@ fn crit_inputs_of(world: &World, holder: Entity) -> Option<crate::melee::CritInp
         perception: effective_perception(world, holder),
         weapon_skill: skill_level(world, holder, weapon_skill),
         melee_skill: skill_level(world, holder, "melee"),
-        martial_arts_bonus: 0.0,
+        // **The stance's own chance**, as the reference adds it (`melee.cpp:1119`): the buffs answer a percentage and the crit arithmetic works in fractions.
+        martial_arts_bonus: crate::martial_arts::critical_hit_chance_bonus(world, holder) / 100.0,
     })
 }
 
