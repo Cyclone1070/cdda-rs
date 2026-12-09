@@ -3635,7 +3635,9 @@ pub fn blow_from_what_the_character_holds(world: &World, holder: Entity) -> crat
             bash: whole(with_stance(world, holder, "bash", bash)),
             cut: whole(with_stance(world, holder, "cut", cut)),
             stab: whole(with_stance(world, holder, "stab", stab)),
-            penetration: 0,
+            // **The stance's blow goes through armour** (`melee.cpp:1350`): the reference adds "mabuff_arpen_bonus( dt )" to each unit's penetration as it builds it, and the port's blow
+            // carries one figure because a melee blow does. See [`crate::martial_arts::arpen_of_blow`] for why that figure is the smallest of the three.
+            penetration: crate::martial_arts::arpen_of_blow(world, holder),
         },
         dice: 0,
         sides: 0,

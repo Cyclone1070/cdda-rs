@@ -28620,3 +28620,21 @@ The last row is the debt this round pays: a missing table used to be indistingui
 | --- | --- | --- |
 | tests | 3,641 | 3,643 |
 | a failed block | `None`, for any of six reasons | **the reasons are a value** |
+
+## A stance goes through armour (round 233)
+
+`melee.cpp:1350` adds `mabuff_arpen_bonus( dt )` to each damage unit as it is built, and the accessor (`martialarts.cpp:1904-1911`) sums a scaled figure per type. The barbaran is
+`0.75 * strength` on all three physical types - **six points at strength eight** - and the niten is `0.5 * perception`, five at ten.
+
+**Declared approximation:** the reference keeps a penetration **per damage unit** and the port blow carries one figure. `arpen_of_blow` answers the **smallest** of the three physical
+figures, which is exact for every blow the pin can build - both styles that state one state the same figure for bash, cut and stab - and under-credits rather than over-credits if a style
+ever states three different ones. The parity note says so, and the function says so, because an approximation that is not written down is a lie with a good excuse.
+
+The test also caught the data shape again: **both styles are weapon styles** (`melee_allowed`), so a body holding nothing earns neither - the first run answered zero for the barbaran
+with an empty hand, which is the requirement gate doing its job.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,643 | 3,645 |
+| a stance penetration | in the data, read by nobody | **in the blow the striker swings** |
+| the eight buff stats | seven live | **all eight live** |

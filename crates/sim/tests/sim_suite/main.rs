@@ -326,6 +326,7 @@ mod stamina;
 mod stance_accuracy;
 mod stance_armour;
 mod stance_blocks;
+mod stance_penetration;
 mod swimming_burn;
 mod switch_effect;
 mod transform_line;

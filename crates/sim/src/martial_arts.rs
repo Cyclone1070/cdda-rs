@@ -621,6 +621,40 @@ pub fn blocks_available(
         + blocks_bonus(world, creature)
 }
 
+/// **The armour penetration a creature's stance gives one damage type.**
+///
+/// Reference: `Character::mabuff_arpen_bonus( type )` (`martialarts.cpp:1904-1911`), added to the damage unit's penetration as it is built (`melee.cpp:1350`). The reference accumulates an
+/// `int`, so a scaled figure truncates where the blow's whole points of penetration are made.
+#[must_use]
+pub fn arpen_bonus(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    kind: &str,
+) -> f64 {
+    flat_bonus(world, creature, &format!("armor_penetration/{kind}"))
+}
+
+/// **The penetration a stance gives one blow**, which is the figure the port's [`crate::melee::Damage`] can carry: one number for the three physical types.
+///
+/// **Declared approximation:** the reference keeps a penetration **per damage unit**, and this answers the smallest of the three physical figures so that no type is over-credited. In the pin
+/// the two styles that state one state **the same figure for bash, cut and stab**, so the smallest is exact for every blow the data can build - and a style that ever states three different
+/// figures would be under-credited here rather than over-credited, which is the direction a mistake should lean.
+#[must_use]
+pub fn arpen_of_blow(world: &bevy_ecs::prelude::World, creature: bevy_ecs::prelude::Entity) -> i32 {
+    let figures: Vec<f64> = ["bash", "cut", "stab"]
+        .iter()
+        .map(|kind| arpen_bonus(world, creature, kind))
+        .collect();
+    let smallest = figures.iter().copied().fold(f64::INFINITY, f64::min);
+    if smallest.is_finite() {
+        #[allow(clippy::cast_possible_truncation)]
+        let whole = smallest as i32;
+        whole.max(0)
+    } else {
+        0
+    }
+}
+
 /// **The armour a creature's stance is worth against one damage type.**
 ///
 /// Reference: `Character::mabuff_armor_bonus( type )` (`martialarts.cpp:1912-1919`), the last subtraction of `Character::passive_absorb_hit` (`character.cpp:7933-7947`) and the one
