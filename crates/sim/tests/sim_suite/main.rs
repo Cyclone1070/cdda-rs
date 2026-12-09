@@ -138,6 +138,7 @@ mod harvest_yield;
 mod has_ammo;
 mod healing_rate;
 mod hearing;
+mod hearing_ability;
 mod hit_location;
 mod hot_air;
 mod hunger_effect;

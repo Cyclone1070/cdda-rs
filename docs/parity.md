@@ -28856,3 +28856,25 @@ also the line the mutation check has teeth on - without the clamp the answer is 
 
 **Declared:** the base is the `PLAYER_HUNGER_RATE` option and the port has no options table, so it stays the caller's; the sleeping path, the tree-communion halving and the
 `HUNGER`/`THIRST`/`SLEEPINESS` modifiers remain named in `needs_rates`' own doc comment.
+
+## How well a body hears (round 244)
+
+`Character::hearing_ability` (`character.cpp:10873-10886`) starts from **one**, runs through `modify_value( HEARING_MULT, 1.0 )`, and is then scaled by the deaf taper
+`( 30_minutes - deaf_duration ) / 30_minutes` - a body deaf for half an hour hears nothing, one that has just gone deaf hears everything it otherwise would.
+
+| trait | ability |
+| --- | --- |
+| none | 1.0 |
+| `BADHEARING` | **0.5** |
+| `GOODHEARING` | 1.25 |
+| `BATEARS` | **6.3** |
+| `DEAF` | **0** |
+| `deaf` effect, 15 minutes left | 0.5, from a plain body |
+
+**Declared:** `can_hear` also subtracts the weather's `sound_attn` before multiplying, and the port's weather carries no such field; the multiplier is what this round adds, and the
+volume check it will feed already exists in `heard_volume`. Wiring the two is the next brick, and it is not pretended here.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,674 | 3,676 |
+| `HEARING_MULT` | in the data, read by nobody | **a multiplier on every sound a creature hears** |

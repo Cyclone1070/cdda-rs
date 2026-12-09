@@ -70,6 +70,42 @@ pub fn wander_turns(volume: i32, good_hearing: bool) -> i32 {
     volume * if good_hearing { 6 } else { 1 }
 }
 
+/// **How well a creature hears**, from a plain body's one, with its mutations and its deafness on it.
+///
+/// Reference: `Character::hearing_ability` (`character.cpp:10873-10886`): the multiplier starts at **one**, runs through `modify_value( HEARING_MULT, 1.0 )`, and is then scaled by the deaf
+/// taper `( 30_minutes - deaf_duration ) / 30_minutes` - so a body that has been deaf for half an hour hears nothing, and one that has just gone deaf hears everything it otherwise would.
+/// The taper is clamped at zero rather than turned negative once the duration passes half an hour: a body cannot hear less than nothing.
+#[must_use]
+pub fn hearing_ability_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> f32 {
+    let (add, multiply) = crate::mutations::enchantment_values_in(world, creature, "HEARING_MULT")
+        .unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the multiplier in a float and its modify_value answers a double"
+    )]
+    let mut ability = crate::mutations::apply_enchantments(1.0, add, multiply) as f32;
+    // **The deaf taper** (`character.cpp:10880-10883`): thirty minutes of deafness scales the ability from one down to nothing, and past thirty minutes it stays at nothing.
+    if let Some(deaf) = crate::applied_effects::worn(world, creature)
+        .iter()
+        .find(|one| one.id == "deaf")
+    {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "an effect duration is a count of seconds, which the reference divides by a thirty-minute constant"
+        )]
+        let left = (30 * 60 - deaf.duration).max(0) as f32;
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "thirty minutes as seconds, the reference divisor"
+        )]
+        let span = (30 * 60) as f32;
+        ability *= left / span;
+    }
+    ability
+}
 /// Gives every creature that can hear the sound it just heard, and forgets the sounds.
 ///
 /// Reference: `sounds::process_sound` (`sounds.cpp:186-260`) walks the sounds made this turn and calls `hear_sound` on every monster within earshot, then clears the list -
