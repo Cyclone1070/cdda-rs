@@ -28737,3 +28737,24 @@ pretending a test distinguishes it.
 | --- | --- | --- |
 | tests | 3,653 | 3,657 |
 | `MOVE_COST` | in the data, read by nobody | **inside every step's price** |
+
+## A mutation decides what a body can carry (round 239)
+
+`Character::weight_capacity` (`character.cpp:3353-3367`) starts from the creature's own capacity, adds four kilograms a point of strength, runs the total through
+`modify_value( CARRY_WEIGHT, ret )` and floors it at nothing. 21 mutations state one, and `ANIMAL_FEET` and `RABBIT_FEET` state **two rows each**, so the rows are summed rather than the last
+one winning:
+
+| mutation | on the plain 45,000 g |
+| --- | --- |
+| `STRONGBACK` (+0.35) | **60,750** |
+| `BADBACK` (-0.35) | **29,250** |
+| `ANIMAL_FEET` (+0.35 and -0.2) | **51,749** |
+| `BADBACK` + `HOLLOW_BONES` + `SMALL2` | **0**, the floor |
+
+**The last gram is the reference's arithmetic, not a rounding choice**: `45000 * 1.15` in doubles is `51749.99999999999`, and `units::mass` truncates it. The pin is 51,749 because
+writing 51,750 would pin decimal arithmetic the reference never performs.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,657 | 3,660 |
+| `CARRY_WEIGHT` | in the data, read by nobody | **inside the capacity every encumbrance rule reads** |

@@ -1187,7 +1187,27 @@ pub fn carrying_capacity(world: &World, entity: Entity) -> i64 {
     // Reference: `Character::weight_capacity` reads `get_str()`, which is the base plus whatever the character's enchantments add - so a mutant with `STR_UP` carries the
     // four kilograms a point that its new strength is worth.
     let strength = effective_strength(world, entity);
-    base + i64::from(strength) * 4_000
+    let plain = base + i64::from(strength) * 4_000;
+    // **The creature's own `CARRY_WEIGHT`** (`character.cpp:3363-3367`): the total runs through the enchantment cache and is floored at nothing, because a body with a stack of cutting
+    // mutations carries nothing rather than owing weight. A creature with no mutation data installed has no cache to ask and keeps the plain figure, which is what the reference's empty
+    // cache answers.
+    let scaled = crate::mutations::enchantment_values_in(world, entity, "CARRY_WEIGHT").map_or(
+        plain,
+        |(add, multiply)| {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a carry weight is a few tens of kilograms, and the reference keeps the figure in a double while it scales it"
+            )]
+            let figure = plain as f64;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a weight in grams, which the reference keeps as a 64-bit integer count"
+            )]
+            let whole = crate::mutations::apply_enchantments(figure, add, multiply) as i64;
+            whole
+        },
+    );
+    scaled.max(0)
 }
 
 /// How much room a creature has to put things in, in millilitres.
