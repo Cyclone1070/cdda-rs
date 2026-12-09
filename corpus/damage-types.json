@@ -1,0 +1,13 @@
+{"harness":"damage_types","version":1,
+"types":[
+{"id":"bash","physical":true,"melee_only":true,"no_resist":false,"edged":false,"env":false,"material_required":true,"skill":"bashing"},
+{"id":"cut","physical":true,"melee_only":true,"no_resist":false,"edged":true,"env":false,"material_required":true,"skill":"cutting"},
+{"id":"stab","physical":true,"melee_only":true,"no_resist":false,"edged":true,"env":false,"material_required":false,"skill":"stabbing"},
+{"id":"bullet","physical":true,"melee_only":false,"no_resist":false,"edged":false,"env":false,"material_required":true,"skill":"none"},
+{"id":"acid","physical":false,"melee_only":false,"no_resist":false,"edged":false,"env":true,"material_required":true,"skill":"none"},
+{"id":"electric","physical":false,"melee_only":false,"no_resist":false,"edged":false,"env":false,"material_required":false,"skill":"none"},
+{"id":"heat","physical":false,"melee_only":false,"no_resist":false,"edged":false,"env":true,"material_required":true,"skill":"none"},
+{"id":"cold","physical":false,"melee_only":false,"no_resist":false,"edged":false,"env":false,"material_required":false,"skill":"none"},
+{"id":"biological","physical":false,"melee_only":false,"no_resist":true,"edged":false,"env":false,"material_required":false,"skill":"none"},
+{"id":"pure","physical":false,"melee_only":false,"no_resist":true,"edged":false,"env":false,"material_required":false,"skill":"none"}
+]}

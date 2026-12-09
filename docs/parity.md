@@ -28376,3 +28376,17 @@ for a character whose only block would be a shield.
 | --- | --- | --- |
 | tests | 3,612 | 3,614 |
 | the stance gate | the hand only | the hand and `min_skill` |
+
+## The damage types, and the flags a block asks about (round 220)
+
+The block rule multiplies `physical` and `melee_only` damage, divides non-physical damage by five, and exempts `no_resist` from armour - so the port needed the damage
+types as **data** rather than as names guessed at in code. `--dump-damage-types` is the oracle side; `cdda_content::damage_types` reads it.
+
+**The pin ships ten types**, which is fewer than the modern game and the number that matters: `bash`, `cut`, `stab`, `bullet`, `acid`, `electric`, `heat`, `cold`,
+`biological` and `pure`. The flags decide behaviour and are not all the same shape - `bullet` is physical but **not** melee-only, `cut` and `stab` are edged, and `pure` and
+`biological` are the two that ignore armour.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,614 | 3,615 |
+| damage types | names only, no flags | **ten types with their flags as data** |

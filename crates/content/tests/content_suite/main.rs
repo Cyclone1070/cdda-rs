@@ -34,6 +34,7 @@ mod consume_drugs;
 mod corpus;
 mod crafting;
 mod crafting_results;
+mod damage_types;
 mod deployables;
 mod dialogue_members;
 mod digest;

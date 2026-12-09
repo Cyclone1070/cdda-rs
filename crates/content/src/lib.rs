@@ -24,6 +24,7 @@ pub mod character_modifiers;
 pub mod comestible;
 pub mod condition;
 pub mod constructions;
+pub mod damage_types;
 pub mod dialogue;
 pub mod digest;
 pub mod effects;

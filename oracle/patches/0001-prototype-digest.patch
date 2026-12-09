@@ -552,8 +552,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-10 02:29:48
-@@ -0,0 +1,10445 @@
++++ oracle/src/src/harness.cpp	2026-12-10 03:50:45
+@@ -0,0 +1,10474 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "character_modifier.h"
@@ -7673,6 +7673,35 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +/// Reference: `itype::damage_max` (`src/itype.h:1572-1574`), `itype::damage_level` (`src/itype.cpp:117-126`) and the `degrade_increments` finalisation in
 +/// `item_factory.cpp:4115-4126`. The last one is the interesting one: every type states a `degradation_multiplier`, but the loader **zeroes it** unless the type is a
 +/// vehicle part and not charge-counted, so almost nothing in the game degrades and the increments are the rule rather than the data.
++/// **Every damage type, with the flags the rules ask about.**
++///
++/// Reference: `damage_type` (`damage.h:27-59`) and the block rule's three questions (`melee.cpp:2113-2140`): is the damage `physical` and `melee_only` (a block multiplies it),
++/// is it `!physical && !no_resist` (an item block divides it by five), and is the type `no_resist` (armour ignores it). A port that read the flags from the type's *name* would
++/// agree with the data until the data changed a name, so the flags come across as data.
++void dump_damage_types( const std::string &path )
++{
++    std::FILE *out = std::fopen( path.c_str(), "wb" );
++    if( out == nullptr ) {
++        std::fprintf( stderr, "harness: cannot write %s\n", path.c_str() );
++        return;
++    }
++    std::fprintf( out, "{\"harness\":\"damage_types\",\"version\":1,\n\"types\":[\n" );
++    bool first = true;
++    for( const damage_type &type : damage_type::get_all() ) {
++        std::fprintf( out,
++                      "%s{\"id\":\"%s\",\"physical\":%s,\"melee_only\":%s,\"no_resist\":%s,"
++                      "\"edged\":%s,\"env\":%s,\"material_required\":%s,\"skill\":\"%s\"}",
++                      first ? "" : ",\n", harness_escape( type.id.str() ).c_str(),
++                      type.physical ? "true" : "false", type.melee_only ? "true" : "false",
++                      type.no_resist ? "true" : "false", type.edged ? "true" : "false",
++                      type.env ? "true" : "false", type.material_required ? "true" : "false",
++                      harness_escape( type.skill.str() ).c_str() );
++        first = false;
++    }
++    std::fprintf( out, "\n]}\n" );
++    std::fclose( out );
++}
++
 +void dump_damage( const std::string &path )
 +{
 +    std::FILE *out = std::fopen( path.c_str(), "wb" );
@@ -11001,8 +11030,8 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +}  // namespace harness
 diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 --- references/Cataclysm-DDA/src/harness.h	1970-01-01 10:00:00
-+++ oracle/src/src/harness.h	2026-12-09 20:09:26
-@@ -0,0 +1,467 @@
++++ oracle/src/src/harness.h	2026-12-10 03:50:36
+@@ -0,0 +1,468 @@
 +#pragma once
 +#ifndef CATA_SRC_HARNESS_H
 +#define CATA_SRC_HARNESS_H
@@ -11123,6 +11152,7 @@ diff -ruN references/Cataclysm-DDA/src/harness.h oracle/src/src/harness.h
 +void dump_workbenches( const std::string &path );
 +void dump_uncraft( const std::string &path );
 +void dump_proficiencies( const std::string &path );
++void dump_damage_types( const std::string &path );
 +void dump_martial_arts( const std::string &path );
 +void dump_crit_chance( const std::string &path );
 +void dump_swing_cost( const std::string &path );
@@ -11757,7 +11787,7 @@ diff -ruN references/Cataclysm-DDA/src/loading_ui.cpp oracle/src/src/loading_ui.
      update_state( context, step );
 diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 --- references/Cataclysm-DDA/src/main.cpp	2026-10-19 18:15:04
-+++ oracle/src/src/main.cpp	2026-12-09 20:09:26
++++ oracle/src/src/main.cpp	2026-12-10 03:50:36
 @@ -45,6 +45,9 @@
  #include "game_constants.h"
  #include "game_ui.h"
@@ -11768,7 +11798,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
  #include "help.h"
  #include "input.h"
  #include "main_menu.h"
-@@ -272,6 +275,198 @@
+@@ -272,6 +275,199 @@
  struct cli_opts {
      int seed = time( nullptr );
      bool verifyexit = false;
@@ -11924,6 +11954,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +    std::string dump_uncraft;
 +    std::string dump_proficiencies;
 +    std::string dump_martial_arts;
++    std::string dump_damage_types;
 +    std::string dump_crit_chance;
 +    std::string dump_swing_cost;
 +    std::string dump_mutations;
@@ -11967,7 +11998,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
      bool noverify = false;
      bool check_mods = false;
      std::vector<std::string> opts;
-@@ -300,6 +495,1750 @@
+@@ -300,6 +496,1760 @@
                  }
              },
              {
@@ -12467,6 +12498,16 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +                1,
 +                [&result]( int, const char **params ) -> int {
 +                    result.dump_mutations = params[0];
++                    return 1;
++                }
++            },
++            {
++                "--dump-damage-types", "<file>",
++                "Writes every damage type and the flags it carries to <file>",
++                section_default,
++                1,
++                [&result]( int, const char **params ) -> int {
++                    result.dump_damage_types = params[0];
 +                    return 1;
 +                }
 +            },
@@ -13718,7 +13759,7 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
                  "--jsonverify", {},
                  "Checks the CDDA json files and exits",
                  section_default,
-@@ -786,6 +2725,1119 @@
+@@ -786,6 +2736,1125 @@
      // depend on the mods.
      try {
          g->load_static_data();
@@ -14300,6 +14341,12 @@ diff -ruN references/Cataclysm-DDA/src/main.cpp oracle/src/src/main.cpp
 +            test_mode = true;
 +            g->check_mod_data( { mod_id( "dda" ) } );
 +            harness::dump_crit_chance( cli.dump_crit_chance );
++            exit_handler( 0 );
++        }
++        if( !cli.dump_damage_types.empty() ) {
++            test_mode = true;
++            g->check_mod_data( { mod_id( "dda" ) } );
++            harness::dump_damage_types( cli.dump_damage_types );
 +            exit_handler( 0 );
 +        }
 +        if( !cli.dump_martial_arts.empty() ) {
