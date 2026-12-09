@@ -35,9 +35,7 @@ pub fn read_item(row: &Object) -> Option<ItemType> {
         let Value::Str(name) = row else {
             return None;
         };
-        if techniques.is_empty() {
-            techniques.push(name.clone());
-        }
+        techniques.push(name.clone());
     }
     Some(ItemType {
         id: id.clone(),
