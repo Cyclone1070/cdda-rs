@@ -134,3 +134,64 @@ fn a_limb_score_becomes_a_multiplier_and_the_multipliers_blend() {
     assert_eq!(seen, 2, "both recorded loads were replayed");
     assert_eq!(charged, 2, "and both charges were computed");
 }
+
+/// **The turn prices a step by the body that takes it**, which is the whole point of the limb scores: before this, a survivor with
+/// two wrecked legs paid exactly what a whole one paid, because nothing ever wrote the body's cost onto the creature.
+///
+/// Reference: `Character::run_cost` (`character.cpp:10363-10374`) multiplies the step by `limb_run_cost_modifier` (`character_modifier.cpp:302-306`), which is
+/// `( footing + move_speed * 2 ) / 3` over the two scores' reciprocals. A body at half speed and half footing is twice the price.
+#[test]
+fn the_turn_prices_a_step_by_the_body_that_takes_it() {
+    use cdda_sim::creature::{Body, spawn_creature};
+    use cdda_sim::hit_location::BodyPart;
+    use cdda_sim::limbs::{ScoreRule, set_limb_score_rules};
+    let mut world = bevy_ecs::world::World::new();
+    set_limb_score_rules(
+        &mut world,
+        &[
+            (
+                "move_speed".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+            (
+                "footing".to_owned(),
+                ScoreRule {
+                    affected_by_wounds: true,
+                    affected_by_encumb: true,
+                },
+            ),
+        ],
+    );
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let legs = |move_speed: f32| Body {
+        parts: vec![BodyPart {
+            id: "leg_l".to_owned(),
+            name: "left leg".to_owned(),
+            limb_scores: vec![
+                ("move_speed".to_owned(), move_speed, 1.0),
+                ("footing".to_owned(), move_speed, 1.0),
+            ],
+            base_hp: 60,
+            encumbrance_threshold: 6,
+            encumbrance_limit: 100,
+            ..BodyPart::default()
+        }],
+    };
+    world.entity_mut(survivor).insert(legs(1.0));
+    cdda_sim::turn::run_turn(&mut world);
+    assert_eq!(
+        cdda_sim::walk::price_of_step(&world, survivor, 100),
+        100,
+        "**a whole body pays the square's own price**"
+    );
+    world.entity_mut(survivor).insert(legs(0.5));
+    cdda_sim::turn::run_turn(&mut world);
+    let wrecked = cdda_sim::walk::price_of_step(&world, survivor, 100);
+    assert!(
+        (wrecked - 200).abs() <= 1,
+        "**half the legs is twice the price**: {wrecked}"
+    );
+}

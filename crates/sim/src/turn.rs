@@ -166,6 +166,12 @@ pub const STAGES: &[Stage] = &[
         crate::encumbrance::encumbrance_stage,
         TurnStage::Creatures,
     ),
+    // **What a step costs is the body's, and the body is read after the encumbrance that moves it.**
+    (
+        "limb cost",
+        crate::run_cost::limb_cost_stage,
+        TurnStage::Creatures,
+    ),
     ("needs", needs_stage, TurnStage::Creatures),
     ("digest", digest_stage, TurnStage::Creatures),
     // **Steps happen before the monsters act**, and inside the creatures stage, because `do_turn.cpp`'s creature phase is where every creature spends its turn - a survivor's

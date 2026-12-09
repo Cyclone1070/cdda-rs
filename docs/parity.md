@@ -27981,3 +27981,20 @@ second answer that drifts the day a mod changes one, so the oracle dumps them an
 
 Mutation-checked: turning the product into a sum fails the dodge case. The fixture also caught a real subtlety - a part with no
 limb type belongs to no manipulation group, so `manip` answers zero for it, which is the reference own behaviour.
+
+## A step is priced by the body that takes it (round 163)
+
+The limb-score chain had a hole at its end: `LimbCost` is what `price_of_step` reads, and **nothing ever wrote it**. The
+arithmetic was ported, the tests fed it by hand, and a survivor walking the map paid the square own price whatever their legs
+were doing. That is the shape of a gap a component can hide: every rule green, no creature affected.
+
+The turn now has a **limb cost stage**, ordered after the encumbrance stage because a limb score reads the encumbrance the
+turn just wrote: a heavy pack lowers `move_speed`, the stage writes the lowered score, and the step costs more. It writes
+nothing for a creature with no body parts, which is the reference behaviour for a monster with no anatomy.
+
+| Case | Price of a hundred-point step |
+| --- | --- |
+| a whole body | 100 |
+| legs at half speed and half footing | 200 |
+
+Mutation-checked: forcing `move_speed` to one in the stage fails the test.

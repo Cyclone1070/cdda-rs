@@ -90,3 +90,47 @@ pub fn run_cost(
     let charge = floored as i32;
     charge
 }
+
+/// **The turn stage that prices a step by the body that takes it.**
+///
+/// Reference: `Character::run_cost` reads the limb blend every step (`character.cpp:10363-10374`, `:10436-10441`), and the blend is built from the creature's `move_speed` and
+/// `footing` scores through `limb_run_cost_modifier` (`character_modifier.cpp:302-306`). The port had the arithmetic and no writer: a survivor with two broken legs paid exactly what a
+/// whole one paid, because nothing ever put a [`crate::walk::LimbCost`] on a creature.
+///
+/// **It runs after `encumbrance_stage`**, because a limb score reads the encumbrance the turn wrote down: a heavy pack lowers `move_speed`, and that is the whole point of the
+/// chain. A creature with no body parts gets no component, and therefore keeps paying the square's own cost - which is what the reference does for a monster with no anatomy.
+pub fn limb_cost_stage(world: &mut bevy_ecs::prelude::World) {
+    let mut creatures: Vec<bevy_ecs::prelude::Entity> = Vec::new();
+    if let Some(mut query) =
+        world.try_query::<(bevy_ecs::prelude::Entity, &crate::creature::Body)>()
+    {
+        for (entity, _) in query.iter(world) {
+            creatures.push(entity);
+        }
+    }
+    for creature in creatures {
+        let Some(body) = world.get::<crate::creature::Body>(creature) else {
+            continue;
+        };
+        if body.parts.is_empty() {
+            continue;
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a limb score is a fraction near one, and the reference keeps it in a float"
+        )]
+        let move_speed = crate::creature::limb_score(world, creature, "move_speed") as f32;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a limb score is a fraction near one, and the reference keeps it in a float"
+        )]
+        let footing = crate::creature::limb_score(world, creature, "footing") as f32;
+        world.entity_mut(creature).insert(crate::walk::LimbCost {
+            move_speed,
+            footing,
+            // **Flat ground is a terrain question and an enchantment**, and the port has neither for a creature yet: the factor stays one, which is the
+            // reference's answer on ground that is not flat and for a character with no `MOVECOST_FLATGROUND_MOD` enchantment.
+            flat_ground: 1.0,
+        });
+    }
+}
