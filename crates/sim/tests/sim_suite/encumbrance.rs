@@ -417,3 +417,55 @@ fn two_hoodies_cost_the_second_through_the_store() {
         "**the second hoodie is what the layer costs**"
     );
 }
+
+/// **A full pocket costs more than an empty one**, which is the reference's `relative_encumbrance` term.
+///
+/// Reference: `item::get_encumber` (`item.cpp:8374-8379`) adds `ceil(relative_encumbrance * (max_encumber - encumber))`, so a pack's own figure is its floor and its
+/// contents walk it up to `max_encumber`. The port could not answer this while nothing carried capacity; it carries it now.
+#[test]
+fn a_full_pocket_costs_more_than_an_empty_one() {
+    let mut world = World::new();
+    let pocket = cdda_sim::pockets::Pocket {
+        capacity_ml: 1_500,
+        max_weight_g: 0,
+        max_item_ml: None,
+        watertight: false,
+        airtight: false,
+        max_item_length_mm: 0,
+        min_item_length_mm: 0,
+        holster: false,
+        ablative: false,
+    };
+    let pack = cdda_sim::item_registry::Kind {
+        pockets: std::slice::from_ref(&pocket),
+        ..kind("backpack")
+    };
+    cdda_sim::item_registry::set_item_types(&mut world, &[pack, kind("rock")]);
+    let pack = cdda_sim::item_registry::id_of(&mut world, "backpack").expect("a pack");
+    let rock = cdda_sim::item_registry::id_of(&mut world, "rock").expect("a rock");
+    cdda_sim::item_registry::set_item_volumes(&mut world, &[(rock, 750)]);
+    set_armor(&mut world, &[(pack, vec![portion("torso", 6, 12)])]);
+    let worn = cdda_sim::drop_item(&mut world, (0, 0), pack, 1);
+    assert!(
+        cdda_sim::encumbrance::fullness_of(&world, worn) < f32::EPSILON,
+        "**nothing inside, nothing to pay**"
+    );
+    assert_eq!(
+        cdda_sim::encumbrance::encumbrance_on(&world, pack, "torso", 0.0, false),
+        6
+    );
+    let inside = cdda_sim::drop_item(&mut world, (0, 0), rock, 1);
+    assert!(
+        cdda_sim::containment::put_inside(&mut world, inside, worn),
+        "**the rock goes in the pack**"
+    );
+    assert!(
+        (cdda_sim::encumbrance::fullness_of(&world, worn) - 0.5).abs() < 1e-6,
+        "**half a pack**"
+    );
+    assert_eq!(
+        cdda_sim::encumbrance::encumbrance_on(&world, pack, "torso", 0.5, false),
+        9,
+        "**six plus half of the growth to twelve**"
+    );
+}

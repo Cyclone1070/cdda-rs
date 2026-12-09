@@ -109,7 +109,7 @@ pub fn worn_encumbrance(world: &World, creature: bevy_ecs::prelude::Entity, part
     )>() else {
         return 0;
     };
-    let mut worn: Vec<(ItemTypeId, bool)> = Vec::new();
+    let mut worn: Vec<(ItemTypeId, bool, f32)> = Vec::new();
     for (entity, worn_by, stack) in query.iter(world) {
         if worn_by.0 != creature {
             continue;
@@ -121,10 +121,10 @@ pub fn worn_encumbrance(world: &World, creature: bevy_ecs::prelude::Entity, part
                 carried.0.iter().any(|flag| flag == "FIT")
                     && carried.0.iter().any(|flag| flag == "VARSIZE")
             });
-        worn.push((stack.kind, fitted));
+        worn.push((stack.kind, fitted, fullness_of(world, entity)));
     }
     worn.into_iter()
-        .map(|(kind, fitted)| encumbrance_on(world, kind, part, 0.0, fitted))
+        .map(|(kind, fitted, fullness)| encumbrance_on(world, kind, part, fullness, fitted))
         .sum()
 }
 
@@ -327,7 +327,8 @@ pub fn worn_layer_penalty(world: &World, creature: bevy_ecs::prelude::Entity, pa
             if !portion.covers.iter().any(|covered| covered == part) {
                 continue;
             }
-            let encumber = encumbrance_on(world, stack.kind, part, 0.0, fitted);
+            let encumber =
+                encumbrance_on(world, stack.kind, part, fullness_of(world, entity), fitted);
             for name in &portion.layers {
                 if let Some(index) = layer_index(name) {
                     pieces.push((order.map_or(0, |order| order.0), index, encumber));
@@ -341,4 +342,42 @@ pub fn worn_layer_penalty(world: &World, creature: bevy_ecs::prelude::Entity, pa
         .map(|(_, layer, enc)| (*layer, *enc))
         .collect();
     part_layer_penalty(&plain)
+}
+
+/// **How full a worn thing is**, which is what its pocket encumbrance is measured against.
+///
+/// Reference: `item::get_encumber` (`item.cpp:8356-8379`) scales `max_encumber - encumber` by `contents.relative_encumbrance()`, the share of the item's pockets in use.
+/// The port keeps one capacity per kind rather than per pocket, so this is that share against the whole capacity - exact for a thing with one kind of pocket, and an
+/// approximation for the few with several, which `docs/parity.md` names.
+#[must_use]
+pub fn fullness_of(world: &World, item: bevy_ecs::prelude::Entity) -> f32 {
+    let Some(stack) = world.get::<crate::GroundItem>(item) else {
+        return 0.0;
+    };
+    let Some(registry) = world
+        .try_query_filtered::<&crate::item_registry::ItemTypes, bevy_ecs::prelude::With<crate::item_registry::TheItemTypes>>()
+        .and_then(|mut query| query.iter(world).next().cloned())
+    else {
+        return 0.0;
+    };
+    let capacity = registry.capacity_ml_of(stack.kind);
+    if capacity <= 0 {
+        return 0.0;
+    }
+    let mut held = 0_i64;
+    if let Some(mut query) = world.try_query::<(
+        bevy_ecs::prelude::Entity,
+        &crate::containment::ContainedIn,
+        &crate::GroundItem,
+    )>() {
+        for (_inside, inside_of, contents) in query.iter(world) {
+            if inside_of.0 != item {
+                continue;
+            }
+            held += registry.volume_of(contents.kind) * i64::from(contents.charges.max(1));
+        }
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let share = held as f32 / capacity as f32;
+    share.clamp(0.0, 1.0)
 }

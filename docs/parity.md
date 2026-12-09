@@ -27945,3 +27945,20 @@ The test that proves it end to end: one hoodie costs nothing, two hoodies cost t
 runs its package's whole suite, and ten `cdda-cli` scenario and frame cases cost 60-180 s each. A focused run now
 drops those ten by name; the full run keeps them and CI always runs them. The same focused run fell from **537 s to
 225 s**, and a lint failure now stops before the suite at all.
+
+## The pocket term (round 161)
+
+An encumbrance had a floor and a ceiling and no way to reach the ceiling: the reference scales `max_encumber - encumber`
+by how full the thing is (`item.cpp:8374-8379`), and the port passed a hard zero because nothing carried capacity.
+Capacity and volume were already in the registry - the containers rule reads them - so the term was arithmetic away:
+`fullness_of` sums what a thing holds against what it holds, and the worn sum and the layer sum both pass the real
+share instead of zero.
+
+| The rule | The test |
+| --- | --- |
+| an empty pack costs its own six | `a_full_pocket_costs_more_than_an_empty_one` |
+| half a pack costs nine | the same, after the rock goes in |
+
+**Named limit:** the port keeps one capacity per kind, not per pocket, so a thing whose pockets differ in how much they
+encumber is approximated. The reference weights each pocket by its own modifier (`item_contents.cpp:2632-2636`); the norm
+is a single container pocket and the data says so.
