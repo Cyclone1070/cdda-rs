@@ -75,6 +75,7 @@ mod dialogue_values;
 mod digest;
 mod dispersion;
 mod dodge_bonus;
+mod dodge_chance;
 mod dropping;
 mod eating;
 mod effect_activated;

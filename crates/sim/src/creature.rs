@@ -96,6 +96,23 @@ pub fn set_speed(world: &mut World, entity: Entity, base: i32, bonus: i32) {
     }
 }
 
+/// **The dodge bonus a creature's mutations are worth**, as a whole number of dodge points.
+///
+/// Reference: `Character::reset_stats` (`character.cpp:3942`) - `mod_dodge_bonus( enchantment_cache->modify_value( DODGE_CHANCE, 0 ) )`. **The enchantment runs on zero and its answer
+/// is the bonus**, which is why a data row that only multiplies is worth nothing here and why scaling the body's own dodge instead would be a different rule. Every row in the pin is an
+/// add: a fluffy tail is four, butterfly wings minus four.
+#[must_use]
+pub fn dodge_chance_of(world: &World, entity: Entity) -> i32 {
+    let (add, multiply) = crate::mutations::enchantment_values_in(world, entity, "DODGE_CHANCE")
+        .unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference's modify_value answers a double and mod_dodge_bonus takes an int"
+    )]
+    let bonus = crate::mutations::apply_enchantments(0.0, add, multiply).round() as i32;
+    bonus
+}
+
 /// What a creature's speed is now, with its `SPEED` enchantments on it.
 ///
 /// Reference: `Character::update_speed` folds the enchantment into the bonus before anything reads `get_speed()` (`character.cpp:12508-12518`). The port asks at the point of use instead,
@@ -4596,10 +4613,12 @@ pub fn defence_of(world: &World, entity: Entity) -> crate::melee::Defence {
         // **A stance moves the body out of the way** (`creature.cpp:906`): `Creature::get_dodge` is the base plus the dodge bonus, and `avatar.cpp:1046` puts
         // `mabuff_dodge_bonus()` into that bonus. It is added to the base **before** the chain of multipliers, exactly where the reference adds it.
         #[allow(clippy::cast_possible_truncation)]
+        // **The mutation's bonus joins the stance's** (`character.cpp:3942`): both are bonuses on the body's own dodge, and the reference reaches the chain with them already summed.
         let base = base
             + crate::martial_arts::dodge_bonus(world, entity)
                 .round()
-                .clamp(0.0, f64::from(i32::MAX)) as i32;
+                .clamp(0.0, f64::from(i32::MAX)) as i32
+            + dodge_chance_of(world, entity);
         // Reference: the skates come **before** the speed penalty (`melee.cpp:1209-1214`), so a survivor on skates and slowed is worse than either. The flags are the three rollers the reference
         // names, and the trait is asked of the creature's own traits.
         // Reference: the dodge is multiplied by the **reaction** limb score (`melee.cpp:1229-1231`), which is the sum of the parts' own figures after the wound adjustment - a whole human's

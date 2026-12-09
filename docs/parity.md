@@ -28811,3 +28811,24 @@ divisor of every turn the game takes, and the port now banks the mutated speed: 
 
 **Declared:** the reference's `update_speed` also folds in the martial-art speed bonus, the sunlight-dependent penalty and the bionic speed, none of which the port models; the
 enchantment term and its cap are what this round adds, and they are the ones with data.
+
+## A mutation changes how hard a body is to hit (round 242)
+
+`Character::reset_stats` (`character.cpp:3942`) writes `mod_dodge_bonus( modify_value( DODGE_CHANCE, 0 ) )` - and the **zero** is the whole rule: the enchantment runs on nothing and its
+answer *is* the bonus, so a row that only multiplies would be worth nothing, and scaling the body's own dodge instead would be a different rule. The port adds the bonus to the
+stance's, in front of the defence chain, which is where the reference has both when `melee.cpp` asks.
+
+| mutation | dodge |
+| --- | --- |
+| `TAIL_FLUFFY` | **+4** |
+| `WINGS_BUTTERFLY` | **-4** |
+| `SMALL2` | +2 |
+| `TAIL_FLUFFY` + `DENSE_BONES` | +3 |
+
+Twelve mutations state one, every one of them an **add** - so the pin alone cannot tell a faithful `( 0 + add ) * ( 1 + multiply )` from a shortcut that sums the adds. The round
+therefore carries a **hand-built** mutation stating `add 2` with `multiply 1.0`, which must answer four; the shortcut answers two and the test catches it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,668 | 3,671 |
+| `DODGE_CHANCE` | in the data, read by nobody | **a bonus on every defence the fight asks for** |
