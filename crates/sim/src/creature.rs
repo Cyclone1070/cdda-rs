@@ -4010,6 +4010,17 @@ fn strike_with(
         }
         None => (sharpened, defence),
     };
+    // Reference: `Creature::deal_melee_hit` hands the whole blow to `block_hit` **before** `deal_damage` works out the armour (`creature.cpp:960-966`), so a block meets the blow's face
+    // value and the armour what is left of it. A creature with no stance for it - or with no `Blocks` at all - gets the blow unchanged, which is the reference's `return false`.
+    // **Only a blow that lands is blocked**: the reference's `block_hit` is called from `deal_melee_hit`, which the melee path reaches only after the hit roll has said yes, so a
+    // miss neither costs a block nor meets one.
+    let will_hit = crate::melee::resolve(hitroll, sharpened, defence).hit;
+    let blocked = will_hit
+        .then(|| crate::martial_arts::block_the_blow(world, victim, sharpened, &mut rolls))
+        .flatten();
+    let sharpened = blocked
+        .as_ref()
+        .map_or(sharpened, crate::martial_arts::damage_after_block);
     let swung = crate::melee::resolve(hitroll, sharpened, defence);
     // A garment's own fate is decided by the whole blow, before the armour took its share
     // (`character_armor.cpp`), and by a **fresh** draw of its own: `damage_armor_durability` calls `x_in_y` after

@@ -28421,3 +28421,22 @@ the earlier candidate. A second copy of that arithmetic would have been the roun
 | --- | --- | --- |
 | tests | 3,620 | 3,622 |
 | the block's limb | unstated | **drawn by its score, then multiplied in** |
+
+## A block happens in a fight (round 223)
+
+The chain is wired: `Creature::deal_melee_hit` calls `block_hit` **after** the hit roll says yes and **before** `deal_damage` works out the armour (`creature.cpp:960-966`), and
+the port now does the same in the strike. `Blocks` is the character's count, `block_the_blow` rolls the reaction, spends a block only when the attempt lands, draws the limb
+and answers with the logistic multiplier, and `damage_after_block` hands the reduced blow to the armour.
+
+**A missed blow costs no block**, which the twelve-seed fight asserts at every seed rather than on average.
+
+The round also found the **default style**: `Character` is constructed with `martial_arts_data( style_none )`, so a survivor who has learned nothing still blocks with an arm
+once they have one point of unarmed - `style_none` states `arm_block` 1 and `leg_block` 99. The port answered "no style at all" until now, which would refuse a block the
+reference allows on the first turn of the game.
+
+**Declared:** the shield path (`best_shield`) is still not ported, so only a limb block is answered here.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,622 | 3,623 |
+| a fight | blocking was four unwired rules | **a block takes damage off a real blow** |

@@ -30,6 +30,7 @@ mod bionics;
 mod blast;
 mod block_damage;
 mod block_score;
+mod blocking_fight;
 mod body;
 mod body_from_content;
 mod bound_mod;

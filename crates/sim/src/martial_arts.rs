@@ -573,6 +573,26 @@ impl Limb {
     }
 }
 
+/// **The style a creature fights in**, which is the learned one or - when it has learned none - the data's `style_none`.
+///
+/// Reference: `Character` is constructed with `martial_arts_data( style_none )` and `Character::set_styles` replaces it, so a survivor who has never read a book still blocks with
+/// an arm once they have one point of unarmed (`style_none`'s `arm_block` is 1 and its `leg_block` 99). A port that answered "no style at all" would refuse a block the reference
+/// allows on the first turn of the game.
+#[must_use]
+pub fn style_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+) -> Option<Style> {
+    if let Some(practising) = world.get::<Practising>(creature) {
+        return Some(practising.style.clone());
+    }
+    let holder = crate::singletons::holder::<TheStyleTable>(world)?;
+    world
+        .get::<StyleTable>(holder)?
+        .by_id
+        .get("style_none")
+        .cloned()
+}
 /// **Whether a creature's stance lets it block with a limb, and whether the limb is worth it.**
 ///
 /// Reference: `character_martial_arts::can_arm_block` and `can_leg_block` (`martialarts.cpp:1652-1690`): the style's percent is the **unarmed skill it takes**, and a body of standard
@@ -585,10 +605,7 @@ pub fn can_block_with(
     creature: bevy_ecs::prelude::Entity,
     limb: Limb,
 ) -> bool {
-    let Some(style) = world
-        .get::<Practising>(creature)
-        .map(|style| style.style.clone())
-    else {
+    let Some(style) = style_of(world, creature) else {
         return false;
     };
     let unarmed = crate::skills_of::level_of(world, creature, "unarmed");
@@ -725,6 +742,79 @@ pub fn block_score_with_limb(
     )]
     let scaled = (f64::from(base) * figure) as i32;
     Some(scaled)
+}
+
+/// **The blocks a creature has left this turn.**
+///
+/// Reference: `Character::blocks_left`, set by `Character::process_turn` to `get_num_blocks()` and spent by `block_hit` (`melee.cpp:2000`). The port keeps it as a component so a
+/// creature without one simply never blocks, which is the honest absence for a monster.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, bevy_ecs::prelude::Component)]
+pub struct Blocks {
+    /// How many blocks remain.
+    pub left: i32,
+}
+
+/// **A block, if the creature makes one, with the block spent.**
+///
+/// Reference: `Character::block_hit`'s opening (`melee.cpp:1983-2005`) and the score and limb rules that follow. In order: a creature that cannot react or has spent its blocks
+/// **rolls nothing and spends nothing**; the reaction roll decides whether the attempt lands; `blocks_left--` happens **after** the roll, so a failed attempt costs no block;
+/// then the limb is drawn by its own score, that score is multiplied by the limb's figure, and the blow is answered by [`crate::block::damage_blocked`].
+///
+/// **A shield is not ported here**: the reference's `best_shield()` path is a weapon or worn block, and this answers only the limb path, so a creature with a shield and no mind
+/// for unarmed blocking gets no block at all rather than a wrong one.
+pub fn block_the_blow(
+    world: &mut World,
+    victim: Entity,
+    damage: crate::melee::Damage,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> Option<crate::block::Blocked> {
+    let left = world.get::<Blocks>(victim)?.left;
+    let can_react = !["sleep", "winded", "narcosis", "fearparalyze"]
+        .iter()
+        .any(|name| crate::applied_effects::has(world, victim, name));
+    let melee = f64::from(crate::skills_of::level_of(world, victim, "melee"));
+    let reaction = crate::creature::limb_score_with(world, victim, "reaction", None, None);
+    if crate::melee::block_attempt(can_react, left, melee, reaction, rolls)
+        != crate::melee::BlockAttempt::Blocked
+    {
+        return None;
+    }
+    // The attempt landed, so the block is spent - the reference's `blocks_left--` sits after the roll.
+    if let Some(mut blocks) = world.get_mut::<Blocks>(victim) {
+        blocks.left -= 1;
+    }
+    let arm = crate::martial_arts::can_block_with(world, victim, crate::martial_arts::Limb::Arm);
+    let leg = crate::martial_arts::can_block_with(world, victim, crate::martial_arts::Limb::Leg);
+    let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
+    let limb = crate::martial_arts::blocking_limb(world, victim, arm, leg, false, fraction)?;
+    let score = crate::martial_arts::block_score_with_limb(world, victim, &limb.part)?;
+    let flat = crate::martial_arts::flat_bonus(world, victim, "block");
+    let kinds = crate::damage_kinds::peek(world)?;
+    let units = [
+        ("bash".to_owned(), f64::from(damage.bash)),
+        ("cut".to_owned(), f64::from(damage.cut)),
+        ("stab".to_owned(), f64::from(damage.stab)),
+    ];
+    Some(crate::block::damage_blocked(
+        score, flat, false, false, &units, &kinds.0,
+    ))
+}
+
+/// The damage a block leaves, as the blow the rest of the strike uses.
+#[must_use]
+pub fn damage_after_block(blocked: &crate::block::Blocked) -> crate::melee::Damage {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps damage in whole points, which a block's fraction renders fractional"
+    )]
+    let whole =
+        |surviving: Option<&(String, f64)>| surviving.map_or(0, |(_, amount)| *amount as i32);
+    crate::melee::Damage {
+        bash: whole(blocked.surviving.first()),
+        cut: whole(blocked.surviving.get(1)),
+        stab: whole(blocked.surviving.get(2)),
+        penetration: 0,
+    }
 }
 
 /// The data's styles, kept where a creature can learn one.

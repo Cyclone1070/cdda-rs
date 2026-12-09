@@ -19,6 +19,7 @@ pub mod cities;
 pub mod city_building;
 pub mod city_placement;
 pub mod constructions;
+pub mod damage_kinds;
 pub mod dialogue_context;
 pub mod emit_at;
 pub mod emit_registry;
