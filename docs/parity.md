@@ -28694,3 +28694,25 @@ multiplies rather than a multiply, so a bionic that states an add lands on the s
 | --- | --- | --- |
 | tests | 3,649 | 3,651 |
 | the stomach pair | a test's invention | **computed from the creature** |
+
+## A body's ceiling is its mutations' too (round 237)
+
+`Character::get_max_hp( base )` (`src/character.cpp:5290-5300`) is `hp_max( base )`, which runs the base through `modify_value( MAX_HP, ... )` and floors it at one. The port stored
+`Health { hp, max_hp }` with whatever the caller handed it - the stomach's gap in a second place. `creature::hp_max_of( world, data, creature, base )` answers it now:
+
+| mutation | figure | 100 base becomes |
+| --- | --- | --- |
+| `TOUGH` | +0.2 multiply | **120** |
+| `FLIMSY` | -0.25 multiply | **75** |
+| `DENSE_BONES` | +4 add | 104 |
+| `TOUGH2` + `DENSE_BONES` | both | **135** - `( 100 + 4 ) * 1.3 = 135.2`, truncated as the reference truncates |
+
+23 mutations in the pin state one, from `DEBUG_HP`'s +9000 to `FLIMSY3`'s -75%.
+
+**Declared:** the base itself - the archetype and profession figure the reference's `get_max_hp` is called with - is not in this pin's dumps, so the rule takes it as the caller does.
+What was missing was the creature's part, and that is what this closes.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,651 | 3,653 |
+| the health ceiling | the caller's figure | **the caller's figure with the creature's mutations on it** |

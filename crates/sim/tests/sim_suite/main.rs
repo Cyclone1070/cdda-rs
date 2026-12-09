@@ -174,6 +174,7 @@ mod mapgen_chunks;
 mod mapgen_real;
 mod mapgen_tile;
 mod martial_arts;
+mod max_hp;
 mod melee;
 mod melee_rolls;
 mod melee_rules;

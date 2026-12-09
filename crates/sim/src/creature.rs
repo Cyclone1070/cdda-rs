@@ -258,6 +258,27 @@ pub fn heal(world: &mut World, entity: Entity, amount: i32) {
     }
 }
 
+/// **How much of a beating a body can take**, once its mutations have had their say.
+///
+/// Reference: `Character::get_max_hp( base )` (`src/character.cpp:5290-5300`) is `hp_max( base )`, and `hp_max` (`:5270-5290`) runs the figure through
+/// `enchantment_cache::modify_value( enchant_vals::mod::MAX_HP, base )` and floors it at one - a creature with every toughness mutation cancelled still has a point of life.
+///
+/// The data is passed in rather than looked up, for the reason the mutation rules take it: a rule that reads a table also reads where the table lives.
+#[must_use]
+pub fn hp_max_of(
+    world: &World,
+    data: &cdda_content::mutations::Mutations,
+    creature: Entity,
+    base: i32,
+) -> i32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let (add, multiply) =
+        crate::mutations::enchantment_values_from(data, world, creature, "MAX_HP");
+    #[allow(clippy::cast_possible_truncation)]
+    let whole = crate::mutations::apply_enchantments(f64::from(base), add, multiply) as i32;
+    whole.max(1)
+}
+
 /// Sets a creature's health, and its ceiling.
 pub fn set_health(world: &mut World, entity: Entity, hp: i32) {
     if let Some(mut health) = world.get_mut::<Health>(entity) {
