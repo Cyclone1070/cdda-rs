@@ -6409,6 +6409,14 @@ pub fn install_mutations(world: &mut World) -> Option<usize> {
     let text = std::fs::read(root.join("mutations.json")).ok()?;
     let value = cdda_json::parse(&text).ok()?;
     let (table, count) = cdda_content::mutations::from_dump(&value)?;
-    cdda_sim::mutations::set_mutation_table(world, table);
+    let categories = std::fs::read(root.join("mutation-categories.json"))
+        .ok()
+        .and_then(|text| cdda_json::parse(&text).ok())
+        .and_then(|value| cdda_content::mutations::categories_from_dump(&value))
+        .map_or_else(
+            cdda_content::mutations::Categories::default,
+            |(table, _)| table,
+        );
+    cdda_sim::mutation_data::install(world, table, categories);
     Some(count)
 }

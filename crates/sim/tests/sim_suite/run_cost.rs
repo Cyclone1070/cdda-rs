@@ -214,7 +214,11 @@ fn a_fleet_survivor_pays_less_for_flat_ground() {
         return;
     };
     let mut world = bevy_ecs::world::World::new();
-    cdda_sim::mutations::set_mutation_table(&mut world, table);
+    cdda_sim::mutation_data::install(
+        &mut world,
+        table,
+        cdda_content::mutations::Categories::default(),
+    );
     set_limb_score_rules(
         &mut world,
         &[
