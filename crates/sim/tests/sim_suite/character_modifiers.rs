@@ -5,7 +5,6 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use cdda_json::Value;
 use cdda_sim::character_modifiers::{character_modifier, set_character_modifiers};
 use cdda_sim::creature::{Body, spawn_creature};
 use cdda_sim::hit_location::BodyPart;
