@@ -28597,3 +28597,26 @@ chance for them to drift.
 
 **Declared:** `dodges_bonus` is read and summed, but the port has no dodge **pool** for it to fill - the reference's `num_dodges` is the count of dodges a turn allows, and the
 port's dodge is a score. The rule is ready for the pool; the pool is not there yet.
+
+## Why a body does not block, said in words (round 232)
+
+`Character::block_hit` (`melee.cpp:1983-2110`) is a chain of questions: is a block left, can the body react, does the reaction roll pass, is there a shield, which limb, and what is it
+worth. The port had that chain as a run of `?`, which answers `None` for **every** reason at once - and twice a test failed because the damage-type table was missing while the `?`
+said nothing. The readiness is now a type: `BlockReadiness` names the pool, the reaction, the melee skill, the shield, the limb and **whether the table is installed at all**, and
+`block_the_blow` walks the chain through it rather than beside it.
+
+| field | the reference's branch |
+| --- | --- |
+| `blocks` | `get_num_blocks`, the body's pool plus the stance's |
+| `can_react` | `!sleep && !winded && !narcosis && !fearparalyze` |
+| `melee`, `reaction` | the attempt's two figures |
+| `shield` | `best_shield()`, answered before any limb |
+| `limb` | the weighted draw, or none when neither arm nor leg can |
+| `damage_types` | whether a blow can be answered at all |
+
+The last row is the debt this round pays: a missing table used to be indistinguishable from a body that cannot block, and it now reads as its own absence.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,641 | 3,643 |
+| a failed block | `None`, for any of six reasons | **the reasons are a value** |

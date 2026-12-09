@@ -924,6 +924,54 @@ pub struct Blocks {
     pub left: i32,
 }
 
+/// **Why a creature would or would not block**, as the answers the block chain asks for.
+///
+/// Reference: `Character::block_hit` (`melee.cpp:1983-2110`). Every field is one branch of that chain, and none of them is a judgement - the roll and the spend are `block_the_blow`'s.
+/// The point of the type is that an absence is **named**: the port answered `None` for every reason at once, and twice a test failed because the damage-type table was missing while the
+/// `?` said nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockReadiness {
+    /// The blocks it can still make: its own pool plus its stance's.
+    pub blocks: i32,
+    /// Whether it is awake and unshaken enough to try.
+    pub can_react: bool,
+    /// Its melee skill, which is the attempt's first figure.
+    pub melee: i32,
+    /// Its reaction limb score, the attempt's second.
+    pub reaction: f64,
+    /// The shield in its hand, if any - an item block needs no limb.
+    pub shield: Option<(crate::melee::Shield, i32)>,
+    /// The limb it would block with, when it has one that can.
+    pub limb: Option<BlockLimb>,
+    /// Whether the damage-type table is installed at all, without which no blow can be answered.
+    pub damage_types: bool,
+}
+
+/// **The answers [`BlockReadiness`] names**, or nothing when the creature never blocks at all.
+///
+/// `fraction` is the draw the limb choice needs, in `[0, 1)`; it is passed in so a caller that has no rolls left can still ask the question.
+#[must_use]
+pub fn readiness_of(
+    world: &bevy_ecs::prelude::World,
+    victim: bevy_ecs::prelude::Entity,
+    fraction: f64,
+) -> Option<BlockReadiness> {
+    world.get::<Blocks>(victim)?;
+    let arm = can_block_with(world, victim, Limb::Arm);
+    let leg = can_block_with(world, victim, Limb::Leg);
+    Some(BlockReadiness {
+        blocks: blocks_available(world, victim),
+        can_react: !["sleep", "winded", "narcosis", "fearparalyze"]
+            .iter()
+            .any(|name| crate::applied_effects::has(world, victim, name)),
+        melee: crate::skills_of::level_of(world, victim, "melee"),
+        reaction: crate::creature::limb_score_with(world, victim, "reaction", None, None),
+        shield: shield_of(world, victim),
+        limb: blocking_limb(world, victim, arm, leg, false, fraction),
+        damage_types: crate::damage_kinds::peek(world).is_some(),
+    })
+}
+
 /// **A block, if the creature makes one, with the block spent.**
 ///
 /// Reference: `Character::block_hit`'s opening (`melee.cpp:1983-2005`) and the score and limb rules that follow. In order: a creature that cannot react or has spent its blocks
@@ -940,15 +988,17 @@ pub fn block_the_blow(
 ) -> Option<crate::block::Blocked> {
     // **The stance's blocks are part of the pool** (`creature.cpp:2296-2299`): `get_num_blocks` is the body's own plus the buffs', so a brawler with none of their own still blocks once on
     // their stance - and the spend below comes off the body's pool, which is the reference's `set_num_blocks( get_num_blocks() - 1 )` and can leave it in debt.
-    world.get::<Blocks>(victim)?;
-    let left = blocks_available(world, victim);
-    let can_react = !["sleep", "winded", "narcosis", "fearparalyze"]
-        .iter()
-        .any(|name| crate::applied_effects::has(world, victim, name));
-    let melee = f64::from(crate::skills_of::level_of(world, victim, "melee"));
-    let reaction = crate::creature::limb_score_with(world, victim, "reaction", None, None);
-    if crate::melee::block_attempt(can_react, left, melee, reaction, rolls)
-        != crate::melee::BlockAttempt::Blocked
+    // **Every branch is a question, and the questions are named in one place** - [`readiness_of`] - so a missing table or a limb that cannot block is a fact a test can read rather than a
+    // `None` that says "no block" for any of six reasons. The draw the readiness needs is the limb draw, and it is taken here because this is where the chain is walked.
+    let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
+    let ready = readiness_of(world, victim, fraction)?;
+    if crate::melee::block_attempt(
+        ready.can_react,
+        ready.blocks,
+        f64::from(ready.melee),
+        ready.reaction,
+        rolls,
+    ) != crate::melee::BlockAttempt::Blocked
     {
         return None;
     }
@@ -958,14 +1008,10 @@ pub fn block_the_blow(
     }
     // **A shield is answered first and needs no limb** (`melee.cpp:2036-2070`): the reference asks `best_shield()` before the limb branch, and only a shield-less character falls
     // through to the arms and legs. An item block is what divides elemental damage by five, so the flag travels.
-    let shield = shield_of(world, victim);
-    let (score, item_blocking) = if let Some((_, bonus)) = shield {
+    let (score, item_blocking) = if let Some((_, bonus)) = ready.shield {
         (shield_block_score(world, victim, bonus), true)
     } else {
-        let arm = can_block_with(world, victim, Limb::Arm);
-        let leg = can_block_with(world, victim, Limb::Leg);
-        let fraction = f64::from(rolls.rng_bits()) / f64::from(u32::MAX);
-        let limb = blocking_limb(world, victim, arm, leg, false, fraction)?;
+        let limb = ready.limb?;
         (block_score_with_limb(world, victim, &limb.part)?, false)
     };
     let flat = flat_bonus(world, victim, "block");

@@ -29,6 +29,7 @@ mod bash_hits;
 mod bionics;
 mod blast;
 mod block_damage;
+mod block_readiness;
 mod block_score;
 mod blocking_fight;
 mod body;
