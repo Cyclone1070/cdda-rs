@@ -219,7 +219,15 @@ pub fn burn(world: &mut World, creature: Entity, moves: i32) -> i32 {
     if world.get::<crate::creature::Stamina>(creature).is_none() {
         return 0;
     }
-    let burn = burn_for(moves, stamina_ratio(world, creature));
+    // **The mode is part of what a step costs in wind** (`character.cpp:7006-7010`): a run burns seven times a walk's stamina for the same movement points, and the
+    // mode's speed multiplier is applied too - so the two pull against each other exactly as they do in the reference.
+    let (stamina_mult, speed_mult) = crate::move_modes::burn_factors(world, creature);
+    let burn = burn_for_mode(
+        moves,
+        stamina_ratio(world, creature),
+        stamina_mult,
+        speed_mult,
+    );
     if let Some(mut tank) = world.get_mut::<crate::creature::Stamina>(creature) {
         tank.cur = (tank.cur - f64::from(burn)).max(0.0);
     }
@@ -232,6 +240,16 @@ pub fn burn(world: &mut World, creature: Entity, moves: i32) -> i32 {
 /// per step and each step costs it less. Truncated.
 #[must_use]
 pub fn burn_for(moves: i32, ratio: f32) -> i32 {
+    burn_for_mode(moves, ratio, 1.0, 1.0)
+}
+
+/// **The burn with the movement mode's two factors**, which is the reference's own expression (`character.cpp:7006-7010`).
+///
+/// `stamina_mult` is `move_mode->stamina_mult()` - seven for a run, one for a walk - and `speed_mult` is the mode's `move_speed_multiplier`, which the reference applies as
+/// `get_modifier( character_modifier_move_mode_move_cost_mod )`. A run therefore burns seven times as much for the same movement points while a square costs it half as many,
+/// which is why running is faster than it is cheap.
+#[must_use]
+pub fn burn_for_mode(moves: i32, ratio: f32, stamina_mult: f32, speed_mult: f32) -> i32 {
     let modifier = crate::run_cost::stamina_cost_modifier(ratio);
     #[expect(
         clippy::cast_precision_loss,
@@ -247,7 +265,7 @@ pub fn burn_for(moves: i32, ratio: f32) -> i32 {
         clippy::cast_possible_truncation,
         reason = "the reference burns a whole number of stamina points"
     )]
-    let burn = (spent * share / 100.0 * modifier.recip()) as i32;
+    let burn = (spent * share / 100.0 * modifier.recip() * stamina_mult * speed_mult) as i32;
     burn.max(0)
 }
 

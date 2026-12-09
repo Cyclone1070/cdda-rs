@@ -50,3 +50,40 @@ fn a_run_halves_the_price_of_a_step() {
         "**a crawl is five times**"
     );
 }
+
+/// **A run burns seven times the wind of a walk**, and half as many movement points for a square - so a kilometre run is dearer than the walk it replaces but
+/// cheaper than walking the same time.
+///
+/// Reference: `burn_move_stamina` multiplies the ratio by `move_mode->stamina_mult()` and the burn by `get_modifier( character_modifier_move_mode_move_cost_mod )`
+/// (`character.cpp:7006-7010`); the dump says running carries seven and two.
+#[test]
+fn a_run_burns_seven_times_the_wind() {
+    use cdda_sim::creature::spawn_creature;
+    let mut world = bevy_ecs::world::World::new();
+    let all = modes();
+    cdda_sim::move_modes::set_move_modes(&mut world, &all);
+    let survivor = spawn_creature(&mut world, "the runner", (0, 0, 0));
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Stamina {
+            cur: 1000.0,
+            max: 1000.0,
+        });
+    let walked = cdda_sim::regeneration::burn(&mut world, survivor, 100);
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Stamina {
+            cur: 1000.0,
+            max: 1000.0,
+        });
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::move_modes::Moving("run".to_owned()));
+    let ran = cdda_sim::regeneration::burn(&mut world, survivor, 100);
+    assert_eq!(walked, 15, "**a hundred movement points of walking**");
+    // 100 * 15 / 100 * 1 (rested) * 7 (mode) * 2 (speed) = 210.
+    assert_eq!(
+        ran, 210,
+        "**the same movement points at a run: seven times the stamina, and twice the speed the burn scales by**"
+    );
+}

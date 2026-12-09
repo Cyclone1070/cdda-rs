@@ -55,3 +55,28 @@ pub fn cost_multiplier_of(world: &World, creature: Entity) -> f64 {
         _ => 1.0,
     }
 }
+
+/// **What a step in the mode a creature is moving in costs it in wind and in movement**, as the two factors the burn multiplies by.
+///
+/// Reference: `burn_move_stamina` multiplies the ratio by `move_mode->stamina_mult()` and the whole burn by `get_modifier( character_modifier_move_mode_move_cost_mod )`
+/// (`character.cpp:7006-7010`), and that builtin answers the mode's own speed multiplier (`character_modifier.cpp:288-293`). A creature in no mode is walking, whose factors are one.
+#[must_use]
+pub fn burn_factors(world: &World, creature: Entity) -> (f32, f32) {
+    let Some(moving) = world.get::<Moving>(creature) else {
+        return (1.0, 1.0);
+    };
+    let Some(mode) = mode_of(world, &moving.0) else {
+        return (1.0, 1.0);
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a multiplier of seven at most, kept in a float by the reference"
+    )]
+    let stamina = mode.stamina_multiplier as f32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a multiplier of two at most, kept in a float by the reference"
+    )]
+    let speed = mode.move_speed_multiplier as f32;
+    (stamina, speed)
+}

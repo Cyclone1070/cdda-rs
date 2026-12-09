@@ -28069,3 +28069,21 @@ numbers; the store holds them as a table and a creature carries `Moving(id)` - a
 
 Mutation-checked: ignoring the mode multiplier fails the test. **The stamina multiplier is in the dump and not yet spent** - burning seven
 times the wind for a run is the next rule to port, and its data is now where the rule can reach it.
+
+## A run costs wind as well as time (round 168)
+
+Round 167 gave the store the four movement modes and spent their speed multiplier on the price of a step. Their **stamina multiplier** was
+sitting in the same dump unspent, and it is the other half of what a run is: `burn_move_stamina` multiplies the burn by `move_mode->stamina_mult()`
+and by the mode's own speed multiplier (`character.cpp:7006-7010`).
+
+| Mode | Burn for 100 movement points |
+| --- | --- |
+| walking | 15 |
+| running | 210 |
+
+A run therefore takes **fourteen times** the wind for the same movement points - seven for the mode and two for the speed the burn scales by -
+while a square costs it half as many. That is the reference's balance and not an accident of ordering: running is quick, and it is the most expensive
+way to travel.
+
+Mutation-checked: reporting the stamina multiplier as one fails the test. **The overburden and swimming terms of the same expression are still not
+ported** - both need a weight or a terrain flag the step does not ask about yet, and the burn says so where it is written.
