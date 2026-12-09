@@ -28832,3 +28832,27 @@ therefore carries a **hand-built** mutation stating `add 2` with `multiply 1.0`,
 | --- | --- | --- |
 | tests | 3,668 | 3,671 |
 | `DODGE_CHANCE` | in the data, read by nobody | **a bonus on every defence the fight asks for** |
+
+## A mutation changes how fast a body burns what it eats (round 243)
+
+`Character::metabolic_rate_base` (`consumption.cpp:758-765`) runs the `PLAYER_HUNGER_RATE` option through `modify_value( METABOLISM, hunger_rate )` and clamps the answer to
+`[0, float_max]`. The port's `needs_rates` has always taken the metabolic rate as a caller's figure - the same shape of gap the stomach, the health ceiling, the carry weight and the
+step price each had - and `needs::metabolic_rate_of` now computes it from the creature.
+
+| mutation | rate, from a base of one |
+| --- | --- |
+| `LIGHTEATER` (-0.333) | **0.667** |
+| `MET_RAT` (+0.333) | **1.333** |
+| `HUNGER3` (+2.0) | 3.0 |
+| `COLDBLOOD2` + `COLDBLOOD3` + `COLDBLOOD4` | **0**, the clamp |
+
+**The clamp is the rule, not a guard**: three cold-blooded mutations are minus one and a half, and the reference answers zero rather than a body that un-eats its food. That is
+also the line the mutation check has teeth on - without the clamp the answer is **-0.5**.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,671 | 3,674 |
+| `METABOLISM` | in the data, read by nobody | **the multiplier on the hunger clock** |
+
+**Declared:** the base is the `PLAYER_HUNGER_RATE` option and the port has no options table, so it stays the caller's; the sleeping path, the tree-communion halving and the
+`HUNGER`/`THIRST`/`SLEEPINESS` modifiers remain named in `needs_rates`' own doc comment.

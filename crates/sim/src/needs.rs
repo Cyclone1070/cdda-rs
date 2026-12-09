@@ -132,6 +132,29 @@ pub struct NeedsRates {
     pub sleepiness: f32,
 }
 
+/// **How fast a body burns what it eats**, with its `METABOLISM` mutations on it.
+///
+/// Reference: `Character::metabolic_rate_base` (`consumption.cpp:758-765`): the `PLAYER_HUNGER_RATE` option runs through `modify_value( METABOLISM, hunger_rate )` and is clamped to
+/// `[0, float_max]` - **a body cannot burn negative food**, which is what a stack of cold-blooded mutations would otherwise produce.
+///
+/// The base is passed in because it is an option and the options table is the caller's; what was missing was the creature's part.
+#[must_use]
+pub fn metabolic_rate_of(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    base: f32,
+) -> f32 {
+    let (add, multiply) = crate::mutations::enchantment_values_in(world, creature, "METABOLISM")
+        .unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the rate in a float and its modify_value answers a double"
+    )]
+    let rate = crate::mutations::apply_enchantments(f64::from(base), add, multiply) as f32;
+    // **The reference's own `std::clamp( final_hunger_rate, 0.0f, float_max )`**: the lower bound is the one that matters, and the upper one is `f32::MAX`.
+    rate.clamp(0.0, f32::MAX)
+}
+
 /// Assembles the rates: `Character::calc_needs_rates` (`src/character.cpp:5273-5316`) for an **awake** character with no traits that touch it.
 ///
 /// **Declared:** the sleeping path (`calc_sleep_recovery_rate`, which halves both rates and reads every body part's temperature), the `ROOTS2`/`ROOTS3`/`CHLOROMORPH`
@@ -144,8 +167,13 @@ pub fn needs_rates(
     thirst_option: f32,
     sleepiness_option: f32,
 ) -> NeedsRates {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a basal metabolic rate is a few thousand kilocalories, and the reference keeps the clock in floats"
+    )]
+    let kcal = bmr as f32;
     NeedsRates {
-        kcal: bmr as f32,
+        kcal,
         hunger: metabolic_rate,
         thirst: thirst_option,
         sleepiness: sleepiness_option,
