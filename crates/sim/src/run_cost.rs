@@ -66,6 +66,7 @@ pub fn run_cost(
     flat_ground: f32,
     diagonal: bool,
     stamina_ratio: f32,
+    enchantment: (f32, f32),
 ) -> i32 {
     // **The diagonal is divided out before the effects run and multiplied back after** (`character.cpp:10366-10372`), because the effect arithmetic assumes a hundred-point base. The
     // flat-ground question is asked of the **divided** cost (`:10396`), so a diagonal step can be flat ground when a straight one of the same squares is not.
@@ -78,6 +79,12 @@ pub fn run_cost(
     if flat {
         movecost *= flat_ground;
     }
+    // **The creature's own `MOVE_COST`**: the add first and then the multiply (`character.cpp:10521-10525`), and both **before** the stamina term because the reference reads them in that
+    // order. The reference's hundredth-floor on the multiply is kept even though the price's own floor at one hides it today - it is what keeps a stack of price cuts from reaching a
+    // negative before that floor, and a rule that is only observable through another rule is still the rule.
+    let (add, multiply) = enchantment;
+    movecost += add;
+    movecost *= 1.0 + multiply;
     movecost *= stamina_cost_modifier(stamina_ratio);
     if diagonal {
         movecost *= std::f32::consts::SQRT_2;

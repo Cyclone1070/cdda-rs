@@ -28716,3 +28716,24 @@ What was missing was the creature's part, and that is what this closes.
 | --- | --- | --- |
 | tests | 3,651 | 3,653 |
 | the health ceiling | the caller's figure | **the caller's figure with the creature's mutations on it** |
+
+## A mutation prices every step (round 238)
+
+`Character::run_cost` (`character.cpp:10521-10525`) adds `get_value_add( MOVE_COST )` and multiplies by `max( 0.01, 1.0 + get_value_multiply( MOVE_COST ) )`, both **before** the
+stamina term and inside the diagonal's own arithmetic. 25 mutations in the pin state one - `FLEET` among them, which already reached the flat-ground term - and every step the player
+takes now carries it: `walk`'s price reads the creature's `MOVE_COST` pair and hands it to `run_cost`.
+
+| enchantment | a hundred-point step becomes |
+| --- | --- |
+| `+10` add, no multiply | **110** |
+| no add, `-0.5` multiply | **50** |
+| `+10` add and `-0.5` multiply | **55** - add first, then multiply, where the other order gives 60 |
+
+**Declared:** the reference's hundredth-floor on the multiply is kept but **cannot be observed** through `run_cost` today, because the price's own floor at one puts the same answer
+there first. It is kept because it is the reference's arithmetic and it is what keeps a stack of cuts from reaching a negative before that floor; the parity note says so rather than
+pretending a test distinguishes it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,653 | 3,657 |
+| `MOVE_COST` | in the data, read by nobody | **inside every step's price** |

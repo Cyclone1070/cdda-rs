@@ -402,7 +402,7 @@ fn a_bodys_parts_add_up_to_the_score_that_prices_a_step() {
         "the blend of the two summed scores is the reference's: {blend}"
     );
     assert_eq!(
-        cdda_sim::run_cost::run_cost(100.0, blend, 0.85, false, 1.0),
+        cdda_sim::run_cost::run_cost(100.0, blend, 0.85, false, 1.0, (0.0, 0.0)),
         163,
         "**a floor step by this body costs 163**"
     );

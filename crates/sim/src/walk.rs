@@ -104,12 +104,31 @@ pub fn price_of_step(world: &World, creature: Entity, combined: i32) -> i32 {
         reason = "a square's combined cost is a small count of movement points"
     )]
     let base = in_mode as f32;
+    // **The creature's own `MOVE_COST`**, read from the enchantments it carries: a mutation that makes a body heavy or light changes every step it takes, which is what the reference's
+    // `run_cost` has in its effect list (`character.cpp:10521-10525`).
+    let enchantment = crate::mutations::enchantment_values_in(world, creature, "MOVE_COST").map_or(
+        (0.0, 0.0),
+        |(add, multiply)| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "an enchantment's add is a small figure, and the reference keeps it in a double"
+            )]
+            let add = add as f32;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "an enchantment's multiply is a fraction near zero, kept in a double by the reference"
+            )]
+            let multiply = multiply as f32;
+            (add, multiply)
+        },
+    );
     crate::run_cost::run_cost(
         base,
         blend,
         limbs.flat_ground,
         false,
         crate::regeneration::stamina_ratio(world, creature),
+        enchantment,
     )
 }
 

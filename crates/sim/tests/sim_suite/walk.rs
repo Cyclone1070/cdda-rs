@@ -96,7 +96,8 @@ fn a_walk_step_is_priced_by_the_square_and_the_body() {
             narrow(points / ceiling)
         };
         let stamina = narrow_int(&before);
-        let ours = cdda_sim::run_cost::run_cost(base, blend, flat_ground, diagonal, stamina);
+        let ours =
+            cdda_sim::run_cost::run_cost(base, blend, flat_ground, diagonal, stamina, (0.0, 0.0));
         assert_eq!(
             ours, charge,
             "{name}: **the charge**, from the combined cost {combined}, the body's {blend}, flat ground {flat_ground} and {stamina} stamina"
