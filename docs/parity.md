@@ -28122,3 +28122,17 @@ survivor twenty points and a winded one two, which is the tenth the reference na
 Mutation-checked by reading the flag as false, which makes the winded survivor recover at the full rate and fails the test. **A duplicated stage
 was written first and deleted**: the recovery already lived in the needs stage, and the turn ran it twice - 540 for a rested survivor - which the
 test caught before the gate did. That is the whole reason the test asserts a number rather than that something went up.
+
+## An effect takes off what its data says it removes (round 171)
+
+Two rounds in a row I claimed a gap the port did not have - recovery was already in the needs stage, and the effect clock was already
+ticking. This round started with the grep instead of the claim, and found one that is real: `removes_effects` reaches the registry from the
+data and **no rule ever read it**.
+
+Reference: `Creature::process_effects` collects each worn effect's `get_removes_effects()` onto a removal list and applies it after the
+pass (`creature.cpp:2096-2100`). The pair is the data's own: `valium` removes `shakes`. A creature wearing both loses `shakes` on the next
+turn and keeps `valium`.
+
+Mutation-checked by never applying the list, which leaves both worn and fails the test. **The rest of `process_effects` is still not ported**:
+`resist_effects`, `kill_roll` and the body-part granularity are declared gaps, and the parity entry says so rather than implying the whole rule
+is in.

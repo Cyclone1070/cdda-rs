@@ -174,3 +174,37 @@ fn an_effect_carries_the_flags_of_its_type() {
         "and an unanchored creature does not"
     );
 }
+
+/// **An effect takes off what its data says it removes**, which is how the data's own cancellations work.
+///
+/// Reference: `Creature::process_effects` collects each worn effect's `get_removes_effects()` onto a removal list (`creature.cpp:2096-2100`) and applies
+/// it after the whole pass. The pair here is the data's own: `valium` removes `shakes` (`data/json/effects.json`), and nothing in the port read that field
+/// before this round - the registry carried it and no rule asked.
+#[test]
+fn an_effect_takes_off_what_its_data_says_it_removes() {
+    let mut world = bevy_ecs::world::World::new();
+    let mut valium = cdda_sim::effect_registry::bare("valium");
+    valium.removes_effects = vec!["shakes".to_owned()];
+    let shakes = cdda_sim::effect_registry::bare("shakes");
+    cdda_sim::effect_registry::set_effect_types(&mut world, &[valium, shakes]);
+    let survivor = world.spawn_empty().id();
+    for id in ["valium", "shakes"] {
+        cdda_sim::applied_effects::add(
+            &mut world,
+            survivor,
+            cdda_sim::effects::ActiveEffect {
+                id: id.to_owned(),
+                intensity: 1,
+                duration: 10,
+                permanent: false,
+            },
+        );
+    }
+    let off = cdda_sim::applied_effects::spend_a_turn(&mut world, survivor);
+    assert_eq!(off, 1, "**exactly one effect came off**");
+    let left: Vec<String> = cdda_sim::applied_effects::worn(&world, survivor)
+        .into_iter()
+        .map(|effect| effect.id)
+        .collect();
+    assert_eq!(left, vec!["valium".to_owned()], "**the calmer one stays**");
+}

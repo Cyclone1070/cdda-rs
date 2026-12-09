@@ -90,6 +90,21 @@ pub fn intensity_of(world: &World, creature: Entity, id: &str) -> Option<i32> {
 /// permanent effect is one with no duration to spend. Answers how many effects came off, which is what makes the rule
 /// testable without reading the component back.
 pub fn spend_a_turn(world: &mut World, creature: Entity) -> usize {
+    // **What the worn effects take off others**, gathered before anything is spent (`creature.cpp:2096-2100`): the reference pushes each worn
+    // effect's `removes_effects` onto a removal list and applies it after the whole pass, so an effect that removes another does it in the turn it is
+    // worn. The list is read off the registry first, because the effects themselves must be borrowed mutably to be spent.
+    let worn_ids: Vec<String> = world
+        .get::<AppliedEffects>(creature)
+        .map(|worn| worn.0.iter().map(|effect| effect.id.clone()).collect())
+        .unwrap_or_default();
+    let removals: Vec<String> = worn_ids
+        .iter()
+        .flat_map(|id| {
+            crate::effect_registry::kind_named(world, id)
+                .map(|kind| kind.removes_effects.clone())
+                .unwrap_or_default()
+        })
+        .collect();
     let Some(mut worn) = world.get_mut::<AppliedEffects>(creature) else {
         return 0;
     };
@@ -101,5 +116,8 @@ pub fn spend_a_turn(world: &mut World, creature: Entity) -> usize {
     }
     worn.0
         .retain(|effect| effect.permanent || effect.duration > 0);
+    if !removals.is_empty() {
+        worn.0.retain(|effect| !removals.contains(&effect.id));
+    }
     before - worn.0.len()
 }
