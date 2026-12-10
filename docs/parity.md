@@ -30349,3 +30349,25 @@ I wrote it - `damage_from_what_the_contact_touches`, forty lines, reading the wo
 
 **The way in, for the next round:** teach the item test fixture to state a kind's melee damage. `KindFacts` is the port's own convenience, not the reference's; the reference reads `item::damage_melee` from the item type. Either the fixture grows the three arrays, or the test installs a one-kind `Names` table directly. That is a fixture change, not a rule - and it is the smallest thing that
 turns the next forty lines from a claim into a fact.
+
+## A strike in a helmet carries the helmet (round 311)
+
+Round 310 withdrew a rule because no test could fail it. The obstacle was the fixture, not the rule: the port's item tests install a kind through `KindFacts`, which states flags and chip resistance and **no melee damage**, while the melee arrays
+sit on the registry's own `Kind` struct. The way in was to install the kind the way the game does - through `set_item_types`, which carries `melee_bash`, `melee_cut`, `melee_stab` - and that is what the test now does.
+
+| Reference | The rule | Ported |
+| --- | --- | --- |
+| `martialarts.cpp:1638` | `if( vec->armor_bonus )` gates the worn weapon | round 308 carried the flag |
+| `character_attire.cpp:2203-2217` | `current_unarmed_weapon( contact_area )` - the outermost piece covering it | round 309 answered it |
+| `melee.cpp:767-772` | that piece becomes `cur_weapon` | `damage_from_what_the_contact_touches` |
+| `roll_all_damage` | its melee damage is added to the blow | the bash, cut and stab summed as `total_damage` sums them |
+
+Three rounds of data plumbing close here: a helmet with six bash on the forehead adds six, the same helmet adds nothing when the aim says `armor_bonus: false`, and a contact area nothing covers adds nothing at all. **The mutation was written to be caught by two independent things** -
+`if false && !armor_bonus` fails the test with `left: 6, right: 0`, and `tools/leftovers.py` reports the dead branch before the test even runs. That is the first mutation this session that a screen stopped on its own.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,787 | 3,788 |
+| a worn piece's damage | answered, unspent | **added to the blow, and the three answers meet on one line** |
+
+**What is still not wired:** the answer is a function the melee path does not call yet - `strike_with` builds its damage before it chooses the aim, so the order has to be settled (the reference adds this inside `roll_all_damage`, which reads the chosen vector). That is the next unit, and it is a wiring change with an existing rule behind it rather than a new rule.

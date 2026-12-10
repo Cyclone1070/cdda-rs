@@ -2116,3 +2116,76 @@ fn the_outermost_piece_a_contact_area_touches_is_the_weapon() {
         "**and a sub-part nothing covers leaves the bare limb**"
     );
 }
+
+/// **A strike made in a helmet carries the helmet's weight.**
+///
+/// Reference: `melee.cpp:765-772` - with `vec->armor_bonus` set, the weapon becomes the worn piece covering the contact area, and `roll_all_damage` adds its melee damage. Without the flag the piece is ignored, which is what
+/// the two `armor_bonus: false` vectors in the data are for. A contact area nothing covers is the bare limb at zero.
+#[test]
+fn a_strike_in_a_helmet_carries_the_helmet() {
+    use cdda_sim::encumbrance::{Portion, set_armor};
+    use cdda_sim::item_registry::Kind;
+
+    let mut world = bevy_ecs::world::World::new();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    cdda_sim::item_registry::set_item_types(
+        &mut world,
+        &[Kind {
+            id: "a_helmet",
+            volume_ml: 1_000,
+            weight_g: 900,
+            pockets: &[],
+            thrown_damage: 0.0,
+            melee_bash: 6.0,
+            melee_cut: 0.0,
+            melee_stab: 0.0,
+            to_hit: 0,
+        }],
+    );
+    let helmet = cdda_sim::item_registry::id_of(&mut world, "a_helmet").expect("the kind is in");
+    set_armor(
+        &mut world,
+        &[(
+            helmet,
+            vec![Portion {
+                covers: vec!["head_forehead".to_owned()],
+                layers: vec!["OUTER".to_owned()],
+                ..Portion::default()
+            }],
+        )],
+    );
+    let worn = cdda_sim::drop_item(&mut world, (0, 0), helmet, 1);
+    world
+        .entity_mut(worn)
+        .insert(cdda_sim::creature::WornBy(me));
+    assert_eq!(
+        cdda_sim::creature::damage_from_what_the_contact_touches(
+            &world,
+            me,
+            Some("head_forehead"),
+            true
+        ),
+        6,
+        "**six bash from the steel on the forehead**"
+    );
+    assert_eq!(
+        cdda_sim::creature::damage_from_what_the_contact_touches(
+            &world,
+            me,
+            Some("head_forehead"),
+            false
+        ),
+        0,
+        "and none of it when the aim says no"
+    );
+    assert_eq!(
+        cdda_sim::creature::damage_from_what_the_contact_touches(
+            &world,
+            me,
+            Some("head_chin"),
+            true
+        ),
+        0,
+        "and none when nothing covers the contact area"
+    );
+}

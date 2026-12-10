@@ -6163,3 +6163,42 @@ pub fn mod_power(world: &mut World, entity: Entity, joules: i64) {
         power.joules = (power.joules + joules).max(0);
     }
 }
+
+/// **What the piece a strike contacts with adds to it.**
+///
+/// Reference: `Character::melee_attack` - when the chosen aim allows it (`vec->armor_bonus`, `martialarts.cpp:1638`), the weapon becomes `worn.current_unarmed_weapon( contact_area )` (`melee.cpp:767-772`), and
+/// `roll_all_damage` adds that item's melee damage to the blow. So a headbutt in a helmet bites with the helmet, and one in a shirt uses the skull.
+///
+/// The answer is the store's own figure - the item's bash, cut and stab, summed as the reference's `total_damage` sums them - and **zero when nothing covers the contact area** or the aim forbids it, which is the reference's
+/// null item: a thing with no damage rather than a dissolved rule.
+#[must_use]
+pub fn damage_from_what_the_contact_touches(
+    world: &World,
+    striker: Entity,
+    contact: Option<&str>,
+    armor_bonus: bool,
+) -> i32 {
+    if !armor_bonus {
+        return 0;
+    }
+    let Some(contact) = contact else {
+        return 0;
+    };
+    let Some(worn) = crate::encumbrance::unarmed_weapon_at(world, striker, contact) else {
+        return 0;
+    };
+    let (Some(thing), Some(names)) = (
+        world.get::<crate::GroundItem>(worn),
+        crate::item_registry::peek(world),
+    ) else {
+        return 0;
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "damage is a whole number of points, and the reference adds the total as an int"
+    )]
+    let answer = (names.melee_bash_of(thing.kind)
+        + names.melee_cut_of(thing.kind)
+        + names.melee_stab_of(thing.kind)) as i32;
+    answer
+}
