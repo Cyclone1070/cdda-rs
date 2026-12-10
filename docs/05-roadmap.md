@@ -475,6 +475,58 @@ dialogue runtime, which is now as far as its own frontiers go.
 `switch` the walk did not descend into, a depth limit reported as a missing program, and now an isolation that reports a chain's second link as a refusal. **A census that runs
 one program at a time cannot see a conversation between two of them**, and the ledger should say so rather than let the number imply more than it measures.
 
+
+### The body-part table is the next brick, and its shape is measured (round 258)
+
+Rounds 250 to 257 ported the health rules - the three clocks, both healing rates, the stamina regen figure, the limb-mending factor, the per-limb decision, per-part hit points, the damage clamp - and
+**every one of them took a body-part fact from the caller** that the game's own data states. That is now the single most repeated declared gap in this document, so it is written down here once, with the
+measurements needed to close it.
+
+**What the data holds, in the pin:**
+
+| File | `body_part` | `sub_body_part` |
+| --- | --- | --- |
+| `data/json/body_parts.json` | 14 | 56 |
+| the dump `corpus/anatomy.json` | 35 parts, all `body_part` | **none** |
+
+and the fields the port needs that the dump does **not** carry: `is_vital` (torso, `head`, `big_head` in the pin), `mend_rate` (defaults to one, `bodypart.cpp:315`; `debug_tail` states 100), the `MEND_LIMB` flag,
+and the `parent` link that stands in for `main_part` on a sub-part.
+
+**The shape that matters, and that a first attempt got wrong:** a sub-part is not a `body_part` with a different `main_part` - it is a **separate prototype type** (`sub_body_part`), carrying a `parent`
+rather than a `main_part`, and `body_part_type::get_all()` does not return it. So `arm_upper_r` is not in the anatomy dump at all, and the projection a blow follows (`hurt->main_part`, `character.cpp:8299`) has
+two sources: a main part is its own, and a sub-part's is its `parent`.
+
+**The work, in order:**
+
+1. extend `--dump-anatomy` with `is_vital`, `mend_rate` and `mend_limb` for the main parts, and add a second list for the 56 sub-parts with their `parent` and `side`;
+2. rebuild the reference on `cyc@elitedesk` and re-dump (`./tools/oracle_sync.sh --dump-anatomy`), then verify the patches still apply byte for byte;
+3. read the new fields in `cdda_content::body_parts::BodyPartType` and add the parent map;
+4. only then turn `MendingLimb::broken`, `PartHealth::vital` and `PartHealth::is_main` from caller assertions into lookups, and give `mend_limbs` the real `MEND_ALL` and `MEND_LIMB`.
+
+**A test was written for step 3 before the dump existed, and deleted** rather than left reading the game's raw JSON beside a corpus that means the same thing: two sources for one table is the defect this
+whole document is about. The dump comes first.
+
+### What the last twenty rounds actually did (round 258)
+
+The section above this one was written at round 1501 and describes the dialogue census. What followed it was **the health family**, taken one rule at a time, each with a gate and a receipt:
+
+| Round | Rule | Commit |
+| --- | --- | --- |
+| 241-250 | speed, dodge chance, metabolism, hearing, footstep noise and sound, swimming, consume time | `d2f49833` .. `e97d037c` |
+| 251 | the three clocks: `HUNGER`, `THIRST`, `SLEEPINESS` composed in the reference's order | `8b3509bd` |
+| 252 | `REGEN_HP` and `REGEN_HP_AWAKE`, the awake term being an **excess over one** | `a7515c52` |
+| 253 | `STAMINA_REGEN_MOD`, asked of **zero** and added to the baseline | `b011e97a` |
+| 254 | the limb-mending factor, nine circumstances in the reference's order | `089671ba` |
+| 255 | `mend_limbs`, where `needs_splint` resets per limb and the factor **accumulates** | `79cfe529` |
+| 256 | `prevent_death`, and the first per-part hit points | `42b66b36` |
+| 257 | the damage clamp, and the two different broken tests the reference really uses | `53c0fa6e` |
+
+**Every mutation stat with a corpus now feeds a live rule.** What is left of the enchantment family is the martial-arts buffs (live) and the bionic and worn-item sources, which have **no dumps in this pin** -
+a standing declared gap that no further stat round can close.
+
+**The rule the whole family turned out to have**, stated once: `multiply` in this data is a fraction **added to one**, never a scale of the base, and a stat asked of **zero** has no room for a multiply at all.
+Getting that backwards passes every corpus case, which is why each round now ends with a hand-built case or a base-substitution mutation.
+
 ## 4. Phase detail
 
 ### P0 — Foundation types, IDs, RNG, text, diagnostics (189 files, 62,866 LOC)

@@ -29194,3 +29194,19 @@ first wrote a helper that checked the mapping by comparing two strings the calle
 | tests | 3,722 | 3,725 |
 | part damage | **absent** | the clamp, and the broken test that depends on it |
 | the main-part projection | - | **declared**: needs `body_parts.json`'s `main_part` |
+
+## The body-part table is now the measured next brick (round 258)
+
+No code landed this round, and the reason is worth recording rather than hiding: the next brick needs the **oracle dump extended before the loader can be written**, and the dump does not exist in the shape
+the loader needs. `corpus/anatomy.json` carries 35 `body_part` prototypes with `hit_size`, `hit_difficulty`, the limb flags and `base_hp` - and it carries **none of** `is_vital`, `mend_rate`, `MEND_LIMB`, or
+any sub-part at all.
+
+**The measurement that changed the plan:** `data/json/body_parts.json` defines **14 `body_part` and 56 `sub_body_part`** prototypes, and a sub-part is a **separate prototype type** with a `parent` rather
+than a `main_part` - `body_part_type::get_all()` never returns one. So `arm_upper_r` is not in the dump, and the projection a blow follows has two sources: a main part is its own main part, and a sub-part's
+is its `parent`.
+
+**A test for this was written and deleted rather than left reading the game's raw JSON beside a corpus that means the same thing.** Two sources for one table is the exact defect this document exists to
+prevent; the dump comes first. `docs/05-roadmap.md` now carries the four steps in order.
+
+**Recorded so the next round does not rediscover it:** extending `--dump-anatomy` in `oracle/patches/0001-prototype-digest.patch` (the writer is at the `dump_anatomy` block), rebuilding on
+`cyc@elitedesk`, re-dumping, and verifying the patches still apply byte for byte.
