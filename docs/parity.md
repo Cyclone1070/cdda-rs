@@ -29351,3 +29351,9 @@ difference is recorded here rather than hidden behind a zero.
 | --- | --- | --- |
 | tests | 3,739 | 3,746 |
 | where a wound lives | a return value | **a component on the creature** |
+
+**The same collision, caught by the same gate, one round later (round 264).** `Body` is already a type in `creature.rs`, so the architecture gate refused the new component by name - and once again it
+surfaced only in the **full run**, because the focused loop filters by test name. The type is now `BodyHealth`.
+
+Round 255 recorded this exact lesson after `Limb` collided with `martial_arts.rs`, and I did not act on it. The fix is not another note: **every cheap verification run that touches `crates/sim/src` now
+includes `test(architecture::)` in the filter**, which costs under a second and catches the whole class before the commit.

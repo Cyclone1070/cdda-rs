@@ -76,12 +76,12 @@ pub fn damage_on(
 /// Reference: `Character::get_body()` (`character.h`), a map of `bodypart` objects each holding `hp_cur` and `hp_max` (`bodypart.h:502-503`). The port keeps the same thing **on the creature**: a
 /// component, so a wound is a change to the store and not to an array beside it.
 #[derive(Debug, Clone, Default, Component)]
-pub struct Body {
+pub struct BodyHealth {
     /// The parts, in the order the anatomy named them.
     pub parts: Vec<PartHealth>,
 }
 
-impl Body {
+impl BodyHealth {
     /// **A body of these parts, each at full health.**
     ///
     /// Reference: `Character::init_body_parts`, which fills every part from its type's `base_hp`. A part the table does not hold is **left off the body**: an anatomy naming an id with no prototype

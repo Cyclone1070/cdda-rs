@@ -6,7 +6,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::body::part_health::Body;
+use cdda_sim::body::part_health::BodyHealth;
 
 /// A world holding a table of parts, stated as `( id, base_hp, vital )`.
 fn a_table(parts: &[(&str, i32, bool)]) -> World {
@@ -35,7 +35,7 @@ fn a_table(parts: &[(&str, i32, bool)]) -> World {
 #[test]
 fn a_body_starts_whole() {
     let world = a_table(&[("torso", 60, true), ("leg_l", 60, false)]);
-    let body = Body::of(&world, &["torso", "leg_l"]);
+    let body = BodyHealth::of(&world, &["torso", "leg_l"]);
     assert_eq!(body.parts.len(), 2, "**two parts**");
     assert_eq!(body.part("torso").expect("the torso").hp_cur, 60);
     assert_eq!(body.part("torso").expect("the torso").hp_max, 60);
@@ -46,7 +46,7 @@ fn a_body_starts_whole() {
 #[test]
 fn an_unknown_part_is_not_on_the_body() {
     let world = a_table(&[("torso", 60, true)]);
-    let body = Body::of(&world, &["torso", "tail_third"]);
+    let body = BodyHealth::of(&world, &["torso", "tail_third"]);
     assert_eq!(body.parts.len(), 1, "**only the part the game defines**");
     assert_eq!(body.part("torso").expect("the torso").id, "torso");
 }
@@ -55,7 +55,7 @@ fn an_unknown_part_is_not_on_the_body() {
 #[test]
 fn a_blow_is_held_by_the_body() {
     let world = a_table(&[("arm_r", 60, false)]);
-    let mut body = Body::of(&world, &["arm_r"]);
+    let mut body = BodyHealth::of(&world, &["arm_r"]);
     assert_eq!(
         body.damage(&world, "arm_upper_r", 20),
         Some(("arm_r".to_owned(), 40, 20)),
@@ -78,7 +78,7 @@ fn a_blow_is_held_by_the_body() {
 #[test]
 fn a_blow_on_a_part_this_body_lacks() {
     let world = a_table(&[("arm_r", 60, false), ("leg_l", 60, false)]);
-    let mut body = Body::of(&world, &["leg_l"]);
+    let mut body = BodyHealth::of(&world, &["leg_l"]);
     assert_eq!(body.damage(&world, "arm_upper_r", 20), None);
     assert_eq!(
         body.part("leg_l").expect("the leg").hp_cur,
@@ -91,7 +91,7 @@ fn a_blow_on_a_part_this_body_lacks() {
 #[test]
 fn a_dying_body_is_pulled_back() {
     let world = a_table(&[("torso", 60, true), ("leg_l", 60, false)]);
-    let mut body = Body::of(&world, &["torso", "leg_l"]);
+    let mut body = BodyHealth::of(&world, &["torso", "leg_l"]);
     body.part_mut("torso").expect("the torso").hp_cur = -5;
     body.part_mut("leg_l").expect("the leg").hp_cur = 0;
     assert_eq!(body.prevent_death(&world), 1, "**the torso alone**");
@@ -111,7 +111,7 @@ fn a_dying_body_is_pulled_back() {
 #[test]
 fn a_broken_limb_is_asked_of_the_body() {
     let world = a_table(&[("arm_r", 60, false), ("leg_l", 60, false)]);
-    let mut body = Body::of(&world, &["arm_r", "leg_l"]);
+    let mut body = BodyHealth::of(&world, &["arm_r", "leg_l"]);
     assert!(!body.is_limb_broken("arm_r"), "**whole**");
     body.part_mut("arm_r").expect("the arm").hp_cur = 0;
     assert!(
@@ -132,9 +132,9 @@ fn a_body_is_a_component() {
     let creature = store.spawn_empty().id();
     store
         .entity_mut(creature)
-        .insert(Body::of(&world, &["torso"]));
+        .insert(BodyHealth::of(&world, &["torso"]));
     let carried = store
-        .get::<Body>(creature)
+        .get::<BodyHealth>(creature)
         .expect("**the body is on the creature**");
     assert_eq!(carried.parts.len(), 1);
 }
