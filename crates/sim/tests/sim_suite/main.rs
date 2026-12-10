@@ -339,6 +339,7 @@ mod save;
 
 mod sell_item;
 mod stamina;
+mod stamina_regen;
 mod stance_accuracy;
 mod stance_armour;
 mod stance_blocks;

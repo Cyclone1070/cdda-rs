@@ -29075,3 +29075,23 @@ while awake and a fast healer mend seven times too fast; the mutation check fail
 | --- | --- | --- |
 | tests | 3,702 | 3,706 |
 | `REGEN_HP`, `REGEN_HP_AWAKE` | arithmetic with no caller | **the rate every body mends at, awake and asleep** |
+
+## How fast a body gets its breath back (round 253)
+
+`Character::update_stamina` (`character.cpp:7032-7036`): `mod_regen = modify_value( STAMINA_REGEN_MOD, **0** )`, then `base_multiplier = mod_regen + ( winded ? 0.1 : 1.0 )`, floored at
+`0.1`. The **zero** is the rule again - the mutation is a figure **added to the baseline**, not a scale of it, so `PERSISTENCE_HUNTER`'s tenth makes an awake body recover at 1.1, not at 1.1 times
+whatever it was. Mutated stamina working even when winded is what makes the winded figure a floor.
+
+| body | rested | winded |
+| --- | --- | --- |
+| plain | **1.0** | **0.1** |
+| `PERSISTENCE_HUNTER` (+0.1) | **1.1** | **0.2** |
+| `HUNGER3` (+0.5) | **1.5** | - |
+| `HUNGER3` + `PERSISTENCE_HUNTER2` (+0.2) | **1.7** | - |
+
+Asking the enchantment of one instead of zero fails all three tests, which is the check doing its job: every corpus row is an **add**, and the only way to see the difference is a base that is not one.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,706 | 3,709 |
+| `STAMINA_REGEN_MOD` | in the data, read by nobody | **the figure added to every breath a body takes back** |

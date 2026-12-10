@@ -151,6 +151,24 @@ pub fn make_footstep_noise(
         crate::sounds::SoundCategory::Movement,
     )
 }
+/// **How a creature's breath comes back**: the multiplier on its stamina recovery, with its `STAMINA_REGEN_MOD` mutations on it.
+///
+/// Reference: `Character::update_stamina` (`character.cpp:7032-7036`): `mod_regen = modify_value( STAMINA_REGEN_MOD, 0 )` - **asked of zero, so only an add is felt** - then
+/// `base_multiplier = mod_regen + ( winded ? 0.1 : 1.0 )`, floored at `0.1`. A body with no mutation is one awake and a tenth winded, and a mutation adds to both figures; mutated stamina
+/// working even when winded is what makes the winded figure a floor rather than a zero.
+#[must_use]
+pub fn stamina_regen_multiplier(world: &World, entity: Entity, winded: bool) -> f32 {
+    let (add, multiply) =
+        crate::mutations::enchantment_values_in(world, entity, "STAMINA_REGEN_MOD")
+            .unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps this multiplier in a float and its modify_value answers a double"
+    )]
+    let modifier = crate::mutations::apply_enchantments(0.0, add, multiply) as f32;
+    let baseline = if winded { 0.1 } else { 1.0 };
+    (modifier + baseline).max(0.1)
+}
 /// **Whether a creature hears a sound**: a volume against a distance, through its ears and its deafness.
 ///
 /// Reference: `Character::can_hear` (`character.cpp:10858-10871`): `( volume - weather_attn ) * hearing_ability() >= rl_dist( source )`, and `is_deaf` short-circuits it. `is_deaf`
