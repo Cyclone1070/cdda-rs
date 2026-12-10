@@ -29451,3 +29451,25 @@ Changing `>=` to `>` fails two tests; getting the boundary the other way round i
 | --- | --- | --- |
 | tests | 3,757 | 3,762 |
 | the float-weighted pick | **absent** - the port had only the integer list | ported, with its boundary measured |
+
+## Where a blow lands, weighed by the pin's own sizes (round 270)
+
+`body_part_data::hit_weights` and `select_body_part` port `anatomy::select_body_part` (`anatomy.cpp:208-256`): three terms and nothing else - `hit_size` as the weight, the `min_hit`/`max_hit` filter, the short
+attacker's `LIMB_UPPER`/`LIMB_LOWER` adjustment, and `hit_roll ^ hit_difficulty`.
+
+| the pin's datum | what it does |
+| --- | --- |
+| `torso` 36.0 / 1.0 | the biggest target on a human body, and at a roll of two it weighs 72 |
+| `head` 4.0 / 1.2, `upper` | **a short attacker cannot reach it at all** |
+| `leg_l` 13.0 / 0.9, `lower` | **39 for a short attacker**, and a better roll barely moves it |
+| `eyes` 0.5 / 1.15 | under `min_hit` 4, so it is not a target a normal blow can pick |
+
+**A fidelity point the test caught:** the roll scale is computed in `float` and not `double`, because the reference's is `std::pow( static_cast<float>( hit_roll ), bp->hit_difficulty )` - widening the base first reaches a
+different last digit for every difficulty that is not a whole number, and `head`'s 1.2 is one.
+
+Setting the short attacker's triple to one fails the leg test at **13 where 39 is owed**.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,762 | 3,767 |
+| which part a blow lands on | nothing - a blow cost a single pool | **the reference's weighted choice, over the pin's thirty-five parts** |

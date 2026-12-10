@@ -98,3 +98,70 @@ pub fn main_part_of(world: &World, id: &str) -> Option<String> {
         .find(|sub| sub.id == id)
         .map(|sub| sub.parent.clone())
 }
+
+/// **The weight table a blow is drawn from**: one weight per part of the body, in the body's own order.
+///
+/// Reference: `anatomy::select_body_part` (`anatomy.cpp:208-256`). Three terms and nothing else:
+///
+/// - `hit_size` is the weight, and a part **under `min_hit`** - or **over `max_hit`** when `max_hit` is above `-1` - is dropped;
+/// - a short attacker (`can_attack_high` false) **cannot reach an `upper` part at all** and weighs a `lower` one **three times**;
+/// - a roll above zero multiplies by **`hit_roll ^ hit_difficulty`**, so a part that is hard to hit rewards a better roll more.
+#[must_use]
+pub fn hit_weights(
+    world: &World,
+    body: &crate::body::part_health::BodyHealth,
+    min_hit: i32,
+    max_hit: i32,
+    can_attack_high: bool,
+    hit_roll: i32,
+) -> Vec<(String, f64)> {
+    let mut out = Vec::new();
+    for entry in &body.parts {
+        let Some(kind) = part(world, &entry.id) else {
+            continue;
+        };
+        let mut weight = f64::from(kind.hit_size);
+        if weight < f64::from(min_hit) || (max_hit > -1 && weight > f64::from(max_hit)) {
+            continue;
+        }
+        if !can_attack_high {
+            if kind.upper {
+                continue;
+            }
+            if kind.lower {
+                weight *= 3.0;
+            }
+        }
+        if hit_roll > 0 {
+            // **In `float`, because the reference's is**: `std::pow( static_cast<float>( hit_roll ), bp->hit_difficulty )` (`anatomy.cpp:237`) is a float raised to a float, and widening the base to `double` first
+            // reaches a different last digit for every difficulty that is not a whole number.
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "the reference casts the same i32 to float, and a hit roll is a small number"
+            )]
+            let scale = (hit_roll as f32).powf(kind.hit_difficulty);
+            weight *= f64::from(scale);
+        }
+        out.push((entry.id.clone(), weight));
+    }
+    out
+}
+
+/// **Where a blow lands**: one part of the body, drawn from [`hit_weights`] by the reference's float-weighted pick.
+///
+/// Reference: `anatomy::select_body_part` (`anatomy.cpp:208-256`), whose answer is `hit_weights.pick()` - one `rng_bits()` draw through `weighted_float_list` (`weighted_list.h:284-295`). `None` is an empty table, which the
+/// reference reports as a debug message and the port reports as nothing.
+pub fn select_body_part(
+    world: &World,
+    body: &crate::body::part_health::BodyHealth,
+    min_hit: i32,
+    max_hit: i32,
+    can_attack_high: bool,
+    hit_roll: i32,
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> Option<String> {
+    let table = hit_weights(world, body, min_hit, max_hit, can_attack_high, hit_roll);
+    let weights: Vec<f64> = table.iter().map(|(_, weight)| *weight).collect();
+    let index = cdda_core_types::weighted_float::weighted_float_pick(&weights, rolls.rng_bits())?;
+    table.get(index).map(|(id, _)| id.clone())
+}
