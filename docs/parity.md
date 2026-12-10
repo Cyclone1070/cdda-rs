@@ -29524,7 +29524,7 @@ name in the report: it is `"Anatomy"` now, since `"Body"` was already `Needs`.
 
 | Measure | Before | After |
 | --- | --- | --- |
-| tests | 3,757 | 3,752 |
+| tests | 3,757 | 3,755 |
 | bodies per creature | **two** | **one** |
 | types for a part's health | `PartHealth`, `BodyPart`, `BodyHealth` | `BodyPart` |
 
