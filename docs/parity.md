@@ -29793,5 +29793,5 @@ Both reapers filter on it, so the corpse path and the plain path agree about who
 
 | Measure | Before | After |
 | --- | --- | --- |
-| tests | 3767 | 3769 |
+| tests | 3767 | 3768 |
 | death rules the turn asks | one (the pool) | **one question, answered by kind** |
