@@ -66,3 +66,21 @@ fn any_asks_whether_there_is_a_bionic_and_a_name_asks_for_that_one() {
         "**a different name is not**: the list is not a keyword match"
     );
 }
+
+/// **A charged power store is not a bionic.** Reference: `f_has_bionics`'s `ANY` is `num_bionics() > 0 || has_max_power()`, and `has_max_power` is `get_max_power_level() > 0` - which sums the
+/// **capacity** the character's bionics give (`character.cpp:3005`). The port has a current level ([`cdda_sim::creature::BionicPower`]) but no capacity, because the corpus has no bionics dump carrying
+/// `capacity`; so a charged store with an empty list answers `no`, where the reference answers `yes`.
+///
+/// The divergence is asserted rather than described, which is the point: when the dump lands, **this test is the one that must change**, and it will fail loudly rather than quietly.
+#[test]
+fn a_charged_power_store_is_not_a_bionic_in_this_port() {
+    let mut world = World::new();
+    let creature = cdda_sim::creature::spawn_creature(&mut world, "the charged", (0, 0, 0));
+    world
+        .entity_mut(creature)
+        .insert(cdda_sim::creature::BionicPower { joules: 5_000 });
+    assert!(
+        !cdda_sim::bionics::has(&world, creature, "ANY"),
+        "**the declared gap**: a full store with no bionics answers no until the capacity data is dumped"
+    );
+}

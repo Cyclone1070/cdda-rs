@@ -29834,3 +29834,22 @@ it was caught by mutating the rule, not by reading it.
 | --- | --- | --- |
 | tests | 3769 | 3770 |
 | creatures the reapers spare | none | **the avatar, in both** |
+
+## The bionics gate already existed (round 287)
+
+The roadmap said `bionics.rs` was "ported, thinly gated - covered only through dialogue effects, and it needs a dedicated gate". That was **stale**: `sim_suite/bionics.rs` already held two gates that ask the module's own questions. The round that went to write the gate found it, and the honest outcome is a correction rather than a new file.
+
+What was genuinely missing is the one case the file did not assert: the **divergence**. The reference's `ANY` is `num_bionics() > 0 || has_max_power()` (`condition.cpp:946-949`), and `has_max_power` is `get_max_power_level() > 0` (`character.cpp:3005`) - the **capacity** the bionics give. The port has a current level (`BionicPower`) and no capacity, because the corpus has no bionics dump carrying `capacity`.
+
+| the creature | reference | the port |
+| --- | --- | --- |
+| no bionics, no power | `ANY` = no | no |
+| one bionic | `ANY` = yes | yes |
+| **charged store, no bionics** | `ANY` = **yes** | **no**, and the test says so |
+
+`a_charged_power_store_is_not_a_bionic_in_this_port` is that row. Asserting a known gap is worth more than describing it: when the capacity dump lands, **that test is the one that must change**, and it will fail loudly instead of drifting quietly.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3770 | 3771 |
+| roadmap notes found stale | - | **1** (`bionics.rs`) |

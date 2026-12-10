@@ -1009,8 +1009,10 @@ ranged-balance test parity.
 **Ported and gated:** creature state, the position index (one store, so the reference's four parallel indexes have no counterpart), effects (six gates), body and anatomy
 (three), melee (two), harvest (two), death, needs and hunger, wounds.
 
-**Ported, thinly gated - the next P4 work:** `bionics.rs` (two rules, covered only through dialogue effects). It needs a dedicated gate that reads its own rules rather than
-a dialogue that happens to call one. **Morale got its gate at round 1023** - five tests over stacking, caps, decay, expiry, removal and the fade curve.
+**Ported and gated (round 287):** `bionics.rs` - `install`, `has` and `bionics_of`, with three gates in `sim_suite/bionics.rs` that ask the module's own questions. The note here used to say the
+module was covered only through dialogue and needed a gate; **that was stale** - the gate already existed, and the round that went to write it found it and added the one case that was missing instead.
+The missing case is the divergence: `ANY` is `num_bionics() > 0 || has_max_power()` in the reference, and `has_max_power` asks the **capacity** its bionics give, which the corpus does not carry -
+so a charged store with no bionics answers `no` here and `yes` there, asserted by `a_charged_power_store_is_not_a_bionic_in_this_port`. **Morale got its gate at round 1023** - five tests over stacking, caps, decay, expiry, removal and the fade curve.
 
 **Started at round 1024-1025:** mutations - the data table (`cdda_content::mutations`) and three rules (`has`, `can_gain`, `gain`) with `Mutations` as one component holding
 ids, read from the oracle's own dump (**514 valid mutations; 299 with prerequisites, 97 with cancels, 57 unpurifiable**). **Landed at 1026-1027:** same-category pruning, and `base_removal_chance` for starting traits (with a **recorded divergence**: the reference bails out of the gain, the port
@@ -1540,7 +1542,7 @@ said:
 | Leftover, as round 1370 named it | What is actually true | Evidence |
 |---|---|---|
 | mutations as data-driven components | **ported** | `mutations.rs`, `mutation_data.rs`, `traits.rs`, 13 gates in `sim_suite/mutations.rs` |
-| bionics as data-driven components | **ported** | `bionics.rs` with `install`, 2 gates in `sim_suite/bionics.rs` |
+| bionics as data-driven components | **ported** | `bionics.rs` with `install`, 3 gates in `sim_suite/bionics.rs` |
 | disease | **dead data in this baseline** | `disease_type` has no consumer outside its own loader and consistency check (`init.cpp:318,622,909`); `disease.json` holds two entries and nothing applies either |
 | martial arts | **open, and the largest item left** | `melee::CritInputs` has a `martial_arts_bonus` slot and nothing fills it; 32 martial arts and 171 techniques in the data |
 | harvest and butchery | **ported** | `kill_to_loot.rs` (3 gates) and `butchery_activity.rs` (6 gates), plus `butchery.rs`'s five gates on the clock |
