@@ -37,7 +37,6 @@ mod body_from_content;
 mod body_health;
 mod body_mending;
 mod body_on_a_creature;
-mod body_part_pick;
 mod bound_mod;
 mod breathing_regen;
 mod burn_bookkeeping;

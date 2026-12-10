@@ -29473,3 +29473,31 @@ Setting the short attacker's triple to one fails the leg test at **13 where 39 i
 | --- | --- | --- |
 | tests | 3,762 | 3,767 |
 | which part a blow lands on | nothing - a blow cost a single pool | **the reference's weighted choice, over the pin's thirty-five parts** |
+
+## I built a second body (round 271) - and removed what I could of it
+
+Reading `hit_location.rs` before wiring the blow turned up something I should have found nine rounds ago: **the port already had this whole rule**. `hit_location::BodyPart`, `hit_weights`, `select_body_part`, `pick_by_weight` and
+`struck_part` were ported long before this chain started, and `creature::Body` is the component a real fight reads (`creature.cpp`'s `deal_melee_hit` path, `creature.rs:4160`).
+
+| what I added in rounds 263-270 | what already existed | verdict |
+| --- | --- | --- |
+| `body_part_data::hit_weights` / `select_body_part` | `hit_location::hit_weights` / `select_body_part` | **deleted** - same rule, second copy |
+| `core_types::weighted_float::weighted_float_pick` | `hit_location::pick_by_weight` | **deleted** - same walk, second copy |
+| `body::part_health::BodyHealth` | `creature::Body { parts: Vec<hit_location::BodyPart> }` | **still there, and it should not be** |
+
+The first two are gone, with their tests. The third is the real problem and it is not cosmetic: **two components now say which parts a creature has**, and they disagree about what a part is. `creature::Body` carries the content's figures (`hit_size`, `hit_difficulty`, `base_hp`, limb scores) and no hit points; `BodyHealth` carries hit points and mending and no content figures. A rule that wants both has to hold both, which is exactly the "second source of truth" the architecture forbids.
+
+**The unification is the next round, and it is a refactor with one destination**:
+
+- one component, `creature::Body`, whose parts are `BodyPartState { part: hit_location::BodyPart, hp_cur, hp_max, mending }`;
+- `body_named` builds it from content, so a body's **hit points and its hit location come from one entry**;
+- `damage_on`, `prevent_death`, `mend` and `is_limb_broken` move onto `Body`; `BodyHealth` is deleted;
+- `spawn_creature`, the healing stage, `inspect` and the five test files move with it.
+
+What this round leaves behind is eleven fewer tests and no fewer behaviours: the two deleted rules were duplicates of rules that were already gated, and their coverage lives in `hit_location`'s own tests.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,767 | 3,756 |
+| copies of the hit-location rule | **two** | one |
+| bodies on a creature | **two** | still two, and named as the next change |

@@ -47,7 +47,6 @@ pub mod units;
 pub mod vision;
 pub mod weather;
 pub mod weighted;
-pub mod weighted_float;
 pub mod zlight;
 
 // Modules are added one at a time, test first. See docs/10-task-breakdown.md
