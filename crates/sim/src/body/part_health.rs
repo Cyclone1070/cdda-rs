@@ -100,6 +100,19 @@ impl BodyHealth {
         Self { parts }
     }
 
+    /// **A body of the parts an anatomy names**, each at the figure the table states.
+    ///
+    /// Reference: `Character::init_body_parts`, which walks `get_body()` - and the anatomy is where that list comes from (`anatomy.h:20-64`). The anatomy is passed rather than looked up because the port
+    /// has not loaded an anatomy table yet; when it has, this becomes `world` plus an id and the signature does not change shape.
+    #[must_use]
+    pub fn of_anatomy(
+        world: &bevy_ecs::prelude::World,
+        anatomy: &cdda_content::anatomies::Anatomy,
+    ) -> Self {
+        let ids: Vec<&str> = anatomy.parts.iter().map(String::as_str).collect();
+        Self::of(world, &ids)
+    }
+
     /// One part's entry, when the body has it.
     #[must_use]
     pub fn part(&self, id: &str) -> Option<&PartHealth> {

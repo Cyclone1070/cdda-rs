@@ -29357,3 +29357,18 @@ surfaced only in the **full run**, because the focused loop filters by test name
 
 Round 255 recorded this exact lesson after `Limb` collided with `martial_arts.rs`, and I did not act on it. The fix is not another note: **every cheap verification run that touches `crates/sim/src` now
 includes `test(architecture::)` in the filter**, which costs under a second and catches the whole class before the commit.
+
+## A creature is born with its body (round 265)
+
+`BodyHealth::of_anatomy` takes an `anatomy` and walks it: the pin's `human_anatomy` names **twelve** parts and the table prices each, so a human body is twelve parts at `base_hp` with the torso at 60.
+Answering with a made-up one-part body - the shape of a port that knows the component but not the anatomy - fails **all three** tests.
+
+The pin's human anatomy has **no sub-parts in it**, which the third test records rather than assumes: a blow on `arm_upper_r` finds nothing to project onto even though the sub-part table has it, because a body only
+has the parts its anatomy named. A blow on `arm_r` takes ten of sixty. **That is a real property of the data** and a port that quietly projected sub-parts onto parts it does not have would hide it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,746 | 3,749 |
+| a creature's body | a component nothing created | **built from the anatomy and the table** |
+
+**Declared:** the anatomy is passed rather than looked up, because the port has not loaded an anatomy table into the store yet; the signature becomes `world` plus an id when it has, without changing shape.
