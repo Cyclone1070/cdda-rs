@@ -2063,3 +2063,56 @@ fn the_data_says_whether_armour_adds_damage() {
         "and one that says no may not"
     );
 }
+
+/// **The outermost worn thing is what a contact area strikes with.**
+///
+/// Reference: `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2217`): among the worn items whose armour **covers** the contact area, the one with the highest `get_layer()` wins, the later
+/// item winning a tie. An item's layer is its highest, so strapped gear over a coat is the weapon rather than the coat - which is the whole point: the steel on the outside is what the fork contacts.
+#[test]
+fn the_outermost_piece_a_contact_area_touches_is_the_weapon() {
+    use cdda_sim::encumbrance::{Portion, set_armor, unarmed_weapon_at};
+
+    let mut world = bevy_ecs::world::World::new();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    let vest = cdda_sim::ItemTypeId(9_001);
+    let coat = cdda_sim::ItemTypeId(9_002);
+    set_armor(
+        &mut world,
+        &[
+            (
+                vest,
+                vec![Portion {
+                    covers: vec!["head_forehead".to_owned()],
+                    layers: vec!["SKINTIGHT".to_owned()],
+                    ..Portion::default()
+                }],
+            ),
+            (
+                coat,
+                vec![Portion {
+                    covers: vec!["head_forehead".to_owned()],
+                    layers: vec!["OUTER".to_owned()],
+                    ..Portion::default()
+                }],
+            ),
+        ],
+    );
+    let inner = cdda_sim::drop_item(&mut world, (0, 0), vest, 1);
+    let outer = cdda_sim::drop_item(&mut world, (0, 0), coat, 1);
+    world
+        .entity_mut(inner)
+        .insert(cdda_sim::creature::WornBy(me));
+    world
+        .entity_mut(outer)
+        .insert(cdda_sim::creature::WornBy(me));
+    assert_eq!(
+        unarmed_weapon_at(&world, me, "head_forehead"),
+        Some(outer),
+        "**the outer layer is what the forehead contacts**"
+    );
+    assert_eq!(
+        unarmed_weapon_at(&world, me, "head_chin"),
+        None,
+        "**and a sub-part nothing covers leaves the bare limb**"
+    );
+}

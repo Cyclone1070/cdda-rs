@@ -381,3 +381,72 @@ pub fn fullness_of(world: &World, item: bevy_ecs::prelude::Entity) -> f32 {
     let share = held as f32 / capacity as f32;
     share.clamp(0.0, 1.0)
 }
+
+/// **The reference's own order for layers** (`enums.h:303-320`): personal effects sit closest, then skin,
+/// normal cloth, the waist, the outer shell, strapped gear and lastly an aura. The numbers are the enum's values,
+/// and the only thing that matters about them is that they compare.
+///
+/// A name the data does not use answers `None`, which the callers treat as "not a layer" rather than as zero - a
+/// garment in an unknown layer must not be silently treated as the innermost one.
+#[must_use]
+pub fn layer_rank(name: &str) -> Option<i32> {
+    match name {
+        "PERSONAL" => Some(0),
+        "SKINTIGHT" => Some(1),
+        "NORMAL" => Some(2),
+        "WAIST" => Some(3),
+        "OUTER" => Some(4),
+        "BELTED" => Some(5),
+        "AURA" => Some(6),
+        _ => None,
+    }
+}
+
+/// **Which worn thing a strike's contact area touches**, taking the outermost piece that covers it.
+///
+/// Reference: `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2217`): walk the worn
+/// items, keep the ones `covers( contact_area )`, and take the one with the highest `get_layer()`, the later item
+/// winning a tie because the comparison is `>=`. An item's layer is its **highest** (`item::get_layer`), so
+/// strapped gear over a coat is the weapon, not the coat.
+///
+/// The answer is an entity and never a pointer, and `None` means the bare limb - which is the reference's
+/// `null_item_reference`, a thing with no damage rather than a missing answer.
+#[must_use]
+pub fn unarmed_weapon_at(
+    world: &World,
+    creature: bevy_ecs::prelude::Entity,
+    contact: &str,
+) -> Option<bevy_ecs::prelude::Entity> {
+    let mut worn_query = world.try_query::<(
+        bevy_ecs::prelude::Entity,
+        &crate::creature::WornBy,
+        &crate::GroundItem,
+    )>()?;
+    let mut best: Option<(i32, bevy_ecs::prelude::Entity)> = None;
+    for (item, worn, thing) in worn_query.iter(world) {
+        if worn.0 != creature {
+            continue;
+        }
+        let Some(portions) = armor_of(world, thing.kind) else {
+            continue;
+        };
+        if !portions
+            .iter()
+            .any(|portion| portion.covers.iter().any(|covered| covered == contact))
+        {
+            continue;
+        }
+        // **The item's layer is its highest**, which is `item::get_layer` - a coat's normal layer does not keep
+        // strapped gear from being the outside.
+        let layer = portions
+            .iter()
+            .flat_map(|portion| portion.layers.iter())
+            .filter_map(|name| layer_rank(name))
+            .max()
+            .unwrap_or(0);
+        if best.is_none_or(|(best_layer, _)| layer >= best_layer) {
+            best = Some((layer, item));
+        }
+    }
+    best.map(|(_, item)| item)
+}

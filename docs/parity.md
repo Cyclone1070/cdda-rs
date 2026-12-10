@@ -30311,3 +30311,22 @@ The test states both halves the way the data does: a vector that says nothing is
 
 **Named gap, next in this line:** `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`) answers the worn item that **covers** the contact sub-part, taking the **highest layer** among those that do. The port has `Portion::covers`
 and `Portion::layers` already, so the pieces exist - what is missing is the layer **rank**, which the reference gets from an enum order and the port would have to state as data.
+
+## The outermost piece a contact area touches is the weapon (round 309)
+
+Round 308 carried `armor_bonus`; this round supplies what that flag gates: **which worn thing** a strike contacts with. The reference's `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2217`) walks the worn items, keeps the ones that
+**cover** the contact area, and takes the highest layer - the later item winning a tie, because the comparison is `>=`. An item's layer is its **highest**, so strapped gear over a coat is the weapon and not the coat.
+
+| Piece | Where it lives |
+| --- | --- |
+| `layer_rank( name )` | the reference's own order (`enums.h:303-320`): PERSONAL 0, SKINTIGHT 1, NORMAL 2, WAIST 3, OUTER 4, BELTED 5, AURA 6. An unknown name is `None`, not zero - a garment in a layer the port does not know must not silently become the innermost |
+| `unarmed_weapon_at( world, creature, contact )` | the rule; answers an **entity** or `None` for the bare limb, which is the reference's null item rather than a missing answer |
+
+The test gives one body a skintight vest and an outer coat that both cover `head_forehead`: the coat is the weapon. A second sub-part nothing covers answers `None`. Mutation: flip the comparison to `<=` and the vest wins - the test fails with `Some(4v0)` where it wants `Some(5v0)`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,786 | 3,787 |
+| a contact area's weapon | named in the reference, absent here | **answered by the store** |
+
+**Named gap:** the answer is not yet **used**. `melee.cpp:765-772` puts it in `cur_weapon` only when `vec->armor_bonus` is true, and its damage is added by `roll_all_damage` - so the next unit is the blow's damage line, where `armor_bonus`, `contact`, and this answer meet.
