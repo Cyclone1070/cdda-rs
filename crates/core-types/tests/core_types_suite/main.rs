@@ -123,4 +123,5 @@ mod vision_threshold;
 mod vision_transparency;
 mod weather;
 mod weighted;
+mod weighted_float;
 mod zlight;

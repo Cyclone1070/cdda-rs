@@ -29434,3 +29434,20 @@ Removing the stage call fails **`a_turn_mends_a_broken_limb`**; a whole body is 
 
 **The health chain is closed**: table, projection, component, birth, wound and mending, all reached by a real turn. What it does not yet do is start mending by itself - a broken limb is entered into the list by whoever
 breaks it, and nothing breaks limbs in play yet.
+
+## Which part a blow lands on, and the pick under it (round 269)
+
+`anatomy::select_body_part` (`anatomy.cpp:208-256`) is the rule that turns a blow into a hurt part, and the pick under it is `weighted_float_list`, whose arithmetic is **not** the integer list's.
+
+| list | how a ticket becomes an entry |
+| --- | --- |
+| `weighted_int_list` | `( randi % total ) + 1`, then walk until the running total **reaches** it |
+| `weighted_float_list` | `randi / UINT_MAX * total`, then the same walk (`weighted_list.h:284-295`) |
+
+`crates/core-types/src/weighted_float.rs` ports the second. The `>=` is the whole rule: **equality goes to the entry that reached the ticket**, so at exactly half the tickets the first of two equal entries still answers and the switch happens one ticket later.
+Changing `>=` to `>` fails two tests; getting the boundary the other way round in the test itself failed the first version of it, which is how the comparison got pinned rather than assumed.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,757 | 3,762 |
+| the float-weighted pick | **absent** - the port had only the integer list | ported, with its boundary measured |
