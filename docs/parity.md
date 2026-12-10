@@ -29733,3 +29733,26 @@ The glass caltrops were the last trap that still hurt the pool with a part in ha
 | tests | 3,766 | 3,767 |
 | records that book one blow for a character | **two** | one |
 | trap paths naming the part they hit | 7 | **8**, all of them |
+
+## The guard, once more, and why it waits (round 282)
+
+`hurt_by` was changed to leave `Health` alone for a character, and the eight trap paths and the spell path now name their part. Two tests still refused it:
+
+| test | what it says |
+| --- | --- |
+| `wounds::a_blow_lands_on_a_part_of_the_body_and_the_store_remembers_which` | the **monster's** melee hands out the part's **shown name** ("right arm"), which no id-keyed rule can find |
+| `wounds::armour_protects_the_part_it_covers_and_no_other` | with the body as the record, a covered blow wounds it for the **full six** rather than the two the armour leaves |
+
+The first is a real defect and a good one: the port has **two vocabularies for a part** - the id every rule keys on and the phrase the player reads - and the melee path emits the phrase. The second is the same split seen from the
+armour side: a garment's layers are keyed by part, and which of the two keys that is depends on who wrote the fixture.
+
+**So the guard is out again, on purpose, and the round that lands it is the round that settles the vocabulary.** Both changes were reverted rather than patched around: a port that skips the pool while the melee path cannot name a
+part would stop a monster's bite from landing at all, and that is worse than a double-booked number.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,767 | 3,767 |
+| trap paths naming the part they hit | 8 | 8 - **kept** |
+| the pool guard | out | **out, with the reason written down** |
+
+**The next round is fully specified**: make `Body` answer to either key (`part_called`), point the melee path at ids, and convert the two `wounds` tests to the body - then the guard goes back in with nothing behind it.

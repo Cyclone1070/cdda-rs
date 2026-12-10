@@ -62,6 +62,9 @@ fn human_body() -> Vec<BodyPart> {
                 hit_difficulty: found.hit_difficulty,
                 upper: found.upper,
                 lower: found.lower,
+                base_hp: found.base_hp,
+                hp_cur: found.base_hp,
+                hp_max: found.base_hp,
                 ..Default::default()
             }
         })
