@@ -79,6 +79,8 @@ pub fn damage_on(
 pub struct BodyHealth {
     /// The parts, in the order the anatomy named them.
     pub parts: Vec<PartHealth>,
+    /// **The limbs that are mending, and how far along each is** (`Character::get_part( ... )->healing_effect`, kept on the body because a limb's mending is the limb's).
+    pub mending: Vec<crate::regeneration::MendingLimb>,
 }
 
 impl BodyHealth {
@@ -97,7 +99,10 @@ impl BodyHealth {
                 hp_max: part.base_hp,
             })
             .collect();
-        Self { parts }
+        Self {
+            parts,
+            mending: Vec::new(),
+        }
     }
 
     /// **A body of the parts an anatomy names**, each at the figure the table states.
@@ -143,6 +148,44 @@ impl BodyHealth {
     /// **Pulls the body back from a death it should not have had**, answering how many parts were raised.
     pub fn prevent_death(&mut self, world: &bevy_ecs::prelude::World) -> usize {
         prevent_death(world, &mut self.parts)
+    }
+
+    /// **One turn of mending for this body**, answering what each limb did.
+    ///
+    /// Reference: `Character::mend` (`character.cpp:3898-3990`). The decision is [`crate::regeneration::mend_limbs`]; this applies the answer to the body, which is the half a pure function cannot do - a
+    /// limb that begins keeps its count, a limb that grew keeps the larger one, and a limb that **mended** goes back to the figure the table states and stops being broken.
+    pub fn mend(
+        &mut self,
+        world: &bevy_ecs::prelude::World,
+        healing_factor: f32,
+        rate_multiplier: f32,
+        mend_all: bool,
+        rolls: &mut cdda_core_types::rng::Rolls,
+    ) -> Vec<crate::regeneration::MendStep> {
+        let steps = crate::regeneration::mend_limbs(
+            world,
+            healing_factor,
+            rate_multiplier,
+            mend_all,
+            &self.mending,
+            rolls,
+        );
+        for (limb, step) in self.mending.iter_mut().zip(steps.iter()) {
+            match step {
+                crate::regeneration::MendStep::Skipped => {}
+                crate::regeneration::MendStep::Began(rolled) => limb.mending_turns = Some(*rolled),
+                crate::regeneration::MendStep::Grew(grown) => limb.mending_turns = Some(*grown),
+                crate::regeneration::MendStep::Mended => {
+                    limb.broken = false;
+                    limb.mending_turns = None;
+                    if let Some(part) = self.parts.iter_mut().find(|part| part.id == limb.id) {
+                        // **Back to the most the part can have**, which is what the reference's `set_part_hp_cur( bp, get_part_hp_max( bp ) )` does.
+                        part.hp_cur = part.hp_max;
+                    }
+                }
+            }
+        }
+        steps
     }
 
     /// **Whether a part is broken**, by the reference's `== 0` test (`character.cpp:2258-2261`). A part the body does not have is not broken.

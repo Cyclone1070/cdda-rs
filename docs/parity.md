@@ -29394,3 +29394,25 @@ Replacing the birth with an empty body fails the test that asks a spawned creatu
 inspection report printed `?` for it. That is the QA surface from step 2 of the objective doing its job on step 3's code - a new component is invisible to `inspect` until it is named, and the test says so.
 The fix is one line in the map (`"BodyHealth" => crate::body::part_health::BodyHealth`), and it is the sort of thing the focused loop cannot see for the same reason the architecture gate cannot: the run filters by
 test name.
+
+## A broken limb mends, in a body rather than in a return value (round 267)
+
+`BodyHealth` gained `mending: Vec<MendingLimb>` and `mend`, which runs `regeneration::mend_limbs` and **applies** its answer: a limb that begins keeps the count, one that grew keeps the larger, and one that
+**mended** goes back to `hp_max` and stops being broken. That last line is the one the mutation broke - writing `hp_cur` to itself rather than to `hp_max` leaves the arm at zero while the function reports `Mended`.
+
+| situation | the answer, and the body after |
+| --- | --- |
+| broken and splinted | `Began(n)`, and the count is kept |
+| at the end of its duration | `Mended`, the arm back to **60**, not broken, count dropped |
+| whole | `Skipped`, and the part is untouched |
+| broken and unsplinted | `Skipped`, and no count |
+
+**The test found a defect in a type.** `BodyPartType` derived `Default`, so `mend_rate` defaulted to **0.0** while the field's own doc says one when the data says nothing (`bodypart.cpp:315`) - every part built without a
+stated rate would have been a part that never mends. `Default` is now written by hand with `mend_rate: 1.0`, so the type's default and the data's default are the same number. That is the "absence read as zero" trap
+caught by the code that used it rather than by a reader.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,751 | 3,755 |
+| mending | an arithmetic function | **a body that mends and remembers** |
+| `BodyPartType::default().mend_rate` | **0.0** | 1.0, the data's own default |

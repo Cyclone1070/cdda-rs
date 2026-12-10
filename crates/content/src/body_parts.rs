@@ -10,7 +10,7 @@
     clippy::struct_excessive_bools,
     reason = "the reference's part carries four independent flags, and naming them is what keeps `upper` from being read where `vital` is meant"
 )]
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BodyPartType {
     /// Its id, which is what an anatomy lists.
     pub id: String,
@@ -48,6 +48,31 @@ pub struct BodyPartType {
     pub mend_rate: f32,
     /// Whether the part waives the splint requirement (`MEND_LIMB`, `suffer.cpp:1879-1884`).
     pub mend_limb: bool,
+}
+
+impl Default for BodyPartType {
+    /// **The defaults the data states when it says nothing** - and `mend_rate` is the one that matters: a part that states no rate mends at **one** (`bodypart.cpp:315`), so a derived `Default`
+    /// giving zero would make every part built without one a part that never mends. That is the "absence read as zero" trap, closed in the type rather than in the loader.
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            hit_size: 0.0,
+            hit_difficulty: 0.0,
+            upper: false,
+            lower: false,
+            limb_scores: Vec::new(),
+            limb_types: Vec::new(),
+            primary_limb_type: None,
+            base_hp: 0,
+            health_limit: 0,
+            encumbrance_limit: 0,
+            encumbrance_threshold: 0,
+            vital: false,
+            mend_rate: 1.0,
+            mend_limb: false,
+        }
+    }
 }
 
 /// Reads one prototype.
