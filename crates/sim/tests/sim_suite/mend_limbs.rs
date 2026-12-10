@@ -9,10 +9,10 @@
 #![allow(clippy::expect_used, clippy::float_cmp, clippy::panic)]
 
 use cdda_core_types::rng::Rolls;
-use cdda_sim::regeneration::{Limb, MendStep, mend_limbs};
+use cdda_sim::regeneration::{MendStep, MendingLimb, mend_limbs};
 
-fn a_limb() -> Limb {
-    Limb {
+fn a_limb() -> MendingLimb {
+    MendingLimb {
         broken: true,
         splinted: false,
         mend_limb: false,
@@ -32,7 +32,7 @@ fn only_a_splinted_broken_limb_mends() {
         vec![MendStep::Skipped],
         "**no splint, no mending**"
     );
-    let whole = [Limb {
+    let whole = [MendingLimb {
         broken: false,
         ..a_limb()
     }];
@@ -53,7 +53,7 @@ fn two_ways_to_go_without_a_splint() {
         vec![MendStep::Began(1)],
         "**`MEND_ALL` mends it**"
     );
-    let exempt = [Limb {
+    let exempt = [MendingLimb {
         mend_limb: true,
         ..a_limb()
     }];
@@ -70,12 +70,12 @@ fn two_ways_to_go_without_a_splint() {
 fn the_factor_accumulates() {
     let mut rolls = Rolls::new(1);
     let limbs = [
-        Limb {
+        MendingLimb {
             mend_limb: true,
             mend_rate: 2.0,
             ..a_limb()
         },
-        Limb {
+        MendingLimb {
             mend_limb: true,
             mend_rate: 3.0,
             ..a_limb()
@@ -92,7 +92,7 @@ fn the_factor_accumulates() {
 #[test]
 fn enough_mending_ends_it() {
     let mut rolls = Rolls::new(1);
-    let limbs = [Limb {
+    let limbs = [MendingLimb {
         splinted: true,
         mending_turns: Some(9),
         max_turns: 10,
@@ -103,7 +103,7 @@ fn enough_mending_ends_it() {
         vec![MendStep::Mended],
         "**nine and one is ten**"
     );
-    let limbs = [Limb {
+    let limbs = [MendingLimb {
         splinted: true,
         mending_turns: Some(3),
         max_turns: 10,

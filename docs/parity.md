@@ -29150,3 +29150,10 @@ Only `debug_tail` in the pin's `body_parts.json` carries a `mend_rate` (100) and
 
 **Declared:** the effect's own container (`add_effect` / `set_duration` / `remove_effect` on a body part), the `broken_bone_mends` event and the message are the caller's, and the port's effects live on
 the store rather than on a body part.
+
+**A correction, and the gate that caught it (round 255).** The first version of `mend_limbs` named its part struct `Limb`, which **`martial_arts.rs` already owns**. The focused run never
+saw it - it filters by test name, and `architecture::a_type_name_is_defined_once_unless_it_means_two_things` is not in that filter - so the collision surfaced only in the full gate, after the commit.
+The type is now `MendingLimb`.
+
+The lesson is worth keeping: **the focused loop cannot see the architecture gate.** A new public type has to be checked against it by hand (`grep -rn 'pub struct <name>' crates/sim/src`) before
+the commit, because the only automated check of that rule costs a full run.

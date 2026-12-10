@@ -694,7 +694,7 @@ fn addiction_scaling(at_min: f32, at_max: f32, level: i32) -> f32 {
 
 /// One body part, as the mending loop sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Limb {
+pub struct MendingLimb {
     /// Whether the limb is broken: `is_limb_broken`.
     pub broken: bool,
     /// Whether a splint is worn on it: `worn_with_flag( flag_SPLINT )`.
@@ -734,7 +734,7 @@ pub fn mend_limbs(
     healing_factor: f32,
     rate_multiplier: f32,
     mend_all: bool,
-    limbs: &[Limb],
+    limbs: &[MendingLimb],
     rolls: &mut cdda_core_types::rng::Rolls,
 ) -> Vec<MendStep> {
     let mut factor = healing_factor;
