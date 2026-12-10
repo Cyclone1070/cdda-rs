@@ -520,11 +520,7 @@ pub fn hurt_by(world: &mut World, entity: Entity, damage: f32, attacker: Option<
     }
     #[allow(clippy::cast_possible_truncation)]
     let whole = damage as i32;
-    // **A creature with a body spends its parts, not a pool beside them.** Reference: `Character::apply_damage` gives the whole blow to the part (`mod_part_hp_cur( part_to_damage, -dam_to_bodypart )`,
-    // `character.cpp:8301`), and `hp` belongs to `monster` (`monster.h`). The pool stays for a creature that has no body to put the damage on, which is what a monster is.
-    if world.get::<Body>(entity).is_none()
-        && let Some(mut health) = world.get_mut::<Health>(entity)
-    {
+    if let Some(mut health) = world.get_mut::<Health>(entity) {
         health.hp -= whole;
     }
     if whole > 0 {

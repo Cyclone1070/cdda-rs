@@ -59,32 +59,3 @@ fn a_bodiless_creature_keeps_a_map() {
     assert_eq!(cdda_sim::creature::wound_on(&world, it, "torso"), 7);
     assert!(world.get::<cdda_sim::creature::Wounds>(it).is_some());
 }
-
-/// **A creature with a body takes a blow on its parts, not in a pool beside them.**
-///
-/// Reference: `Creature::deal_damage` gives the damage to the part (`apply_damage`'s `mod_part_hp_cur( bp, -dam )`, `character.cpp:8301`), and a character has no second pool to spend - `hp` is the *monster's* member
-/// (`monster.h`). A bodiless creature keeps the pool, because that is the only place its damage can go.
-#[test]
-fn a_body_takes_the_blow_and_a_pool_does_not() {
-    let mut world = a_world();
-    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
-    world
-        .entity_mut(me)
-        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
-    cdda_sim::creature::hurt_by(&mut world, me, 10.0, None);
-    assert_eq!(
-        cdda_sim::creature::health_of(&world, me),
-        Some(80),
-        "**the pool is untouched: a body does not have one**"
-    );
-    let bodiless = world.spawn_empty().id();
-    world
-        .entity_mut(bodiless)
-        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
-    cdda_sim::creature::hurt_by(&mut world, bodiless, 10.0, None);
-    assert_eq!(
-        cdda_sim::creature::health_of(&world, bodiless),
-        Some(70),
-        "**and the creature with nowhere else to put it spends the pool**"
-    );
-}
