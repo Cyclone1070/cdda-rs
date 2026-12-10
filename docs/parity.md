@@ -29157,3 +29157,20 @@ The type is now `MendingLimb`.
 
 The lesson is worth keeping: **the focused loop cannot see the architecture gate.** A new public type has to be checked against it by hand (`grep -rn 'pub struct <name>' crates/sim/src`) before
 the commit, because the only automated check of that rule costs a full run.
+
+## A body that should have died, pulled back (round 256)
+
+`Character::prevent_death` (`character.cpp:3745-3754`) walks `get_all_body_parts( only_main )` and raises every **vital** part whose hit points are at or below zero to one. The port had **no per-part
+hit points at all** - the hit-location rule could name a part and armour could cover one, but nothing held its health - so this is also the first brick of that: `body::part_health::PartHealth`.
+
+All three filters matter and each has a test: only **main** parts are visited, only **vital** ones are raised, and the test is `<= 0` rather than `== 0`. Changing the third to `== 0` leaves a part at
+minus ten unmended and the test catches it; the reference clamps nothing on the way down, so a part driven past zero is as dying as one sitting at it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,718 | 3,722 |
+| per-part hit points | **absent** | `PartHealth` with `vital`, `is_main`, `hp_cur` |
+| `u_prevent_death` dialogue effect | refused (no part health to act on) | the rule it will call |
+
+**Declared:** the dialogue effect's own binding, `npc::prevent_death`'s `marked_for_death` and `prevent_death_reminder`, and `cached_dead_state` - the port asks whether a body is dead when it needs
+to know rather than caching the answer.

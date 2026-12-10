@@ -18,6 +18,8 @@
 //! them), which needs the effects system; `has_calorie_deficit()` and the BMI weight categories it consults; the sleep-recovery and activity-history bookkeeping; and
 //! the vitamin `decays_into` cascade on a negative change.
 
+pub mod part_health;
+
 use crate::digest::{DigestRates, MetabolicRates, StomachContents, digest_rates};
 use crate::food_summary::FoodSummary;
 use bevy_ecs::prelude::Component;

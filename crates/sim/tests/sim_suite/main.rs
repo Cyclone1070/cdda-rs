@@ -229,6 +229,7 @@ mod pocket_accepts;
 mod pocket_limits;
 mod pocket_session;
 mod pockets;
+mod prevent_death;
 mod probe;
 mod proficiencies;
 mod push_items;
