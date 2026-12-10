@@ -30133,3 +30133,27 @@ That is the next port unit (`select_body_part`/`bp_hit`), named with its site ra
 | --- | --- | --- |
 | tests | 3,780 | 3,780 (a tool, not a rule) |
 | finding an unwired component | seven rounds, by hand, one at a time | **a command, with the false positives written down** |
+
+## Round 300 was wrong about `LastAim`, and here is what the reference says (round 301)
+
+Round 300 recorded that `LastAim` is written by `strike_with` and read only by tests, and concluded: *"the reference uses it - `choose_attack_vector` decides which limb is struck"*. **That conclusion was not checked before it was written down, and it is wrong.**
+
+| What the reference actually does | Where |
+| --- | --- |
+| `choose_attack_vector` answers a **pair**: the vector id **and a sub-bodypart of the attacker** | `martialarts.cpp:1475-1560`, returned at `melee.cpp:1562` |
+| that sub-bodypart is the **contact area** - what the striker's own limb touches with | `melee.cpp:1559`, consumed by `item *outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`) |
+| the target's struck limb is a **different draw**: `t.select_body_part( source, hit_spread )` | `creature.cpp:959` |
+| the vector's `limbs` list is the **attacker's** limbs (`head`, `mouth`, `hand_l`), not the target's | `data/json/attack_vectors.json:4-33` |
+
+So the aim does **not** decide where the blow lands, and round 300's sentence sent the next round after a rule that does not exist. The port's `LastAim( Option<String> )` is unused, and it is also **half an answer**: it drops the sub-bodypart that the
+reference pairs with the id, which is the half `current_unarmed_weapon` needs.
+
+**Corrected finding, and the smallest honest unit:** `LastAim` should hold the vector id **and** the contact sub-bodypart, and the rule that reads it is the unarmed weapon a contact area selects - not the struck limb. `content::martial_arts::AttackVector` has no
+`contact_area` field at all, so this begins at the loader.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,780 | 3,780 (a correction, not a rule) |
+| round 300's claim | "the aim decides the struck limb" | **withdrawn, with the lines that say otherwise** |
+
+**The lesson, recorded where it will be read:** the screen in `tools/unwired_components.py` was right that `LastAim` is unwired. The *reason* was invented. A screen can tell you a wire is missing; only the reference can tell you what the wire was for.
