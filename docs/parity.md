@@ -29127,3 +29127,26 @@ this is the factor it will be scaled by.
 | tests | 3,709 | 3,714 |
 | `MENDING_MODIFIER` | in the data, read by nobody | **the last scale on every broken limb's mending** |
 | limb mending | not ported | the factor, with the per-limb loop named as the next brick |
+
+## Which broken limbs mend, and by how much (round 255)
+
+The loop in `Character::mend` (`suffer.cpp:1872-1906`), as `regeneration::mend_limbs`: the answer has one entry per limb, `Skipped` / `Began(n)` / `Grew(n)` / `Mended`, so a caller can line it
+up with its own parts.
+
+Two things in it are easy to get wrong and both are silent on a body with one broken limb:
+
+- **`needs_splint` is reset inside the loop**, to `!MEND_ALL` on every iteration, so a `MEND_LIMB` part does not lend its exemption to the next one. Lifting the reset out of the loop would let one exempt
+  part mend the whole body.
+- **The healing factor accumulates across limbs.** `healing_factor *= bp->mend_rate` mutates the variable the next part reads, so two exempt limbs of rate two and three mend **two** turns and then
+  **six** - `1 * 2 * 3`, not `1 * 3`. Computing each limb independently answers `[Began(2), Began(3)]`, which is the mutation that fails the test.
+
+Only `debug_tail` in the pin's `body_parts.json` carries a `mend_rate` (100) and a `MEND_LIMB` flag, so the corpus alone would never show the accumulation: the test is hand-built for the same reason
+`HUNGER` and the `DODGE_CHANCE` multiply were.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,714 | 3,718 |
+| limb mending | the factor only | **the factor and the per-limb decision, with the effect bookkeeping named as declared** |
+
+**Declared:** the effect's own container (`add_effect` / `set_duration` / `remove_effect` on a body part), the `broken_bone_mends` event and the message are the caller's, and the port's effects live on
+the store rather than on a body part.

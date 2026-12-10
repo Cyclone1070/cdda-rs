@@ -691,3 +691,80 @@ fn addiction_scaling(at_min: f32, at_max: f32, level: i32) -> f32 {
     let along = (level - MIN) as f32 / (MAX - MIN) as f32;
     at_min + (at_max - at_min) * along.clamp(0.0, 1.0)
 }
+
+/// One body part, as the mending loop sees it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Limb {
+    /// Whether the limb is broken: `is_limb_broken`.
+    pub broken: bool,
+    /// Whether a splint is worn on it: `worn_with_flag( flag_SPLINT )`.
+    pub splinted: bool,
+    /// The part's own `MEND_LIMB` flag.
+    pub mend_limb: bool,
+    /// The part's `mend_rate`.
+    pub mend_rate: f32,
+    /// How many turns of mending it already carries, or nothing when it is not mending yet.
+    pub mending_turns: Option<i32>,
+    /// The maximum duration of its mending effect.
+    pub max_turns: i32,
+}
+
+/// What one limb did this turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MendStep {
+    /// The limb is whole, or it is broken and cannot be mended right now.
+    Skipped,
+    /// Mending began, and the effect is this many turns long.
+    Began(i32),
+    /// Mending grew to this many turns in total.
+    Grew(i32),
+    /// The limb finished mending and is back to one hit point.
+    Mended,
+}
+
+/// **Which broken limbs mend this turn, and by how much.**
+///
+/// Reference: `Character::mend` (`suffer.cpp:1872-1906`). `needs_splint` is reset to `!MEND_ALL` on **every iteration**, so a `MEND_LIMB` part does not lend its exemption to the next one; only a broken
+/// and splinted-or-exempt limb goes on; the **running** factor is multiplied by that part's `mend_rate`; and `roll_remainder( rate_multiplier * healing_factor )` turns are rolled. The answer has one
+/// entry per limb in the order the parts were given, so a caller can line it up with its own parts.
+///
+/// **The factor accumulates across limbs** - that is the reference's arithmetic, not a slip - and it is the one part of this rule a single broken limb cannot show.
+#[must_use]
+pub fn mend_limbs(
+    healing_factor: f32,
+    rate_multiplier: f32,
+    mend_all: bool,
+    limbs: &[Limb],
+    rolls: &mut cdda_core_types::rng::Rolls,
+) -> Vec<MendStep> {
+    let mut factor = healing_factor;
+    limbs
+        .iter()
+        .map(|limb| {
+            // **Reset per limb**, exactly where the reference resets it.
+            let mut needs_splint = !mend_all;
+            if !limb.broken {
+                return MendStep::Skipped;
+            }
+            if limb.mend_limb {
+                needs_splint = false;
+            }
+            if needs_splint && !limb.splinted {
+                return MendStep::Skipped;
+            }
+            factor *= limb.mend_rate;
+            let rolled = crate::roll_remainder(f64::from(rate_multiplier * factor), rolls);
+            match limb.mending_turns {
+                None => MendStep::Began(rolled),
+                Some(turns) => {
+                    let grown = turns + rolled;
+                    if grown >= limb.max_turns {
+                        MendStep::Mended
+                    } else {
+                        MendStep::Grew(grown)
+                    }
+                }
+            }
+        })
+        .collect()
+}

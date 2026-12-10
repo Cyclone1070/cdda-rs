@@ -188,6 +188,7 @@ mod max_hp;
 mod melee;
 mod melee_rolls;
 mod melee_rules;
+mod mend_limbs;
 mod metabolism;
 mod missions;
 mod monster_action;
