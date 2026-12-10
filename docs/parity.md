@@ -30007,3 +30007,24 @@ Two mutations, one per half: the assignment removed (answers `0` where the test 
 | --- | --- | --- |
 | tests | 3,775 | 3,776 |
 | the block pool | spent, never refilled | **refilled with the dodge, zeroed when asleep** |
+
+## A repeating technique rolls its effects each time (round 295)
+
+The corpus has a technique that says it repeats - `tec_dbg_sting`, `repeat_min: 1`, `repeat_max: 5` (`data/json/mutations/mutation_techs.json:11-12`) - and the port read **neither field**. Its effects landed once however many
+times it claimed to repeat.
+
+| Reference | The rule | The port before this round |
+| --- | --- | --- |
+| `martialarts.h:203-204` | `repeat_min` / `repeat_max`, both one | unread |
+| `melee.cpp:1736` | `int rep = rng( technique.repeat_min, technique.repeat_max )` | absent |
+| `melee.cpp:1759` | `for( int i = 0; i < rep; i++ )` around the effects | one roll |
+
+The count is **drawn, not read**, and it is drawn once - before any effect roll - so a replayed seed sees the repeat count first and a move that repeats three times rolls three separate chances rather than one tripled
+one. The mutation replaces `0..rep` with `0..1` and the test answers `1` where it expects `3`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,776 | 3,777 |
+| a technique's effects | one roll per technique | **one roll per repeat** |
+
+**Named gap:** the reference repeats the **damage** and the **move cost** as well (`melee.cpp:1745-1758`: `di.add_damage( ..., rep )` and `move_cost += penalty * rep`). Neither is multiplied here; the effects are the half that is wired.

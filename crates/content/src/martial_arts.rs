@@ -190,6 +190,13 @@ pub struct Technique {
     pub disarms: bool,
     /// Whether it takes the target's weapon for the striker.
     pub take_weapon: bool,
+    /// **How many times the move repeats**, at least: `repeat_min`.
+    ///
+    /// Reference: `ma_technique::repeat_min` (`martialarts.h:203`), which starts at **one**, and `Character::perform_technique` (`melee.cpp:1736`) draws `rng( repeat_min, repeat_max )` and
+    /// then repeats the damage, the move cost and the effects that many times. One field would not be the rule: the reference draws the count rather than reading it.
+    pub repeat_min: i32,
+    /// How many times the move repeats, at most: `repeat_max` (`martialarts.h:204`, also one by default).
+    pub repeat_max: i32,
     /// How long it may knock the target down, or nothing.
     pub down_dur: i32,
     /// How long it may stun the target, or nothing.
@@ -416,6 +423,8 @@ pub fn read_style(object: &Object) -> Option<Style> {
                 needs_ammo: flag(technique, "needs_ammo"),
                 disarms: flag(technique, "disarms"),
                 take_weapon: flag(technique, "take_weapon"),
+                repeat_min: number(technique, "repeat_min", 1),
+                repeat_max: number(technique, "repeat_max", 1),
                 down_dur: number(technique, "down_dur", 0),
                 stun_dur: number(technique, "stun_dur", 0),
                 attack_vectors: match technique.get("attack_vectors") {

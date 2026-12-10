@@ -807,6 +807,8 @@ fn a_move_s_effects_land_by_their_own_chance() {
         chance: 50,
     };
     let move_with = |effects: Vec<MoveEffect>| AppliedMove {
+        repeat_min: 1,
+        repeat_max: 1,
         effects,
         stun_dur: 0,
         down_dur: 0,
@@ -966,6 +968,8 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
                 flags,
                 bonuses: cdda_content::martial_arts::Bonuses::default(),
                 movement: AppliedMove {
+                    repeat_min: 1,
+                    repeat_max: 1,
                     effects: vec![MoveEffect {
                         id: "bleed".to_owned(),
                         duration: 5,
@@ -1679,4 +1683,61 @@ fn the_styles_of() -> cdda_content::martial_arts::Styles {
     let all = styles_of(&value);
     // **The installed table is keyed by id**, so a second install in a fresh world is what the test needs.
     cdda_content::martial_arts::Styles { all }
+}
+
+/// **A technique that repeats rolls its effects once per repeat, and the data says how many.**
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1736`) draws `rng( repeat_min, repeat_max )` once and then wraps the effects in `for( int i = 0; i < rep; i++ )`. The port read neither
+/// field, so a technique that said it repeated five times landed its effects exactly once - the corpus's own `tec_dbg_sting` (`repeat_min: 1`, `repeat_max: 5`) among them.
+#[test]
+fn a_repeating_technique_rolls_its_effects_each_time() {
+    use cdda_sim::martial_arts::{AppliedMove, MoveEffect, apply_move};
+
+    // The loader reads the two bounds off the data, whose default is one.
+    let text = br#"{"id":"a_style","name":"A Style","techniques":[{"id":"sting","repeat_min":2,"repeat_max":4}]}"#;
+    let cdda_json::Value::Object(object) = cdda_json::parse(text).expect("valid JSON") else {
+        panic!("a style is an object")
+    };
+    let style = cdda_content::martial_arts::read_style(&object).expect("the style reads");
+    assert_eq!(
+        style
+            .techniques
+            .first()
+            .map(|technique| (technique.repeat_min, technique.repeat_max)),
+        Some((2, 4)),
+        "**the bounds are the data's, not the port's guess**"
+    );
+
+    // And the rule spends those repeats on the effects: one roll per repeat, not one roll in total.
+    let mut world = bevy_ecs::world::World::new();
+    let bleed = cdda_json::parse(br#"{"id":"bleed","max_duration":"100 turns"}"#).expect("valid");
+    let cdda_json::Value::Object(entry) = bleed else {
+        panic!("an effect type is an object")
+    };
+    let kind = cdda_content::effects::read_one("bleed", &entry);
+    cdda_sim::effect_registry::set_effect_types(&mut world, std::slice::from_ref(&kind));
+    let victim = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (0, 0, 0));
+    let movement = |repeat_min: i32, repeat_max: i32| AppliedMove {
+        repeat_min,
+        repeat_max,
+        effects: vec![MoveEffect {
+            id: "bleed".to_owned(),
+            duration: 100,
+            permanent: false,
+            on_damage: false,
+            chance: 100,
+        }],
+        down_dur: 0,
+        stun_dur: 0,
+    };
+    assert_eq!(
+        apply_move(&mut world, victim, &movement(1, 1), 5).len(),
+        1,
+        "one repeat is one landing"
+    );
+    assert_eq!(
+        apply_move(&mut world, victim, &movement(3, 3), 5).len(),
+        3,
+        "**three repeats are three landings, not one tripled chance**"
+    );
 }

@@ -1434,6 +1434,8 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     })
                     .collect(),
                 movement: AppliedMove {
+                    repeat_min: technique.repeat_min,
+                    repeat_max: technique.repeat_max,
                     effects: technique
                         .effects
                         .iter()
@@ -1518,6 +1520,13 @@ pub struct MoveEffect {
 /// Reference: `ma_technique`'s `tech_effects`, `down_dur` and `stun_dur` (`martialarts.h:147-243`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppliedMove {
+    /// **How few times the move may repeat** (`ma_technique::repeat_min`, `martialarts.h:203`).
+    ///
+    /// Reference: `Character::perform_technique` (`melee.cpp:1736`) draws `rng( repeat_min, repeat_max )` **once** per technique and then repeats the damage, the move cost and the effects
+    /// that many times. The bounds travel together because one of them would not be the rule: the reference draws the count rather than reading it.
+    pub repeat_min: i32,
+    /// How many times it may repeat at most (`repeat_max`, `martialarts.h:204`).
+    pub repeat_max: i32,
     /// The effects it may leave.
     pub effects: Vec<MoveEffect>,
     /// How long it may knock the target down, or nothing.
@@ -1540,45 +1549,52 @@ pub fn apply_move(
 ) -> Vec<String> {
     let mut landed = Vec::new();
     let mut rolls = crate::singletons::take_rolls(world);
-    for effect in &movement.effects {
-        if damage_dealt == 0 && effect.on_damage {
-            continue;
+    // Reference: `int rep = rng( technique.repeat_min, technique.repeat_max )` (`melee.cpp:1736`), drawn **once** per technique and before any effect rolls - so a replayed seed sees the
+    // repeat count first, and a move that repeats three times rolls its effects three separate times rather than once with a tripled chance.
+    let rep = rolls.as_mut().map_or(movement.repeat_min, |dice| {
+        dice.rng(movement.repeat_min, movement.repeat_max)
+    });
+    for _repeat in 0..rep {
+        for effect in &movement.effects {
+            if damage_dealt == 0 && effect.on_damage {
+                continue;
+            }
+            // **The effect's own numbers are the registry's**, so an id the data never defined cannot land as a bare name with invented limits.
+            let Some(kind) = crate::effect_registry::kind_of(world, &effect.id) else {
+                continue;
+            };
+            // **The roll comes from the store's own dice**, never from a second source: a rule that took its own roll
+            // would be a second source of truth for the same draw.
+            let this_roll = rolls.as_mut().map_or(1.0, |dice| dice.rng_float(0.0, 1.0));
+            if this_roll <= f64::from(effect.chance) / 100.0 {
+                crate::applied_effects::add(
+                    world,
+                    target,
+                    crate::effects::ActiveEffect::new(&kind, effect.duration, 1),
+                );
+                landed.push(effect.id.clone());
+            }
         }
-        // **The effect's own numbers are the registry's**, so an id the data never defined cannot land as a bare name with invented limits.
-        let Some(kind) = crate::effect_registry::kind_of(world, &effect.id) else {
-            continue;
-        };
-        // **The roll comes from the store's own dice**, never from a second source: a rule that took its own roll
-        // would be a second source of truth for the same draw.
-        let this_roll = rolls.as_mut().map_or(1.0, |dice| dice.rng_float(0.0, 1.0));
-        if this_roll <= f64::from(effect.chance) / 100.0 {
-            crate::applied_effects::add(
-                world,
-                target,
-                crate::effects::ActiveEffect::new(&kind, effect.duration, 1),
-            );
-            landed.push(effect.id.clone());
-        }
-    }
-    for (duration_turns, id) in [
-        (movement.stun_dur, "stunned"),
-        (movement.down_dur, "downed"),
-    ] {
-        if duration_turns <= 0 {
-            continue;
-        }
-        // The reference draws from **one turn up to that many**, so a stunning move never stuns for nothing.
-        let duration = i64::from(match rolls.as_mut() {
-            Some(dice) => dice.rng(1, duration_turns),
-            None => 1,
-        });
-        if let Some(kind) = crate::effect_registry::kind_of(world, id) {
-            crate::applied_effects::add(
-                world,
-                target,
-                crate::effects::ActiveEffect::new(&kind, duration, 1),
-            );
-            landed.push(id.to_owned());
+        for (duration_turns, id) in [
+            (movement.stun_dur, "stunned"),
+            (movement.down_dur, "downed"),
+        ] {
+            if duration_turns <= 0 {
+                continue;
+            }
+            // The reference draws from **one turn up to that many**, so a stunning move never stuns for nothing.
+            let duration = i64::from(match rolls.as_mut() {
+                Some(dice) => dice.rng(1, duration_turns),
+                None => 1,
+            });
+            if let Some(kind) = crate::effect_registry::kind_of(world, id) {
+                crate::applied_effects::add(
+                    world,
+                    target,
+                    crate::effects::ActiveEffect::new(&kind, duration, 1),
+                );
+                landed.push(id.to_owned());
+            }
         }
     }
     if let Some(dice) = rolls {
