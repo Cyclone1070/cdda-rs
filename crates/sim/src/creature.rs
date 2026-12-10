@@ -548,10 +548,7 @@ pub fn hurt_by(world: &mut World, entity: Entity, damage: f32, attacker: Option<
     let whole = damage as i32;
     // **A character spends its parts, a monster spends its pool.** Reference: `Character::apply_damage` gives the blow to the part (`character.cpp:8301`) and `monster::deal_damage` spends `hp`
     // (`monster.cpp:3880`); the split is the kind a monster is made with, which a survivor is never given.
-    // A survivor **without** a body still spends the pool: with no parts to take the blow it is the only record there is, and a fixture built before bodies existed keeps behaving.
-    let spends_parts =
-        world.get::<CreatureKind>(entity).is_none() && world.get::<Body>(entity).is_some();
-    if !spends_parts && let Some(mut health) = world.get_mut::<Health>(entity) {
+    if let Some(mut health) = world.get_mut::<Health>(entity) {
         health.hp -= whole;
     }
     if whole > 0 {
