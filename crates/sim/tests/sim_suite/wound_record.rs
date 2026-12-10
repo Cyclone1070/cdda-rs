@@ -103,3 +103,37 @@ fn the_life_left_is_the_sum_of_the_parts() {
     assert_eq!(cdda_sim::creature::hp_of(&world, bodiless), Some(70));
     assert_eq!(cdda_sim::creature::hp_total_of(&world, bodiless), Some(90));
 }
+
+/// **A blow that names its part lands on the part for a survivor and in the pool for a monster.**
+///
+/// Reference: `Character::apply_damage` gives the damage to `bp` (`character.cpp:8301`) and `monster::deal_damage` spends `hp` (`monster.cpp:3880`) - one call site, two overrides, and the split is the
+/// creature's kind rather than the caller's choice.
+#[test]
+fn a_named_blow_lands_on_the_part_or_in_the_pool() {
+    let mut world = a_world();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    cdda_sim::creature::hurt_on(&mut world, me, "arm_r", 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::wound_on(&world, me, "arm_r"),
+        10,
+        "**the part took it**"
+    );
+    assert_eq!(
+        cdda_sim::creature::hp_of(&world, me),
+        Some(50),
+        "**and the body says so**"
+    );
+    let monster = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (2, 2, 0));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::CreatureKind(cdda_sim::MonsterKindId(1)));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
+    cdda_sim::creature::hurt_on(&mut world, monster, "arm_r", 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::health_of(&world, monster),
+        Some(70),
+        "**a monster spends its pool**"
+    );
+}

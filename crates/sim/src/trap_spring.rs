@@ -260,7 +260,10 @@ fn broken_glass(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool
         });
         let through = (cut - stops).max(0);
         #[allow(clippy::cast_precision_loss)]
-        crate::creature::hurt(world, who, through as f32);
+        match part.as_deref() {
+            Some(hit) => crate::creature::hurt_on(world, who, hit, through as f32, None),
+            None => crate::creature::hurt(world, who, through as f32),
+        }
     }
     crate::sounds::make_a_sound_of_kind(
         world,
@@ -386,7 +389,7 @@ fn dissector(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
     for (part, damage) in blows {
         let stops = crate::creature::armour_on(world, who, part, Some("cut"));
         #[allow(clippy::cast_precision_loss)]
-        crate::creature::hurt(world, who, (damage - stops).max(0) as f32);
+        crate::creature::hurt_on(world, who, part, (damage - stops).max(0) as f32, None);
     }
     true
 }
@@ -630,7 +633,7 @@ fn crossbow(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
             }
             let stops = crate::creature::armour_on(world, who, "torso", Some("cut"));
             #[allow(clippy::cast_precision_loss)]
-            crate::creature::hurt(world, who, (damage - stops).max(0) as f32);
+            crate::creature::hurt_on(world, who, "torso", (damage - stops).max(0) as f32, None);
             add_bolt = !lost;
         } else if seen {
             crate::messages::push(
@@ -677,7 +680,7 @@ fn crossbow(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
             }
             let stops = crate::creature::armour_on(world, who, part, Some("cut"));
             #[allow(clippy::cast_precision_loss)]
-            crate::creature::hurt(world, who, (damage - stops).max(0) as f32);
+            crate::creature::hurt_on(world, who, part, (damage - stops).max(0) as f32, None);
             add_bolt = !lost;
         } else {
             crate::singletons::put_rolls(world, rolls);
@@ -730,7 +733,7 @@ fn glow(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
         if acid {
             let stops = crate::creature::armour_on(world, who, "torso", Some("acid"));
             #[allow(clippy::cast_precision_loss)]
-            crate::creature::hurt(world, who, (damage - stops).max(0) as f32);
+            crate::creature::hurt_on(world, who, "torso", (damage - stops).max(0) as f32, None);
             // **The base** is multiplied, not the effective speed: `set_speed_base( get_speed_base() * 0.9 )`.
             let (base, bonus) = world
                 .get::<crate::creature::Speed>(who)
@@ -772,7 +775,7 @@ fn blade(world: &mut World, who: Entity) -> bool {
     let bash = (12 - crate::creature::armour_on(world, who, "torso", Some("bash"))).max(0);
     let cut = (30 - crate::creature::armour_on(world, who, "torso", Some("cut"))).max(0);
     #[allow(clippy::cast_precision_loss)]
-    crate::creature::hurt(world, who, (bash + cut) as f32);
+    crate::creature::hurt_on(world, who, "torso", (bash + cut) as f32, None);
     true
 }
 
@@ -820,7 +823,7 @@ fn lava(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
     for part in parts {
         let stops = crate::creature::armour_on(world, who, &part, Some("heat"));
         #[allow(clippy::cast_precision_loss)]
-        crate::creature::hurt(world, who, (20 - stops).max(0) as f32);
+        crate::creature::hurt_on(world, who, &part, (20 - stops).max(0) as f32, None);
     }
     true
 }
@@ -987,7 +990,7 @@ fn spiked_pit(world: &mut World, who: Entity, square: (i32, i32, i32), rule: &Sp
         let stops = crate::creature::armour_on(world, who, part, Some("cut"));
         let through = (damage - stops).max(0);
         #[allow(clippy::cast_precision_loss)]
-        crate::creature::hurt(world, who, through as f32);
+        crate::creature::hurt_on(world, who, part, through as f32, None);
         if through > 0
             && infected
             && !crate::traits::has_trait(world, who, "INFECTION_IMMUNE")
@@ -1364,12 +1367,19 @@ fn pit(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
     // `hurtall( rng( damage / 2, damage ) )`: one harm to every part, drawn from half the damage to all of it; then the same `damage` as a bash hit on **each** leg.
     #[allow(clippy::cast_precision_loss)]
     let share = share as f32;
-    crate::creature::hurt(world, who, share);
+    // `hurtall( share )` reaches every part, so it is one named blow per part rather than one blow at the body.
+    let parts: Vec<String> = world
+        .get::<crate::creature::Body>(who)
+        .map(|body| body.parts.iter().map(|part| part.name.clone()).collect())
+        .unwrap_or_default();
+    for part in &parts {
+        crate::creature::hurt_on(world, who, part, share, None);
+    }
     for leg in ["leg_l", "leg_r"] {
         let stops = crate::creature::armour_on(world, who, leg, Some("bash"));
         #[allow(clippy::cast_precision_loss)]
         let through = (damage - stops).max(0) as f32;
-        crate::creature::hurt(world, who, through);
+        crate::creature::hurt_on(world, who, leg, through, None);
     }
     true
 }
@@ -1480,7 +1490,10 @@ fn sharp_ground(world: &mut World, who: Entity, square: (i32, i32, i32), rule: &
     });
     let through = (cut - stops).max(0);
     #[allow(clippy::cast_precision_loss)]
-    crate::creature::hurt(world, who, through as f32);
+    match part.as_deref() {
+        Some(hit) => crate::creature::hurt_on(world, who, hit, through as f32, None),
+        None => crate::creature::hurt(world, who, through as f32),
+    }
     if through > 0
         && infected
         && !crate::traits::has_trait(world, who, "IMMUNE_INFECTION")
@@ -1565,7 +1578,7 @@ fn drain(world: &mut World, who: Entity) -> bool {
         let stops = crate::creature::armour_on(world, who, part, None);
         #[allow(clippy::cast_precision_loss)]
         let through = (1 - stops).max(0) as f32;
-        crate::creature::hurt(world, who, through);
+        crate::creature::hurt_on(world, who, part, through, None);
     }
     true
 }
@@ -1902,7 +1915,16 @@ fn bear_trap(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bool {
     let bash = (12 - bash_armour).max(0);
     let cut = (18 - cut_armour).max(0);
     #[allow(clippy::cast_precision_loss)]
-    crate::creature::hurt(world, who, (bash + cut) as f32);
+    let dealt = (bash + cut) as f32;
+    eprintln!(
+        "DEBUG bear dealt={dealt} part={:?} kind={}",
+        part,
+        world.get::<crate::creature::CreatureKind>(who).is_some()
+    );
+    match part.as_deref() {
+        Some(hit) => crate::creature::hurt_on(world, who, hit, dealt, None),
+        None => crate::creature::hurt(world, who, dealt),
+    }
     // The wound may fester, but only where the jaws drew blood and only for a creature infection can take hold of.
     if cut > 0
         && infected

@@ -497,6 +497,32 @@ pub fn hurt(world: &mut World, entity: Entity, damage: f32) {
     hurt_by(world, entity, damage, NOBODY);
 }
 
+/// **A blow that names its part**: the part takes it for a character, the pool for a monster.
+///
+/// Reference: every hurt in the reference goes through `Creature::deal_damage( bp, ... )` with a part in hand, and the two overrides split exactly here - `Character::apply_damage` gives the damage to
+/// `bp` (`character.cpp:8301`) and `monster::deal_damage` spends `hp` (`monster.cpp:3880`). A caller that knows the part passes it, which is every trap in the data.
+pub fn hurt_on(
+    world: &mut World,
+    entity: Entity,
+    part: &str,
+    damage: f32,
+    attacker: Option<Entity>,
+) {
+    // **A character is a creature with a body and no kind**: `CreatureKind` is what a monster is made by (`set_kind`), and a survivor is never given one.
+    let is_monster = world.get::<CreatureKind>(entity).is_some();
+    if !is_monster
+        && world
+            .get::<Body>(entity)
+            .is_some_and(|body| body.part(part).is_some())
+    {
+        #[allow(clippy::cast_possible_truncation)]
+        let whole = (damage.max(0.0)) as i32;
+        wound(world, entity, part, whole);
+        return;
+    }
+    hurt_by(world, entity, damage, attacker);
+}
+
 /// A creature nobody is credited with killing, for a blow whose source the caller does not know.
 ///
 /// The reference always knows its attacker - a blow is struck by something - but several of the port's callers are the world itself: a fire, a fall, a field. Those take the damage and credit nobody,

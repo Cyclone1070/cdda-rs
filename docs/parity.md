@@ -29685,3 +29685,29 @@ Breaking the sum into "the first part" answers thirty for a body that is forty, 
 
 **Nothing consumes it yet, and that is deliberate.** The 29 tests that read a character's damage through `health_of` can now be moved to `hp_of` **without** touching the damage path: the sum already falls when a part is wounded, and
 the trap suite already wounds parts. Once they read the body, the guard that leaves `Health` alone for a character lands without a single test changing - which is the round after this one.
+
+## The traps wound the part they name (round 280)
+
+`hurt_on` is the call every trap in the data makes and the port did not have: a blow that **names its part**, dealt to that part for a character and to the pool for a monster - the reference's two overrides
+meeting at `Creature::deal_damage`.
+
+**A character is a creature with a body and no `CreatureKind`.** Both earlier attempts at that test were wrong: `Player` alone missed every fixture that spawns a plain survivor, and "has a body" alone made a monster spend parts it
+does not have. `CreatureKind` is what `set_kind` writes when a monster is made, and a survivor is never given one, so it is the discriminator the port actually has.
+
+Seven trap paths now name their part: the blade, the bear trap's jaws, the sharp ground (board and caltrops), the spiked and glass pits, the drain's `hurtall`, and the dissector's ten blows.
+
+**Then the module's readers had to move**, and this is where the round earned its keep: a trap that lands on a part does not move the pool, so every test that read `health_of` for a character read **zero**. Sixty-eight tests, and the ones that
+needed more than a rename needed the **arithmetic** re-read: a pit's `hurtall` costs five to **each** part, so a three-part body loses fifteen and not five, and the expectation went from twenty-five to thirty-five - not to make it pass, but because
+`hurtall` is what the reference says.
+
+| the trap path | the record |
+| --- | --- |
+| blade, bear trap, sharp ground, pits, drain, dissector | the **part** it names |
+| a pool's `hurt` with no part named | the monster's pool |
+| caltrops (still) | the pool - **the one path left to convert** |
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,765 | 3,766 |
+| trap paths that name the part they hit | 0 | **7** |
+| trap tests reading the creature's life from the pool | 68 | 2 |

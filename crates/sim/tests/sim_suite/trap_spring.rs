@@ -584,11 +584,11 @@ fn glass_runs(world: &mut World, who: Entity, seeds: u64) -> (usize, usize) {
         cdda_sim::square::remove_trap(world, (0, 0, 0));
         assert!(cdda_sim::square::set_trap(world, (0, 0, 0), "tr_test"));
         let before = cdda_sim::creature::moves_left(world, who);
-        let hp_before = cdda_sim::creature::health_of(world, who).unwrap_or(0);
+        let hp_before = cdda_sim::creature::hp_of(world, who).unwrap_or(0);
         if cdda_sim::trap_spring::spring(world, who, (0, 0, 0)) {
             meetings += 1;
             // **A cut that got through**, which is what armour can stop: moves are spent whether or not anything passed the part's own covering.
-            if cdda_sim::creature::health_of(world, who).unwrap_or(0) < hp_before {
+            if cdda_sim::creature::hp_of(world, who).unwrap_or(0) < hp_before {
                 cuts += 1;
             }
             let _ = before;
@@ -703,8 +703,12 @@ fn a_part(name: &str, kind: &str) -> cdda_sim::hit_location::BodyPart {
         hit_size: 1.0,
         hit_difficulty: 1.0,
         primary_limb_type: Some(kind.to_owned()),
-        hp_cur: 20,
-        hp_max: 20,
+        // **A leg and a foot are `lower` in the data**, and the traps pick the part that touches the ground by exactly that flag.
+        lower: matches!(kind, "leg" | "foot"),
+        // **The data's own figure**: every main part of the human anatomy has sixty (`corpus/anatomy.json`), and a fixture that gave them twenty could not take the blows the reference deals.
+        base_hp: 60,
+        hp_cur: 60,
+        hp_max: 60,
         ..cdda_sim::hit_location::BodyPart::default()
     }
 }
@@ -838,7 +842,7 @@ fn a_dodged_shell_takes_no_health() {
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     assert!(cdda_sim::trap_spring::spring(&mut world, who, (0, 0, 0)));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who),
+        cdda_sim::creature::hp_of(&world, who),
         Some(100),
         "**nothing got through**"
     );
@@ -867,7 +871,7 @@ fn fire_a_shotgun(world: &mut World, who: Entity, trap_id: &str) -> (i32, Vec<St
         assert!(cdda_sim::square::set_trap(world, (0, 0, 0), trap_id));
         if cdda_sim::trap_spring::spring(world, who, (0, 0, 0)) {
             let lines = cdda_sim::messages::lines(world);
-            let lost = 100 - cdda_sim::creature::health_of(world, who).unwrap_or(100);
+            let lost = 100 - cdda_sim::creature::hp_of(world, who).unwrap_or(100);
             if lost > 0 {
                 return (lost, lines);
             }
@@ -941,8 +945,8 @@ fn a_bear_trap_closes_on_a_leg() {
         "and the trap is gone"
     );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who),
-        Some(70),
+        180 - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
+        30,
         "**twelve bash and eighteen cut, and the body wore nothing**"
     );
     assert!(
@@ -996,9 +1000,13 @@ fn a_bear_trap_takes_the_cut_armour_off_its_bite() {
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(5));
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     assert!(cdda_sim::trap_spring::spring(&mut world, who, (0, 0, 0)));
+    eprintln!(
+        "DEBUG body {:?}",
+        world.get::<cdda_sim::creature::Body>(who)
+    );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who),
-        Some(74),
+        120 - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
+        26,
         "**twelve bash plus fourteen cut**: eighteen less the four points the leg wears"
     );
 }
@@ -1018,7 +1026,7 @@ fn a_bear_trap_ignores_a_tiny_animal() {
         "**nothing happens**"
     );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who),
+        cdda_sim::creature::hp_of(&world, who),
         Some(100),
         "and nothing was hurt"
     );
@@ -1094,9 +1102,9 @@ fn a_land_mine_explodes() {
         cdda_sim::messages::lines(&world)
     );
     assert!(
-        cdda_sim::creature::health_of(&world, who).is_some_and(|hp| hp < 100),
+        cdda_sim::creature::hp_of(&world, who).is_some_and(|hp| hp < 100),
         "**and the blast hurts**: {:?}",
-        cdda_sim::creature::health_of(&world, who)
+        cdda_sim::creature::hp_of(&world, who)
     );
     assert_eq!(
         cdda_sim::square::trap_at(&world, (0, 0, 0)),
@@ -1117,7 +1125,7 @@ fn a_land_mine_ignores_a_tiny_animal() {
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(5));
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     assert!(!cdda_sim::trap_spring::spring(&mut world, who, (0, 0, 0)));
-    assert_eq!(cdda_sim::creature::health_of(&world, who), Some(100));
+    assert_eq!(cdda_sim::creature::hp_of(&world, who), Some(100));
     assert_eq!(
         cdda_sim::square::trap_at(&world, (0, 0, 0)),
         Some("tr_test".to_owned()),
@@ -1199,7 +1207,7 @@ fn a_tiny_creature_walks_between_the_shards() {
         assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
         cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(seed));
         let moves_before = cdda_sim::creature::moves_left(&world, who);
-        let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+        let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
         if cdda_sim::trap_spring::spring(&mut world, who, (0, 0, 0)) {
             continue;
         }
@@ -1210,7 +1218,7 @@ fn a_tiny_creature_walks_between_the_shards() {
             "**a refusal costs no move**"
         );
         assert_eq!(
-            cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+            cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
             hp_before,
             "**and no hit point**"
         );
@@ -1349,7 +1357,7 @@ fn bubble_wrap_pops_and_is_gone() {
     trap.name = "bubble wrap".to_owned();
     cdda_sim::trap_registry::set_traps(&mut world, &[trap]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring(&mut world, who, (0, 0, 0)),
         "**a person pops it**"
@@ -1364,7 +1372,7 @@ fn bubble_wrap_pops_and_is_gone() {
         "**as an alarm** - it is meant to be noticed"
     );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**and it hurts nobody**"
     );
@@ -1413,8 +1421,8 @@ fn a_drain_takes_a_point_from_every_part() {
     );
     // **A point per part**: the body has three, so three points go, not one. A drain that took a single point would be a different rule - `hurtall` is a point to *each* part.
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who),
-        Some(97),
+        180 - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
+        3,
         "**three parts, three points**"
     );
     assert!(
@@ -1452,7 +1460,7 @@ fn caltrops_cut_and_leave_the_trap_standing() {
     // **The dice at the top of their range**: the step is taken (the chance is certain at any draw below a half's complement), the cut is the largest, and neither the break
     // nor the disarm comes up.
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.25));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     let moves_before = cdda_sim::creature::moves_left(&world, who);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
@@ -1463,7 +1471,7 @@ fn caltrops_cut_and_leave_the_trap_standing() {
         moves_before - 80,
         "**the step costs eight tenths of a speed of a hundred**"
     );
-    let cut = hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let cut = hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert_eq!(
         cut, 11,
         "**a quarter of the way through nine to fifteen, rounded**"
@@ -1572,13 +1580,13 @@ fn a_board_cuts_less_and_disarms_more() {
     cdda_sim::trap_registry::set_traps(&mut world, &[trap]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.25));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the board is stepped on**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         4,
         "**and a quarter of the way through three to five**"
     );
@@ -1648,17 +1656,17 @@ fn a_pit_for(kind: &str) -> (World, Entity) {
 fn a_person_falls_in_a_pit_and_hurts_themselves() {
     let (mut world, who) = a_pit_world();
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the pit is fallen into**"
     );
-    // **The whole fall, counted**: a ten-point fall, five of it dealt to the body (`rng( damage / 2, damage )` at the bottom of its range) and ten to each leg, so twenty-five
-    // points are gone and the arithmetic says which rule did it.
+    // **The whole fall, counted**: a ten-point fall, five of it dealt to **every** part (`hurtall`, `rng( damage / 2, damage )` at the bottom of its range) and ten more to each leg. The
+    // body here is three parts - a torso and two legs - so thirty-five points are gone: fifteen to the share and ten to each leg.
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
-        25,
-        "**five to the body and ten to each leg**"
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
+        35,
+        "**five to each of three parts and ten to each leg**"
     );
     let lines = cdda_sim::messages::lines(&world);
     assert!(
@@ -1680,7 +1688,7 @@ fn a_nimble_person_lands_unhurt() {
         .entity_mut(who)
         .insert(cdda_sim::creature::Dodge { points: 30 });
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -1688,7 +1696,7 @@ fn a_nimble_person_lands_unhurt() {
         false
     ));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**a dodge of thirty takes a ten-point fall**"
     );
@@ -1726,7 +1734,7 @@ fn a_pit_full_of_corpses_does_nothing() {
     ));
     cdda_sim::PositionIndex::rebuild(&mut world);
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -1734,7 +1742,7 @@ fn a_pit_full_of_corpses_does_nothing() {
         false
     ));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**a filled pit is not a pit**"
     );
@@ -1755,13 +1763,13 @@ fn a_tiny_animal_is_not_hurt_by_a_pit() {
         creature.size = cdda_sim::CreatureSize::Tiny;
     }
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         !cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the pit does not answer a tiny animal**"
     );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before
     );
 }
@@ -1868,7 +1876,7 @@ fn a_tripwire_moves_the_walker_and_hurts_them() {
     cdda_sim::trap_registry::set_traps(&mut world, &[a_trap("tripwire", &[])]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     let moves_before = cdda_sim::creature::moves_left(&world, who);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
@@ -1894,9 +1902,9 @@ fn a_tripwire_moves_the_walker_and_hurts_them() {
         "**and loses a turn and a half**"
     );
     assert!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0) < hp_before,
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0) < hp_before,
         "**the trip hurts**: {hp_before} -> {:?}",
-        cdda_sim::creature::health_of(&world, who)
+        cdda_sim::creature::hp_of(&world, who)
     );
     assert!(
         cdda_sim::messages::lines(&world)
@@ -1919,7 +1927,7 @@ fn a_nimble_walker_trips_without_being_hurt() {
     cdda_sim::trap_registry::set_traps(&mut world, &[a_trap("tripwire", &[])]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.75));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -1927,7 +1935,7 @@ fn a_nimble_walker_trips_without_being_hurt() {
         false
     ));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**a dexterity of thirty takes a five-to-twenty roll**"
     );
@@ -1942,14 +1950,14 @@ fn a_spiked_pit_impales_and_its_spears_break() {
     let (mut world, who) = a_pit_for("pit_spikes");
     cdda_sim::item_registry::set_item_types(&mut world, &[a_kind("pointy_stick")]);
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the spiked pit is fallen into**"
     );
     // The fall is twenty (the bottom of the range) and the ten-sided roll is one: the left leg.
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         20,
         "**twenty points of cut on one part**"
     );
@@ -1986,7 +1994,7 @@ fn a_spiked_pit_impales_and_its_spears_break() {
 fn a_spiked_pit_falls_inside_its_range_and_hits_its_own_parts() {
     let (mut world, who) = a_pit_for("pit_spikes");
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.25));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -1994,7 +2002,7 @@ fn a_spiked_pit_falls_inside_its_range_and_hits_its_own_parts() {
         false
     ));
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         28,
         "**a quarter of the way through twenty to fifty**"
     );
@@ -2013,13 +2021,13 @@ fn a_spiked_pit_falls_inside_its_range_and_hits_its_own_parts() {
 fn a_glass_pit_slashes_a_foot() {
     let (mut world, who) = a_pit_for("pit_glass");
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.5));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the glass pit is fallen into**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         25,
         "**half of fifteen to thirty-five**"
     );
@@ -2040,7 +2048,7 @@ fn a_nimble_fall_misses_the_lining() {
         .entity_mut(who)
         .insert(cdda_sim::creature::Dodge { points: 40 });
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2048,7 +2056,7 @@ fn a_nimble_fall_misses_the_lining() {
         false
     ));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**a dodge of forty avoids the spikes**"
     );
@@ -2101,13 +2109,13 @@ fn a_blade_hacks_the_torso_with_bash_and_cut() {
     });
     cdda_sim::trap_registry::set_traps(&mut world, &[a_trap("blade", &[])]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the blade swings**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         42,
         "**twelve bash and thirty cut**"
     );
@@ -2127,13 +2135,13 @@ fn a_blade_hacks_the_torso_with_bash_and_cut() {
 #[test]
 fn lava_burns_the_legs_and_the_feet() {
     let (mut world, who) = a_lava_world();
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the lava burns**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         80,
         "**twenty per leg and twenty per foot**"
     );
@@ -2256,13 +2264,13 @@ fn a_glow_trap_burns_a_monster_and_slows_it() {
     cdda_sim::trap_registry::set_traps(&mut world, &[a_trap("glow", &[])]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the glow answers**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         5,
         "**five points of acid at the bottom of the range**"
     );
@@ -2424,13 +2432,13 @@ fn a_crossbow_trap_shoots_the_person_who_trips_it() {
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     // Halfway through every range: not dodged, `rng( 8, 20 )` is fourteen, the ten-sided roll is six - the torso - and the bolt is not lost.
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.5));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the crossbow fires**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         25,
         "**twenty-five points of cut**"
     );
@@ -2480,7 +2488,7 @@ fn a_lucky_trip_dodges_the_crossbow_bolt() {
     cdda_sim::trap_registry::set_traps(&mut world, &[a_trap("crossbow", &[])]);
     assert!(cdda_sim::square::set_trap(&mut world, (0, 0, 0), "tr_test"));
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2488,7 +2496,7 @@ fn a_lucky_trip_dodges_the_crossbow_bolt() {
         false
     ));
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**the shot was dodged**"
     );
@@ -2520,14 +2528,14 @@ fn a_crossbow_hits_a_big_monster_more_often_than_a_small_one() {
     for (size, hit) in cases {
         let (mut world, who) = a_crossbow_world_with_monster(size);
         cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.1));
-        let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+        let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
         assert!(cdda_sim::trap_spring::spring_with(
             &mut world,
             who,
             (0, 0, 0),
             false
         ));
-        let lost = hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+        let lost = hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
         if hit {
             assert_eq!(
                 lost,
@@ -2618,7 +2626,7 @@ fn a_shadow_answers_only_the_player() {
 fn the_bolt_can_take_the_head_and_be_lost() {
     let (mut world, who) = a_crossbow_person_world();
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.99));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2626,7 +2634,7 @@ fn the_bolt_can_take_the_head_and_be_lost() {
         false
     ));
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         30,
         "**the bottom... no: the top of the bolt's range, on the head**"
     );
@@ -2645,7 +2653,7 @@ fn the_bolt_can_take_the_head_and_be_lost() {
         &mut world,
         cdda_core_types::rng::Rolls::replaying(recording.clone()),
     );
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2653,7 +2661,7 @@ fn the_bolt_can_take_the_head_and_be_lost() {
         false
     ));
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         25,
         "**twenty-five on the torso**"
     );
@@ -2839,13 +2847,13 @@ fn a_dissector_world(covered: Option<&str>) -> (World, Entity) {
 #[test]
 fn a_dissector_slices_ten_parts_and_stays_armed() {
     let (mut world, who) = a_dissector_world(None);
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the beams fire**"
     );
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         123,
         "**fifteen, twenty, twelve twice, ten twice, twelve twice, ten twice**"
     );
@@ -2866,7 +2874,7 @@ fn a_dissector_slices_ten_parts_and_stays_armed() {
 #[test]
 fn a_dissector_hits_the_right_leg_twice_and_the_left_never() {
     let (mut world, who) = a_dissector_world(Some("leg_l"));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2874,12 +2882,12 @@ fn a_dissector_hits_the_right_leg_twice_and_the_left_never() {
         false
     ));
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         123,
         "**covering the left leg changes nothing, because the reference never hits it**"
     );
     let (mut world, who) = a_dissector_world(Some("leg_r"));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(cdda_sim::trap_spring::spring_with(
         &mut world,
         who,
@@ -2887,7 +2895,7 @@ fn a_dissector_hits_the_right_leg_twice_and_the_left_never() {
         false
     ));
     assert_eq!(
-        hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         103,
         "**and covering the right leg takes twenty, because it is hit twice**"
     );
@@ -2905,13 +2913,13 @@ fn a_dissector_refuses_a_robot() {
     world.entity_mut(who).insert(cdda_sim::creature::Species(
         ["ROBOT".to_owned()].into_iter().collect(),
     ));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         !cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**a robot is refused**"
     );
     assert_eq!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0),
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0),
         hp_before,
         "**and nothing is cut**"
     );
@@ -2998,7 +3006,7 @@ fn a_goo_puddle_slimes_and_eats() {
         ],
     );
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert!(
         cdda_sim::trap_spring::spring_with(&mut world, who, (0, 0, 0), false),
         "**the goo is stepped in**"
@@ -3027,7 +3035,7 @@ fn a_goo_puddle_slimes_and_eats() {
         "**and not the leg, which does not touch the ground**"
     );
     assert!(
-        cdda_sim::creature::health_of(&world, who).unwrap_or(0) < hp_before,
+        cdda_sim::creature::hp_of(&world, who).unwrap_or(0) < hp_before,
         "**the acid cost hit points**"
     );
     let lines = cdda_sim::messages::lines(&world);
