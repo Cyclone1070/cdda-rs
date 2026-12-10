@@ -106,6 +106,27 @@ pub fn hearing_ability_of(
     }
     ability
 }
+
+/// **How much of every sound the sky takes away**: the current weather's `sound_attn`, or nothing when the world has no sky or no such type.
+///
+/// Reference: `Character::can_hear` reads it straight off `get_weather().weather_id` (`character.cpp:10870`), which the reference keeps as a global; the port asks the two components that say it.
+#[must_use]
+pub fn weather_attention(world: &bevy_ecs::prelude::World) -> i32 {
+    let Some(id) = crate::weather::id_of(world) else {
+        return 0;
+    };
+    let Some(climate) = crate::singletons::climate_read(world) else {
+        return 0;
+    };
+    climate
+        .system
+        .rules
+        .types
+        .iter()
+        .find(|kind| kind.id == id)
+        .map_or(0, |kind| kind.sound_attn)
+}
+
 /// Gives every creature that can hear the sound it just heard, and forgets the sounds.
 ///
 /// Reference: `sounds::process_sound` (`sounds.cpp:186-260`) walks the sounds made this turn and calls `hear_sound` on every monster within earshot, then clears the list -
@@ -138,7 +159,10 @@ pub fn hear_sounds(world: &mut World) -> usize {
                 .abs()
                 .max((sound.position.1 - here.1).abs())
                 .max((sound.position.2 - here.2).abs());
-            let Some(volume) = heard_volume(sound.volume, distance, good_hearing) else {
+            // Reference: `Character::can_hear` (`character.cpp:10858-10871`) subtracts the sky's own noise - `get_weather().weather_id->sound_attn` - from the volume before the
+            // distance is compared, so a thunderstorm drowns out what a calm night carries just as far.
+            let quiter = sound.volume - weather_attention(world);
+            let Some(volume) = heard_volume(quiter, distance, good_hearing) else {
                 continue;
             };
             if loudest.is_some_and(|known| known.volume >= volume) {

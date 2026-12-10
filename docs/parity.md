@@ -29965,3 +29965,25 @@ leaves `winded` out of the list and the test answers `10` where it expects `0`.
 | --- | --- | --- |
 | tests | 3,773 | 3,774 |
 | reasons a body cannot dodge, asked | 2 (pool, `CANNOT_MOVE` in the score) | **5, in the reference's order** |
+
+## Loud weather drowns a sound out (round 293)
+
+`Character::can_hear` (`character.cpp:10858-10871`) compares `( volume - get_weather().weather_id->sound_attn ) * hearing_ability >= rl_dist`. The port had the parameter - `can_hear_of` takes a
+`weather_attn` - and **nobody passed it**: the only callers were tests, and `hear_sounds`, the one place a sound actually reaches a creature, used the raw volume. So a thunderstorm carried a footstep
+exactly as far as a windless night.
+
+`hearing::weather_attention` reads it now, off the two components that say it - the `WeatherId` the sky carries and the `sound_attn` of that id's type - and `hear_sounds` subtracts it before the
+distance is compared.
+
+| the sky | twelve loud at ten squares |
+| --- | --- |
+| clear (`sound_attn` 0) | **heard**: two over |
+| storm (`sound_attn` 4) | **not heard**: eight, and ten is needed |
+
+The test asks the listener's `HeardSound` component rather than the count of creatures the sound convinced, because the latter folds in the next rule - a plain body with no anger and no fear hears the sound and
+then decides to walk nowhere. The mutation removes the subtraction and the storm world hears what it should not.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,774 | 3,775 |
+| the weather's own noise | a parameter nobody passed | **read at the point of use** |

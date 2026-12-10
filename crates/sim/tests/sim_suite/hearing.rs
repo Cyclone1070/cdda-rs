@@ -378,3 +378,54 @@ fn a_monster_from_its_type_carries_the_types_flags() {
     // The type's own numbers still arrive, which is what says the flags were added rather than substituted.
     assert_eq!(cdda_sim::creature::health_of(&world, zombie), Some(hp));
 }
+
+/// **Loud weather drowns a sound out.** Reference: `Character::can_hear` (`character.cpp:10858-10871`) compares `( volume - get_weather().weather_id->sound_attn ) * hearing_ability >= rl_dist`,
+/// so a storm's own noise takes away from every sound heard under it. The port had the parameter on `can_hear_of` and nobody passing it: `hear_sounds` used the raw volume.
+///
+/// The figures are chosen so the two worlds differ by exactly the weather: a volume of twelve at ten squares is heard in clear air - two over - and is not under a sky with four points of `sound_attn`.
+#[test]
+fn loud_weather_drowns_a_sound_out() {
+    fn heard_with(sound_attn: i32) -> bool {
+        let mut world = bevy_ecs::world::World::new();
+        let rules = cdda_content::weather::Rules::new(
+            vec![cdda_content::weather::WeatherType {
+                id: "storm".to_owned(),
+                name: "thunderstorm".to_owned(),
+                sound_attn,
+                ..Default::default()
+            }],
+            std::collections::BTreeMap::new(),
+            cdda_content::jmath::Registry::default(),
+        );
+        cdda_sim::singletons::set_climate(&mut world, cdda_sim::weather::Climate::new(rules));
+        cdda_sim::weather::set_id(&mut world, "storm");
+        let listener = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (10, 0, 0));
+        world
+            .entity_mut(listener)
+            .insert(cdda_sim::creature_flags::CreatureFlags(
+                ["HEARS".to_owned()].into_iter().collect(),
+            ));
+        cdda_sim::sounds::make_a_sound_of_kind(
+            &mut world,
+            (0, 0, 0),
+            12,
+            "a footstep",
+            cdda_sim::sounds::SoundCategory::Movement,
+        );
+        cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
+        cdda_sim::hearing::hear_sounds(&mut world);
+        // **Whether it heard at all**, which is a component on the listener rather than the count of creatures it convinced: a plain body with no anger and no fear hears the sound and
+        // then decides to walk nowhere, and that decision is the next rule rather than this one.
+        world
+            .get::<cdda_sim::hearing::HeardSound>(listener)
+            .is_some()
+    }
+    assert!(
+        heard_with(0),
+        "**clear air: twelve loud reaches ten squares, by two**"
+    );
+    assert!(
+        !heard_with(4),
+        "**and four points of weather noise leaves eight, which does not reach ten**"
+    );
+}
