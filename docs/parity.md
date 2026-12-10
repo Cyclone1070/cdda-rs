@@ -30197,3 +30197,23 @@ reason is the same both times: a test that constructs the answer cannot test the
 | a strike's aim | the id alone | **the id and the sub-part it contacts with** |
 
 **Named gap, unchanged and now adjacent:** the rule that consumes it - `outfit::current_unarmed_weapon( contact_area )` answering the worn thing covering that sub-part - still waits on per-sub-part coverage, which the port does not model.
+
+## A heavy limb cannot aim a bare-arm move (round 304)
+
+`choose_attack_vector` keeps a limb only when **two** tests hold (`martialarts.cpp:1557-1562`): the limb's health, and `user.get_part_encumbrance( bp ) < vec->encumbrance_limit`. The port read
+`encumbrance_limit` out of the data at the loader and **never asked it**, so a survivor in a heavy coat threw elbows as freely as one in a shirt.
+
+| Reference | The rule | The port before this round |
+| --- | --- | --- |
+| `martialarts.cpp:106` | `attack_vector::encumbrance_limit`, default 100 | read, stored, never asked |
+| `martialarts.cpp:1560-1562` | `get_part_encumbrance( bp ) < limit` | absent |
+
+The limit is **strict** - ten is not under ten - and it is the vector's own figure rather than a constant, which is what makes it data rather than a rule of thumb. The mutation ignores the encumbrance and the test answers `true` where it expects `false`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,782 | 3,783 |
+| a limb's load | asked by the dodge and block rules | **also by the choice of aim** |
+
+**Named question, deliberately not settled here:** the port's health half of this check compares an **absolute** figure - `base_hp - wound > part.health_limit` - while the reference compares **`100 * hp_cur / hp_max > vec->bp_hp_limit`**, a percentage against the
+vector's own limit. Those agree only when the part's own `health_limit` happens to equal that percentage of its maximum. It is a real divergence and it wants its own round with its own evidence, rather than a quiet edit inside this one.

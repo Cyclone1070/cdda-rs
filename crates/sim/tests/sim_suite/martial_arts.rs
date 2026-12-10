@@ -1368,6 +1368,7 @@ fn the_store_answers_which_aim_a_move_takes() {
 
     let punch = Vector {
         contact: Vec::new(),
+        encumbrance_limit: 100,
         id: "vector_punch".to_owned(),
         limbs: vec!["arm_l".to_owned(), "arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1378,6 +1379,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     };
     let legs = Vector {
         contact: Vec::new(),
+        encumbrance_limit: 100,
         id: "vector_kick".to_owned(),
         limbs: vec!["leg_l".to_owned()],
         needs: vec![VectorNeed {
@@ -1398,6 +1400,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     // filter can refuse it - which is the point of testing the two filters apart.
     let grip = Vector {
         contact: Vec::new(),
+        encumbrance_limit: 100,
         id: "vector_grip".to_owned(),
         limbs: vec!["arm_l".to_owned()],
         needs: vec![VectorNeed {
@@ -1420,6 +1423,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     // The same wounded arm, against an aim that may strike **either** arm: the whole one carries it.
     let either_arm = Vector {
         contact: Vec::new(),
+        encumbrance_limit: 100,
         id: "vector_either".to_owned(),
         limbs: vec!["arm_l".to_owned(), "arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1560,6 +1564,7 @@ fn the_swing_leaves_the_aim_it_took() {
     // A move with one aim the striker's body can take.
     world.entity_mut(survivor).insert(styled(vec![Vector {
         contact: vec!["elbow_r".to_owned()],
+        encumbrance_limit: 100,
         id: "vector_elbow".to_owned(),
         limbs: vec!["arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1869,5 +1874,47 @@ fn the_aim_carries_what_it_contacts_with() {
             contact: None
         },
         "and a body that aimed at nothing says nothing about contact"
+    );
+}
+
+/// **A heavy limb cannot aim a move that needs a bare one.**
+///
+/// Reference: `choose_attack_vector` (`martialarts.cpp:1560-1562`) keeps a limb only when `user.get_part_encumbrance( bp ) < vec->encumbrance_limit`, beside the health test. The port read
+/// `encumbrance_limit` from the data and **never asked it**, so a survivor in a heavy coat could elbow as freely as one in a shirt.
+#[test]
+fn a_heavy_limb_cannot_aim_a_bare_arm_move() {
+    use cdda_sim::martial_arts::{Vector, VectorNeed};
+    use cdda_sim::martial_arts_vectors::limbs_unencumbered;
+
+    let mut world = bevy_ecs::world::World::new();
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let vector = Vector {
+        contact: Vec::new(),
+        encumbrance_limit: 10,
+        id: "vector_elbow".to_owned(),
+        limbs: vec!["arm_r".to_owned()],
+        needs: vec![VectorNeed {
+            kind: "arm".to_owned(),
+            count: 1,
+        }],
+        health_limit: 0,
+    };
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::encumbrance::Encumbrance(
+            [("arm_r".to_owned(), 5)].into_iter().collect(),
+        ));
+    assert!(
+        limbs_unencumbered(&world, survivor, &vector),
+        "**five is under the limit of ten**"
+    );
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::encumbrance::Encumbrance(
+            [("arm_r".to_owned(), 10)].into_iter().collect(),
+        ));
+    assert!(
+        !limbs_unencumbered(&world, survivor, &vector),
+        "**and the limit is strict: ten is not under ten**"
     );
 }

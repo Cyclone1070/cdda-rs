@@ -311,6 +311,10 @@ pub struct Vector {
     pub needs: Vec<VectorNeed>,
     /// The share of a limb's health below which it is not worth aiming at.
     pub health_limit: i32,
+    /// **How much the striking limb may be carrying and still be aimed with** (`attack_vector::encumbrance_limit`, `martialarts.cpp:106`).
+    ///
+    /// Reference: `choose_attack_vector` keeps a limb only when `get_part_encumbrance( bp ) < vec->encumbrance_limit` (`martialarts.cpp:1560-1562`), so a heavy coat stops the elbow that needs a bare arm.
+    pub encumbrance_limit: i32,
 }
 
 /// A style a creature has learned: its id and the moves it offers.
@@ -1474,6 +1478,7 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                             })
                             .collect(),
                         health_limit: vector.bp_hp_limit,
+                        encumbrance_limit: vector.encumbrance_limit,
                     })
                     .collect(),
                 movement: AppliedMove {

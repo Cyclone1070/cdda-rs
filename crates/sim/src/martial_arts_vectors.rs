@@ -132,6 +132,7 @@ pub fn aim_for(
         .iter()
         .filter(|vector| aims_available(world, striker, &vector.needs))
         .filter(|vector| limbs_healthy_enough(world, striker, vector))
+        .filter(|vector| limbs_unencumbered(world, striker, vector))
         .map(|vector| WeightedAim {
             id: vector.id.clone(),
             weight: 1.0,
@@ -180,6 +181,23 @@ pub struct LastAim {
     /// **What the strike contacts with**, from that aim's `contact_area` (`martialarts.cpp:106`) - the sub-bodypart a worn weapon would have to cover (`character_attire.cpp:2203-2207`).
     /// The reference keeps it in the same pair as the aim (`melee.cpp:1562`), so it travels here beside it rather than being looked up again later.
     pub contact: Option<String>,
+}
+
+/// **Whether the striking limbs are unencumbered enough to aim with.**
+///
+/// Reference: `choose_attack_vector` (`martialarts.cpp:1560-1562`): a limb qualifies only when `user.get_part_encumbrance( bp ) < vec->encumbrance_limit`, **and** the health test beside it must also hold. So a
+/// heavy coat on the arms takes away the elbow that needs a bare one, and the limit is the vector's own figure, not a constant.
+///
+/// A vector that names no limbs is not refused: the reference's loop over `vec->limbs` never runs, and a rule that answered `false` there would refuse every aim on a body the port has not modelled.
+#[must_use]
+pub fn limbs_unencumbered(
+    world: &bevy_ecs::prelude::World,
+    striker: bevy_ecs::prelude::Entity,
+    vector: &crate::martial_arts::Vector,
+) -> bool {
+    vector.limbs.iter().all(|limb| {
+        crate::encumbrance::part_encumbrance(world, striker, limb) < vector.encumbrance_limit
+    })
 }
 
 /// The aim this striker takes for these aims, drawing from the store's own dice **only when something qualified**.
