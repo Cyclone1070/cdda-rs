@@ -178,6 +178,7 @@ mod limb_mending;
 mod limbs;
 mod line_rules;
 mod liquid_source;
+mod main_part;
 mod map_facts;
 mod map_items;
 mod mapgen_chunks;

@@ -14,10 +14,25 @@ pub struct BodyPartTable(pub Vec<BodyPartType>);
 #[derive(Debug, Clone, Copy, Default, Component)]
 pub struct TheBodyParts;
 
-/// Installs the table.
-pub fn install(world: &mut World, parts: Vec<BodyPartType>) {
+/// Every sub-part the game defines, as a component. The reference cannot enumerate these (`sub_body_part_factory` is file-local), so they come from the corpus the game's own
+/// data file generates - see `cdda_content::sub_body_parts`.
+#[derive(Debug, Clone, Default, Component)]
+pub struct SubBodyPartTable(pub Vec<cdda_content::sub_body_parts::SubBodyPart>);
+
+/// The sub-part table, marked so the world can find it.
+#[derive(Debug, Clone, Copy, Default, Component)]
+pub struct TheSubBodyParts;
+
+/// Installs both tables: the main parts, and the sub-parts that hang off them.
+pub fn install(
+    world: &mut World,
+    parts: Vec<BodyPartType>,
+    sub_parts: Vec<cdda_content::sub_body_parts::SubBodyPart>,
+) {
     let entity = crate::singletons::singleton::<BodyPartTable, TheBodyParts>(world);
     world.entity_mut(entity).insert(BodyPartTable(parts));
+    let entity = crate::singletons::singleton::<SubBodyPartTable, TheSubBodyParts>(world);
+    world.entity_mut(entity).insert(SubBodyPartTable(sub_parts));
 }
 
 /// One part, when the world has it.
@@ -42,4 +57,22 @@ pub fn mend_facts_of(world: &World, id: &str) -> (f32, bool) {
 #[must_use]
 pub fn vital_of(world: &World, id: &str) -> bool {
     part(world, id).is_some_and(|part| part.vital)
+}
+
+/// **Where a blow on this part actually lands**: the main part whose hit points it shares.
+///
+/// Reference: `Character::deal_damage` (`character.cpp:8299`) takes `hurt->main_part`, and a `body_part` is its own while a `sub_body_part` answers its `parent` (`subbodypart.h:49`). `None` is an
+/// id neither table holds - a blow that landed nowhere, which the caller must refuse rather than apply to a part that does not exist.
+#[must_use]
+pub fn main_part_of(world: &World, id: &str) -> Option<String> {
+    if part(world, id).is_some() {
+        return Some(id.to_owned());
+    }
+    let table = crate::singletons::holder::<TheSubBodyParts>(world)
+        .and_then(|holder| world.get::<SubBodyPartTable>(holder))?;
+    table
+        .0
+        .iter()
+        .find(|sub| sub.id == id)
+        .map(|sub| sub.parent.clone())
 }

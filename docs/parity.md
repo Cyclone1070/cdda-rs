@@ -29306,3 +29306,25 @@ shape a port that had no table would have - fails the test that reads `arm_upper
 | tests | 3,731 | 3,734 |
 | sub-parts | **not loaded anywhere** | 56, with their `parent`, `side`, `secondary` and `max_coverage` |
 | the main-part projection | declared since round 257 | **the data is here**; the rule that walks it is the next brick |
+
+## Where a blow lands (round 263)
+
+`body_part_data::main_part_of` and `part_health::damage_on` close the projection declared since round 257: a **main part is its own**, a **sub-part answers its `parent`**, and an id neither table holds
+is `None` - a blow that landed nowhere, which the caller must refuse rather than apply to a part that does not exist.
+
+| hurt | the part that pays |
+| --- | --- |
+| `arm_r` | `arm_r`, and a cut of four leaves six |
+| `arm_upper_r` | **`arm_r`**, and a cut of twenty takes ten and leaves zero |
+| an id neither table holds | **`None`** |
+
+Answering with the sub-part's own id - the shape the port had no way to avoid before the parent link existed - fails **two of five** tests, including the one that matters: a blow of twenty on an upper arm
+leaving an upper arm at zero that has no hit points to be at.
+
+The `install` signature now takes both tables, so a world is told its parts **and** its sub-parts in one call rather than being given half a body.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,734 | 3,739 |
+| the main-part projection | declared for six rounds | **`main_part_of`, with the parent walk behind it** |
+| `damage_on` | - | the pair composed, which is what a hit will call |

@@ -50,3 +50,19 @@ pub fn damage_part(hp_cur: i32, damage: i32) -> (i32, i32) {
 pub fn is_limb_broken(hp_cur: i32) -> bool {
     hp_cur == 0
 }
+
+/// **A blow on a part, applied where it lands**: the answer is the main part that was actually cost, the hit points it has left, and what was taken - or nothing when neither table holds the id.
+///
+/// Reference: `Character::deal_damage` (`character.cpp:8299-8303`). The damage goes to `hurt->main_part` and is clamped to what that part has (`std::min( dam, get_part_hp_cur( ... ) )`), so a blow
+/// on `arm_upper_r` costs `arm_r`. This is the pair `damage_part` and `main_part_of` composed, and it is the shape a hit will call.
+#[must_use]
+pub fn damage_on(
+    world: &bevy_ecs::prelude::World,
+    hurt: &str,
+    hp_cur: i32,
+    damage: i32,
+) -> Option<(String, i32, i32)> {
+    let main = crate::body_part_data::main_part_of(world, hurt)?;
+    let (left, taken) = damage_part(hp_cur, damage);
+    Some((main, left, taken))
+}

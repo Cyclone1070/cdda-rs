@@ -26,7 +26,7 @@ fn a_body_of(parts: &[(&str, f32, bool)]) -> World {
             },
         )
         .collect();
-    cdda_sim::body_part_data::install(&mut world, table);
+    cdda_sim::body_part_data::install(&mut world, table, Vec::new());
     world
 }
 

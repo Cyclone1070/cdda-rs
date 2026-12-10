@@ -22,7 +22,7 @@ fn a_body_of(parts: &[(&str, bool)]) -> World {
             ..Default::default()
         })
         .collect();
-    cdda_sim::body_part_data::install(&mut world, table);
+    cdda_sim::body_part_data::install(&mut world, table, Vec::new());
     world
 }
 
@@ -92,7 +92,7 @@ fn the_pins_vitals_are_what_saves_a_body() {
     };
     let table = cdda_content::body_parts::load_objects(entries).expect("the dump loads");
     let mut world = World::new();
-    cdda_sim::body_part_data::install(&mut world, table);
+    cdda_sim::body_part_data::install(&mut world, table, Vec::new());
     let mut parts = [
         a_part("torso", 0),
         a_part("head", -3),
