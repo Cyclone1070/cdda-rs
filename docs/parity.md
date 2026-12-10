@@ -29920,3 +29920,28 @@ question with a name on it rather than a count.
 | --- | --- | --- |
 | tests | 3,772 | 3,772 (the instrument changed, not the port) |
 | refusals explained | 5 | 5, **with one wrong explanation eliminated** |
+
+## A spent dodge pool leaves a body standing (round 291)
+
+The port summed a stance's `dodges_bonus` and had nowhere to put it, because the reference's dodge is **two things**: a score (`get_dodge`) and a **budget** (`dodges_left`). The budget is what the
+stance adds to, and the score is what a spent budget takes away.
+
+| Reference | The rule | In the port |
+| --- | --- | --- |
+| `creature.cpp:350` | `num_dodges = 1` at construction | `Dodges::default()` |
+| `creature.cpp:2301-2305` | `get_num_dodges() = num_dodges + num_dodges_bonus` | `can_try_dodge`: the pool **plus** the stance's grant |
+| `character.cpp:1252-1258` | `can_try_dodge` fails on `dodges_left <= 0` | the gate |
+| `melee.cpp:1194-1198` | `get_dodge` answers **zero** when it cannot try | `defence_of` returns `dodge: 0` |
+| `character.cpp:1229-1234` | a dodge spends one, never below zero | `spend_a_dodge`, called where the blow is resolved |
+| `character.cpp:2520-2528` | asleep sets it to zero, otherwise refill | the turn's per-creature pass |
+
+The gate is the part that matters: a spent pool does not make the dodge **smaller**, it makes it **zero**, because the reference's gate answers before the score is computed at all. The mutation for this
+round removes the gate and the test answers `3` where it expects `0`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,772 | 3,773 |
+| a stance's `dodges_bonus` | summed, with nowhere to go | **fills a pool that is spent and refilled** |
+
+**Named gap:** the refill's `moves > 0` condition (`character.cpp:2524`) is not modelled, because the port has no moves-left figure at that point; and the stamina gate (`get_stamina_dodge_modifier() <= 0.11`)
+is already in the score as a multiplier rather than as a second refusal, which is a difference in shape rather than in answer.

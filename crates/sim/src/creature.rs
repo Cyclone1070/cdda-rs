@@ -628,6 +628,46 @@ pub fn reap_dead_creatures(world: &mut World) -> usize {
     dead.len()
 }
 
+/// **How many times a body can still get out of the way this turn.**
+///
+/// Reference: `Creature::num_dodges` (`creature.cpp:350`, which starts at **one**), `Character::dodges_left` and its refill (`character.cpp:2520-2528`: asleep sets it to zero, and
+/// otherwise a body that has moves left refills it to `get_num_dodges()`), and `Character::get_dodge` (`melee.cpp:1194-1198`, which answers **zero** when `can_try_dodge` fails - and
+/// `can_try_dodge` fails when `get_dodges_left() <= 0`, `character.cpp:1252-1258`).
+///
+/// The stance's dodges ([`crate::martial_arts::dodges_bonus`]) are the reference's `num_dodges_bonus`: they are **not** part of the refilled pool, they are added to it when it is asked, which
+/// is what `get_num_dodges() = num_dodges + num_dodges_bonus` means. So a spent pool on a body with a stance still dodges as often as the stance says.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dodges {
+    /// The attempts left from the body's own pool.
+    pub left: i32,
+}
+
+impl Default for Dodges {
+    fn default() -> Self {
+        // Reference: `num_dodges = 1` in the constructor, and the turn refills to the same one until a style or a mutation raises it.
+        Self { left: 1 }
+    }
+}
+
+/// **Whether a body can still try to dodge**, which is `get_dodges_left() > 0` on the pool plus the stance's grant (`character.cpp:1252-1258`).
+#[must_use]
+pub fn can_try_dodge(world: &World, entity: Entity) -> bool {
+    let pool = world.get::<Dodges>(entity).map_or(1, |dodges| dodges.left);
+    pool + crate::martial_arts::dodges_bonus(world, entity) > 0
+}
+
+/// **Spends one dodge attempt**, never below zero.
+///
+/// Reference: `Character::consume_dodge_attempts` (`character.cpp:1229-1234`): `if( get_dodges_left() > 0 ) mod_dodges_left( -1 )` - a body with no pool left is not driven negative, which is
+/// why a stance's grant is not eaten by a blow it was never spent on.
+pub fn spend_a_dodge(world: &mut World, entity: Entity) {
+    if let Some(mut dodges) = world.get_mut::<Dodges>(entity)
+        && dodges.left > 0
+    {
+        dodges.left -= 1;
+    }
+}
+
 /// How hard a creature is to hit, in points.
 ///
 /// Reference: `monster::get_dodge_base()` is `type->sk_dodge` (`monster.cpp:2643-2646`), and each point is
@@ -4556,6 +4596,12 @@ fn strike_with(
         .as_ref()
         .map_or(sharpened, crate::martial_arts::damage_after_block);
     let swung = crate::melee::resolve(hitroll, sharpened, defence);
+    // Reference: `Character::dodge` spends one attempt **before** the roll decides anything (`character.cpp:2036-2043`: `can_try_dodge`, then `consume_dodge_attempts`, then the roll), and only
+    // a body that has attempts left spends one - the rule is `if( get_dodges_left() > 0 )`, not a floor at zero. A dodge that failed still costs the attempt, which is what makes the pool a
+    // budget rather than a second score.
+    if swung.dodged {
+        spend_a_dodge(world, victim);
+    }
     // A garment's own fate is decided by the whole blow, before the armour took its share
     // (`character_armor.cpp`), and by a **fresh** draw of its own: `damage_armor_durability` calls `x_in_y` after
     // the damage has been worked out, so this draw belongs after `resolve` and before the rolls go back.
@@ -4967,7 +5013,9 @@ pub fn defence_of(world: &World, entity: Entity) -> crate::melee::Defence {
     let armour = world.get::<Armour>(entity).copied().unwrap_or_default();
     // Reference: `monster::get_dodge` (`monster.cpp:2693-2713`) asks what is holding the monster before it answers, so a trapped or bouldering one dodges worse and one that cannot move
     // dodges not at all. The conditions arrive as names because that is how the port stores them - effects keyed by id, traits as flags.
-    let dodge = {
+    // Reference: `Character::get_dodge` answers **zero** when `can_try_dodge` fails (`melee.cpp:1194-1198`), and the first reason it fails is a spent pool (`character.cpp:1252-1258`).
+    // A body that has used every dodge it had this turn stands still, however good its dodge score is.
+    let dodge = if can_try_dodge(world, entity) {
         let mut conditions: Vec<&str> = Vec::new();
         for name in [
             "downed",
@@ -5086,6 +5134,8 @@ pub fn defence_of(world: &World, entity: Entity) -> crate::melee::Defence {
         #[allow(clippy::cast_possible_truncation)]
         let answer = rested as i32;
         answer
+    } else {
+        0
     };
     crate::melee::Defence {
         dodge,

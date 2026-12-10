@@ -6154,3 +6154,50 @@ fn a_larger_body_scatters_extra_gibs() {
         "a medium-or-larger body adds one to six: {big} against a base of {base}"
     );
 }
+
+/// **A body can dodge only so many times a turn, and a spent pool leaves it standing.**
+///
+/// Reference: `Character::get_dodge` answers **zero** when `can_try_dodge` fails (`melee.cpp:1194-1198`), and `can_try_dodge` fails on a spent pool (`character.cpp:1252-1258`); the pool is
+/// `dodges_left`, refilled each turn to `get_num_dodges()` (`character.cpp:2520-2528`) and spent one per dodge (`consume_dodge_attempts`, `:1229-1234`).
+///
+/// The two halves are deliberately the same body: with one attempt left it has its dodge, and with none it has **zero** - not a smaller dodge, zero, because the reference's gate answers before the
+/// score is computed at all.
+#[test]
+fn a_spent_dodge_pool_leaves_a_body_standing() {
+    let mut world = World::new();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Dodge { points: 3 });
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Dodges { left: 1 });
+    let fresh = cdda_sim::creature::defence_of(&world, me).dodge;
+    assert!(
+        fresh > 0,
+        "with an attempt left the body has its dodge: {fresh}"
+    );
+    cdda_sim::creature::spend_a_dodge(&mut world, me);
+    assert_eq!(
+        cdda_sim::creature::defence_of(&world, me).dodge,
+        0,
+        "**no attempts left is zero dodge, not a smaller one**"
+    );
+    // Spending again cannot go below zero, and the turn's refill gives it back.
+    cdda_sim::creature::spend_a_dodge(&mut world, me);
+    assert_eq!(
+        world
+            .get::<cdda_sim::creature::Dodges>(me)
+            .map(|dodges| dodges.left),
+        Some(0),
+        "a spent pool is not driven negative"
+    );
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Dodges { left: 1 });
+    assert_eq!(
+        cdda_sim::creature::defence_of(&world, me).dodge,
+        fresh,
+        "and the next turn's pool is the same body back again"
+    );
+}

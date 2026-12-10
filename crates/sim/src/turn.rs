@@ -525,6 +525,23 @@ fn creatures_stage(world: &mut World) {
         .iter(world)
         .map(|(entity, _)| entity)
         .collect();
+    // Reference: **the dodge pool refills with the wind** (`character.cpp:2520-2528`: asleep sets it to zero, and a body with moves left refills it to `get_num_dodges()`). The two sit in the same
+    // pass because they are the same idea - what the body has left to spend this turn - and a body that is asleep has spent both.
+    let dodging: Vec<Entity> = world
+        .query::<(Entity, &crate::creature::Dodges)>()
+        .iter(world)
+        .map(|(entity, _)| entity)
+        .collect();
+    for entity in dodging {
+        let asleep = crate::applied_effects::has(world, entity, "sleep");
+        if let Some(mut dodges) = world.get_mut::<crate::creature::Dodges>(entity) {
+            dodges.left = if asleep {
+                0
+            } else {
+                crate::creature::Dodges::default().left
+            };
+        }
+    }
     for entity in windy {
         let winded = crate::applied_effects::has(world, entity, "winded");
         let _back = crate::regeneration::recover_wind(
