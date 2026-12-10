@@ -29853,3 +29853,27 @@ What was genuinely missing is the one case the file did not assert: the **diverg
 | --- | --- | --- |
 | tests | 3770 | 3771 |
 | roadmap notes found stale | - | **1** (`bionics.rs`) |
+
+## A follower's money is the player's money (round 288)
+
+`talk_function::follow` (`npctalk_funcs.cpp:889-899`) does four things, and the port did two: the person joins the player's followers and their attitude becomes `NPCATT_FOLLOW`. The third is the
+**handover** - `get_player_character().cash += p.cash; p.cash = 0;` (`:894-895`) - which the port had declared as a gap because it had no money on a person at all.
+
+`creature::Cash(i32)` is that record now, and it is a **component on the creature** rather than a field on a person struct: a merchant, a follower and the player answer the same question. A character without the
+component has no money, which is the reference's zero rather than a missing value.
+
+| the effect | before | after |
+| --- | --- | --- |
+| `follow` | ally, attitude | ally, attitude, **the purse** |
+| a follower with money | kept it | **hands it over, and is left with zero** |
+| a follower with none | - | joins, and the player's purse does not move |
+
+The mutation for this round is the obvious wrong one: **copying** the follower's money into the player's purse instead of adding it. `left: Some(Cash(150))` where the test expected `170` - the twenty the
+player already had, gone.
+
+Still a named gap: `follow` also clears the follower's `custom_profession`, which the port has no field for, and sets their faction, which needs the faction table.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3771 | 3772 |
+| money on a creature | nowhere | **`Cash`, one component** |

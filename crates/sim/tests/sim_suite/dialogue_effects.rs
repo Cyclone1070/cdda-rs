@@ -5167,3 +5167,50 @@ fn a_person_can_pull_a_body_back_from_death() {
         "and the person is alive again"
     );
 }
+
+/// **A follower hands their money to the player as they join.** Reference: `talk_function::follow` (`npctalk_funcs.cpp:894-895`): `get_player_character().cash += p.cash; p.cash = 0;`.
+///
+/// The two numbers are different so a port that copied one into the other - rather than adding and zeroing - would fail, and a person with no money is a separate case because
+/// the reference's zero is a **real** zero rather than a missing value.
+#[test]
+fn a_follower_hands_their_money_over_as_they_join() {
+    let mut world = World::new();
+    let avatar = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    cdda_sim::missions::set_avatar(&mut world, avatar);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (1, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    world
+        .entity_mut(avatar)
+        .insert(cdda_sim::creature::Cash(20));
+    world.entity_mut(vlad).insert(cdda_sim::creature::Cash(150));
+    let effect = cdda_content::dialogue::Effect::LegacyStringEffect {
+        name: "follow".to_owned(),
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, avatar, Some(vlad), &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "**follow runs**"
+    );
+    assert_eq!(
+        world.get::<cdda_sim::creature::Cash>(avatar).copied(),
+        Some(cdda_sim::creature::Cash(170)),
+        "**twenty the player had and a hundred and fifty the follower brought**"
+    );
+    assert_eq!(
+        world.get::<cdda_sim::creature::Cash>(vlad).copied(),
+        Some(cdda_sim::creature::Cash(0)),
+        "**and the follower has nothing left to carry**"
+    );
+    let poor = cdda_sim::creature::spawn_creature(&mut world, "a drifter", (2, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, poor, "drifter");
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(&mut world, avatar, Some(poor), &effect),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "a follower with nothing still joins"
+    );
+    assert_eq!(
+        world.get::<cdda_sim::creature::Cash>(avatar).copied(),
+        Some(cdda_sim::creature::Cash(170)),
+        "and the player's purse did not change"
+    );
+}

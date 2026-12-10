@@ -3973,6 +3973,16 @@ pub struct Mana {
     pub max: i32,
 }
 
+/// **The money a character carries**, in the reference's own unit - the cent.
+///
+/// Reference: `Character::cash` (`character.h`), read and written all over the trade rules (`shop.cpp`), by the follower handover (`npctalk_funcs.cpp:894-895`) and by the
+/// mission pay-offs. The port keeps it as a component rather than a field on a person struct, so the same number can be asked of any creature that carries money - a
+/// merchant, a follower and the player answer the same question.
+///
+/// A character without the component has **no money**, which is what the reference's zero means; there is no separate "unknown".
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Cash(pub i32);
+
 /// How much stored power a character's bionics have.
 ///
 /// Reference: `Character::get_power_level` and `mod_power_level` (`character.cpp`), measured in **joules**: a spell's price is a count of kilojoules, and the reference converts

@@ -4118,14 +4118,32 @@ fn set_the_persons_attitude(
 /// **`follow` takes the person along as an ally.** Reference: `talk_function::follow` (`npctalk_funcs.cpp:889-899`): the person joins the player's followers, their attitude
 /// becomes `NPCATT_FOLLOW`, and their faction becomes `your_followers`.
 ///
-/// **Named gaps, both fields the port has nowhere to put**: the reference also hands the player the follower's cash (`p.cash`) and clears their custom profession, and the port
-/// has no money on a person and no profession. The ally relation itself is the port's `Ally` marker, which is what `is_player_ally` answers from.
+/// **The follower's money becomes the player's** (`:894-895`): `cash` is read off the person and zeroed, and the same number is added to the player's. The port keeps it as
+/// [`crate::creature::Cash`] on the creature; a character without the component has none, which is the reference's zero.
+///
+/// **Named gap**: the reference also clears the follower's custom profession, which the port has no field for. The ally relation itself is the port's `Ally` marker, which is
+/// what `is_player_ally` answers from.
 fn take_the_person_along(world: &mut World, speaker: Entity, listener: Option<Entity>) -> Applied {
     let Some(npc) = person_in_the_dialogue(world, speaker, listener) else {
         return Applied::CannotAnswer;
     };
     crate::npcs::make_ally(world, npc);
     crate::npcs::set_attitude(world, npc, "follow");
+    // Reference: `get_player_character().cash += p.cash; p.cash = 0;` (`npctalk_funcs.cpp:894-895`). A person with no money answers zero rather than refusing the handover.
+    if let Some(player) = crate::missions::avatar(world) {
+        let handed = world
+            .get::<crate::creature::Cash>(npc)
+            .map_or(0, |cash| cash.0);
+        if handed != 0 {
+            let mut player_cash = world
+                .get::<crate::creature::Cash>(player)
+                .copied()
+                .unwrap_or_default();
+            player_cash.0 += handed;
+            world.entity_mut(player).insert(player_cash);
+            world.entity_mut(npc).insert(crate::creature::Cash(0));
+        }
+    }
     Applied::Done
 }
 
