@@ -492,6 +492,8 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
     let mut silent = 0usize;
     let mut empty_programs = 0usize;
     let mut refused = 0usize;
+    // Refusals that are the **landing rule** rather than a missing rule: a teleport whose square is real and whose floor is there runs.
+    let mut landed = 0usize;
     let mut runtime_blame: std::collections::BTreeMap<String, usize> =
         std::collections::BTreeMap::new();
     for program in &readable {
@@ -519,7 +521,6 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
             }
             continue;
         }
-        refused += 1;
         let blamed = first_refusing_effect(program, &census, 0);
         if std::env::var("CDDA_SHOW_REFUSED").is_ok() {
             // **The effect that refused travels with the program's name**, so a refusal count can be read back to the rule that did not answer.
@@ -532,8 +533,17 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
         // Name the effect that refused **at run time**, by running them one at a time in their own fresh world. This is the same device
         // as the read-side blame, one level down: the read census says which member cannot be understood, this says which one cannot be
         // carried out.
-        if let Some(culprit) = blamed {
-            *runtime_blame.entry(culprit).or_insert(0) += 1;
+        refused += 1;
+        if let Some(culprit) = &blamed {
+            // **A teleport into the void is the landing rule working, not a gap.** `u_teleport` with a square nothing set asks for the origin
+            // (`math_parser_diag_value.cpp:62-70`), and an unforced landing in a world with no floor is refused by `teleport.cpp:226-241`. The
+            // census world has no floor, so it counts every one of them as a refusal - which is a fact about the instrument. The same program is
+            // run again in a world with a floor at the origin: if it moves there, the refusal was the rule and the count says so.
+            if culprit.starts_with("u_teleport") && program_runs_on_a_floor(&census, program) {
+                landed += 1;
+                continue;
+            }
+            *runtime_blame.entry(culprit.clone()).or_insert(0) += 1;
         }
     }
 
@@ -562,6 +572,10 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
             if format!("{:?}", program.effects).contains("LocationVariableSearch") {
                 println!("LOCATION REFUSED IN {}: {:?}", program.id, program.effects);
             }
+            // The seventeen teleports are named for the same reason: the count says how many, not which, and whether they are chain links or real gaps is the question the next round asks.
+            if format!("{:?}", program.effects).contains("Teleport") {
+                println!("TELEPORT REFUSED IN {}: {:?}", program.id, program.effects);
+            }
         }
     }
 
@@ -570,7 +584,7 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
     ranked.truncate(6);
     println!(
         "of {defined} programs: {} readable, {ran} ran in a fresh world ({silent} of them without changing anything, {empty_programs} of those because the data gives them no effects), {refused} refused at run time; \
-         the effects that refused: {ranked:?}",
+         the effects that refused: {ranked:?}; **{landed} of the refusals were the landing rule** - a teleport to an origin with no floor under it in a world built from data alone, which runs the moment a floor is there",
         readable.len()
     );
 
@@ -610,6 +624,38 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
         "every readable program did one or the other"
     );
     crate::numbers::NOW.accounts_for_every_program();
+}
+
+/// **Whether a refused program runs once the origin has a floor.**
+///
+/// The census world is built from data alone and has no level, so a teleport to the origin has nothing to land on and the landing rule refuses it. This
+/// puts a floor from `-10` to `10` on the level the origin is for and runs the same program again: a `true` here means the refusal was **the rule's answer**
+/// rather than a rule the port does not have.
+fn program_runs_on_a_floor(census: &Census, program: &cdda_content::dialogue::Program) -> bool {
+    let mut world = World::new();
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (7, 7, 0));
+    cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(1));
+    census.install(&mut world, &mapgens_used(&program.effects));
+    // One walkable terrain, installed over whatever the data put there, because what the test asks is whether a floor exists rather than which floor it is.
+    let mut table = cdda_sim::terrain_table::TerrainTable::default();
+    table.insert(1, true);
+    table.insert_move_cost(1, 2);
+    cdda_sim::singletons::set_prototypes(
+        &mut world,
+        cdda_sim::Prototypes {
+            terrain: table,
+            furniture: cdda_sim::terrain_table::TerrainTable::default(),
+        },
+    );
+    let mut level = cdda_core_types::level::Level::new();
+    for y in -10..=10 {
+        for x in -10..=10 {
+            level.set_terrain(x, y, 1, 0);
+        }
+    }
+    cdda_sim::load_level(&mut world, &level);
+    cdda_sim::PositionIndex::rebuild(&mut world);
+    eoc_registry::run_program(&mut world, survivor, None, &program.id, 0) == Applied::Done
 }
 
 /// Everything a census world is made of: the data's mapgens, fields, snippets, monsters and groups.

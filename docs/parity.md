@@ -29877,3 +29877,25 @@ Still a named gap: `follow` also clears the follower's `custom_profession`, whic
 | --- | --- | --- |
 | tests | 3771 | 3772 |
 | money on a creature | nowhere | **`Cash`, one component** |
+
+## The census can now say which refusals are the rule working (round 289)
+
+The teleport bucket read **17** and nobody could tell what it meant. It was explained in a comment on one test and misread twice as a gap, so the instrument now answers it itself: for a refusal blamed on `u_teleport`,
+the same program runs again in a world with a **floor at the origin** - and if it moves there, the refusal was the landing rule (`teleport.cpp:226-241`: an unforced landing in a solid square is refused), not a missing one.
+
+| Bucket | Count |
+| --- | --- |
+| programs that ran in a data-only world | 507 |
+| refused at run time | 185 |
+| **of those, the landing rule** | **5** |
+| chain links (`run_eocs(EOC_LIXA_UNFOLD_*)`) | 32 + 16 |
+| `u_teleport` still blaming | 12 |
+| `run_eoc_selector` (P10) | 9 |
+
+The summary line prints the landing bucket beside the refusals, so the two can no longer be confused for each other by anyone reading the number. The twelve that remain blamed are the next question, and they are a question about the
+instrument again - the floored world installs the data's own programs and one walkable terrain, so a program that names a square it never filled, or teleports a listener who is not there, refuses for reasons the floor does not answer.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,772 | 3,772 (the instrument changed, not the port) |
+| refusals explained by the instrument | 0 | **5** |
