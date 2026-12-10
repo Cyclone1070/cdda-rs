@@ -6,6 +6,8 @@
 //! The port keeps a part's hit points with the part rather than on the creature's body: the rule is a loop over parts, so a list of parts is all it needs, and the caller keeps the list wherever
 //! its body model puts it.
 
+use bevy_ecs::prelude::Component;
+
 /// One body part's hit points, and the id the body-part table is asked by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartHealth {
@@ -13,6 +15,8 @@ pub struct PartHealth {
     pub id: String,
     /// Current hit points. **It can be negative**: the reference clamps nothing on the way down, and a blow that overkills a part leaves it below zero.
     pub hp_cur: i32,
+    /// The most it can have, which is the type's `base_hp` at the moment the body was made.
+    pub hp_max: i32,
 }
 
 /// **Pulls a dying body back**: every vital main part at or below zero is set to one, and the answer is how many parts that was.
@@ -65,4 +69,73 @@ pub fn damage_on(
     let main = crate::body_part_data::main_part_of(world, hurt)?;
     let (left, taken) = damage_part(hp_cur, damage);
     Some((main, left, taken))
+}
+
+/// **A creature's body**: one entry per main part, with the hit points it has and the most it can have.
+///
+/// Reference: `Character::get_body()` (`character.h`), a map of `bodypart` objects each holding `hp_cur` and `hp_max` (`bodypart.h:502-503`). The port keeps the same thing **on the creature**: a
+/// component, so a wound is a change to the store and not to an array beside it.
+#[derive(Debug, Clone, Default, Component)]
+pub struct Body {
+    /// The parts, in the order the anatomy named them.
+    pub parts: Vec<PartHealth>,
+}
+
+impl Body {
+    /// **A body of these parts, each at full health.**
+    ///
+    /// Reference: `Character::init_body_parts`, which fills every part from its type's `base_hp`. A part the table does not hold is **left off the body**: an anatomy naming an id with no prototype
+    /// is a corpus that drifted, and a limb with zero health would be a body that could never be wounded in that place rather than a loud disagreement.
+    #[must_use]
+    pub fn of(world: &bevy_ecs::prelude::World, ids: &[&str]) -> Self {
+        let parts = ids
+            .iter()
+            .filter_map(|id| crate::body_part_data::part(world, id))
+            .map(|part| PartHealth {
+                id: part.id,
+                hp_cur: part.base_hp,
+                hp_max: part.base_hp,
+            })
+            .collect();
+        Self { parts }
+    }
+
+    /// One part's entry, when the body has it.
+    #[must_use]
+    pub fn part(&self, id: &str) -> Option<&PartHealth> {
+        self.parts.iter().find(|part| part.id == id)
+    }
+
+    /// One part's entry, to change - which is how a wound that is not a blow is set, such as a leg at zero from an old break.
+    pub fn part_mut(&mut self, id: &str) -> Option<&mut PartHealth> {
+        self.parts.iter_mut().find(|part| part.id == id)
+    }
+
+    /// **Takes a blow where it lands**, answering the main part that paid, its hit points left, and what was taken - or nothing when the body has no such part.
+    ///
+    /// Reference: `Character::deal_damage` (`character.cpp:8299-8303`): the blow goes to `hurt->main_part`, then `mod_part_hp_cur( part_to_damage, - std::min( dam, get_part_hp_cur( ... ) ) )`.
+    pub fn damage(
+        &mut self,
+        world: &bevy_ecs::prelude::World,
+        hurt: &str,
+        damage: i32,
+    ) -> Option<(String, i32, i32)> {
+        let main = crate::body_part_data::main_part_of(world, hurt)?;
+        let part = self.parts.iter_mut().find(|part| part.id == main)?;
+        let (left, taken) = damage_part(part.hp_cur, damage);
+        part.hp_cur = left;
+        Some((main, left, taken))
+    }
+
+    /// **Pulls the body back from a death it should not have had**, answering how many parts were raised.
+    pub fn prevent_death(&mut self, world: &bevy_ecs::prelude::World) -> usize {
+        prevent_death(world, &mut self.parts)
+    }
+
+    /// **Whether a part is broken**, by the reference's `== 0` test (`character.cpp:2258-2261`). A part the body does not have is not broken.
+    #[must_use]
+    pub fn is_limb_broken(&self, id: &str) -> bool {
+        self.part(id)
+            .is_some_and(|part| is_limb_broken(part.hp_cur))
+    }
 }

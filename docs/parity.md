@@ -29328,3 +29328,26 @@ The `install` signature now takes both tables, so a world is told its parts **an
 | tests | 3,734 | 3,739 |
 | the main-part projection | declared for six rounds | **`main_part_of`, with the parent walk behind it** |
 | `damage_on` | - | the pair composed, which is what a hit will call |
+
+## A body that carries its own wounds (round 264)
+
+`part_health::Body` is the component: one `PartHealth` per main part, **built from the tables** - `base_hp` is the `hp_max` a part starts at, and an id the table does not hold is left off the body rather than
+being a limb with zero health. A creature carries it in the store, which is the first thing in this whole chain that is an ECS shape rather than a rule.
+
+| call | what it does |
+| --- | --- |
+| `Body::of(world, ids)` | each part at its type's `base_hp` |
+| `body.damage(world, hurt, n)` | carries the blow to the **main part**, clamps at what it has, and **remembers it** |
+| `body.prevent_death(world)` | the vital parts back to one |
+| `body.is_limb_broken(id)` | the reference's `== 0`, asked by name |
+
+Deleting the line that writes `hp_cur` back - so `damage` answers correctly but the body forgets - fails the test that says **the body remembers it**. That is the mutation this round is really about: a rule that returns the right
+number while changing nothing is the exact shape a port drifts into when a wound lives in a return value instead of in the store.
+
+**A part the table does not have is not on the body**, so `Body::of(world, &["torso", "tail_third"])` makes a one-part body. The reference would refuse at load time; the port leaves it off and the
+difference is recorded here rather than hidden behind a zero.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,739 | 3,746 |
+| where a wound lives | a return value | **a component on the creature** |

@@ -34,6 +34,7 @@ mod block_score;
 mod blocking_fight;
 mod body;
 mod body_from_content;
+mod body_health;
 mod bound_mod;
 mod breathing_regen;
 mod burn_bookkeeping;

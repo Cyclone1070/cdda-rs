@@ -30,6 +30,7 @@ fn a_part(id: &str, hp_cur: i32) -> PartHealth {
     PartHealth {
         id: id.to_owned(),
         hp_cur,
+        hp_max: 60,
     }
 }
 
