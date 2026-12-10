@@ -81,6 +81,14 @@ pub fn vital_of(world: &World, id: &str) -> bool {
     part(world, id).is_some_and(|part| part.vital)
 }
 
+/// Every main part the world holds, which is what a body is built from.
+#[must_use]
+pub fn all_parts(world: &World) -> Vec<BodyPartType> {
+    crate::singletons::holder::<TheBodyParts>(world)
+        .and_then(|holder| world.get::<BodyPartTable>(holder))
+        .map_or_else(Vec::new, |table| table.0.clone())
+}
+
 /// **Where a blow on this part actually lands**: the main part whose hit points it shares.
 ///
 /// Reference: `Character::deal_damage` (`character.cpp:8299`) takes `hurt->main_part`, and a `body_part` is its own while a `sub_body_part` answers its `parent` (`subbodypart.h:49`). `None` is an

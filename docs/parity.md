@@ -29501,3 +29501,31 @@ What this round leaves behind is eleven fewer tests and no fewer behaviours: the
 | tests | 3,767 | 3,757 |
 | copies of the hit-location rule | **two** | one |
 | bodies on a creature | **two** | still two, and named as the next change |
+
+## One body, not two (round 272)
+
+The unification is done. **`creature::Body` is the only record of a creature's parts**, and each `hit_location::BodyPart` now carries `hp_cur`, `hp_max` and `mending` beside the geometry it always had - which is the
+reference's own shape: `bodypart` holds `hp_cur` next to `hit_size` (`bodypart.h:502-503`), and splitting that record in two is a structure the port invented.
+
+| what | before | after |
+| --- | --- | --- |
+| a part's geometry | `creature::Body` | **the same record** |
+| a part's hit points | `BodyHealth` | **the same record** |
+| a part's mending | `BodyHealth.mending` | **the same record** |
+| `damage`, `prevent_death`, `mend`, `is_limb_broken` | on `BodyHealth` | **on `creature::Body`** |
+| `PartHealth`, `BodyHealth`, `damage_on` | three types | **deleted** - nothing left to disagree with |
+
+`body_from_store(world, anatomy)` joins the three tables - anatomy, parts, sub-parts - into one body, and `spawn_creature` calls it. `body_named` stays as the content-in-hand builder the CLI already uses, so there is one join with two
+sources of the same arguments rather than two joins.
+
+**Two tests caught the seam.** `monster_body::a_spawned_monster_carries_the_body_its_kind_names` failed because my first `spawn_creature` inserted an **empty** body where the world could not build one - and the port's
+own rule is that an absent component says "nothing is recorded here" while an empty one says "a body with no parts". A world that never loaded an anatomy gets no body at all. `inspect_names` failed because the real `Body` had no
+name in the report: it is `"Anatomy"` now, since `"Body"` was already `Needs`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,757 | 3,752 |
+| bodies per creature | **two** | **one** |
+| types for a part's health | `PartHealth`, `BodyPart`, `BodyHealth` | `BodyPart` |
+
+Five tests fewer, and every behaviour they covered is still covered: the five files were rewritten against the one body rather than deleted.

@@ -1154,6 +1154,9 @@ fn the_store_answers_which_aims_a_striker_can_take() {
         health_limit: 0,
         encumbrance_threshold: 0,
         encumbrance_limit: 100,
+        hp_cur: 0,
+        hp_max: 0,
+        mending: None,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![
@@ -1223,6 +1226,9 @@ fn a_limb_stops_counting_at_its_own_limit() {
         health_limit: limit,
         encumbrance_threshold: 0,
         encumbrance_limit: 100,
+        hp_cur: 0,
+        hp_max: 0,
+        mending: None,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![arm("arm_l", 1), arm("arm_r", 5)],
@@ -1326,6 +1332,9 @@ fn the_store_answers_which_aim_a_move_takes() {
         health_limit: 1,
         encumbrance_threshold: 0,
         encumbrance_limit: 100,
+        hp_cur: 0,
+        hp_max: 0,
+        mending: None,
     };
     world.entity_mut(fighter).insert(cdda_sim::creature::Body {
         parts: vec![
@@ -1447,6 +1456,9 @@ fn the_swing_leaves_the_aim_it_took() {
                 health_limit: 1,
                 encumbrance_threshold: 5,
                 encumbrance_limit: 100,
+                hp_cur: 0,
+                hp_max: 0,
+                mending: None,
             }],
         },
     ));

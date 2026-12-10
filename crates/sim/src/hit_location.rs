@@ -26,6 +26,14 @@ pub struct BodyPart {
     /// What the part contributes to each limb score, as `( score, value, max )` - the data's `limb_scores`. The hit-location rule does not read it; the limb-score rules do, and carrying it
     /// here is what lets a **body** answer for its reaction without a second list keyed by part name.
     pub limb_scores: Vec<(String, f32, f32)>,
+    /// **How many hit points this part has now**, which sits on the part because in the reference it does: `bodypart` holds `hp_cur` beside `hit_size` (`bodypart.h:502-503`), and a port that kept the
+    /// geometry in one list and the wounds in another would have two records of one part and nothing keeping them in step.
+    pub hp_cur: i32,
+    /// The most it can have, which is the type's `base_hp` at the moment the body was made.
+    pub hp_max: i32,
+    /// **The mending on this part**, or nothing when it is not mending - the reference's `healing_effect` (`bodypart.h`).
+    pub mending: Option<crate::regeneration::MendingLimb>,
+
     /// The limb types it belongs to, with how much of the body's weight of each it carries (`limb_types`, `bodypart.cpp:331-358`).
     ///
     /// The grouping in [`crate::creature::manipulator_score`] reads it: the reference takes the **best limb group's** total for manipulation, so the weights are what

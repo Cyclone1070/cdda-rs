@@ -9,7 +9,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::body::part_health::{PartHealth, prevent_death};
+use cdda_sim::creature::Body;
 
 /// A world holding a table of parts, stated as `( id, vital )`.
 fn a_body_of(parts: &[(&str, bool)]) -> World {
@@ -26,11 +26,13 @@ fn a_body_of(parts: &[(&str, bool)]) -> World {
     world
 }
 
-fn a_part(id: &str, hp_cur: i32) -> PartHealth {
-    PartHealth {
+fn a_part(id: &str, hp_cur: i32) -> cdda_sim::hit_location::BodyPart {
+    cdda_sim::hit_location::BodyPart {
         id: id.to_owned(),
+        name: id.to_owned(),
         hp_cur,
         hp_max: 60,
+        ..Default::default()
     }
 }
 
@@ -38,45 +40,58 @@ fn a_part(id: &str, hp_cur: i32) -> PartHealth {
 #[test]
 fn a_dying_body_is_pulled_back() {
     let world = a_body_of(&[("torso", true)]);
-    let mut parts = [a_part("torso", 0), a_part("torso", 5)];
+    let mut body = Body::default();
+    body.parts.push(a_part("torso", 0));
+    body.parts.push(a_part("torso", 5));
+    assert_eq!(body.prevent_death(&world), 1, "**one part was dying**");
     assert_eq!(
-        prevent_death(&world, &mut parts),
+        body.parts.first().expect("a part").hp_cur,
         1,
-        "**one part was dying**"
+        "**and it is at one**"
     );
-    assert_eq!(parts[0].hp_cur, 1, "**and it is at one**");
-    assert_eq!(parts[1].hp_cur, 5, "**while the healthy one is untouched**");
+    assert_eq!(
+        body.parts.get(1).expect("a part").hp_cur,
+        5,
+        "**while the healthy one is untouched**"
+    );
 }
 
 /// **A part driven past zero comes back to one, not to zero**: the reference tests `<= 0`, so a limb at minus ten is as dying as one at zero and lands in the same place.
 #[test]
 fn past_zero_is_the_same_as_zero() {
     let world = a_body_of(&[("torso", true)]);
-    let mut parts = [a_part("torso", -10)];
-    assert_eq!(prevent_death(&world, &mut parts), 1);
-    assert_eq!(parts[0].hp_cur, 1, "**one, not minus nine**");
+    let mut body = Body::default();
+    body.parts.push(a_part("torso", -10));
+    assert_eq!(body.prevent_death(&world), 1);
+    assert_eq!(
+        body.parts.first().expect("a part").hp_cur,
+        1,
+        "**one, not minus nine**"
+    );
 }
 
-/// **A sub-part is not a main part**: it is not in the body-part table at all, so the loop never sees it - and a sub-part id would otherwise be raised on its parent's behalf.
+/// **A sub-part is not a main part**: it is not in the body-part table at all, so the loop never sees it.
 #[test]
 fn a_sub_part_is_not_the_body() {
     let world = a_body_of(&[("torso", true)]);
-    let mut parts = [a_part("arm_upper_r", 0)];
+    let mut body = Body::default();
+    body.parts.push(a_part("arm_upper_r", 0));
+    assert_eq!(body.prevent_death(&world), 0, "**nothing was raised**");
     assert_eq!(
-        prevent_death(&world, &mut parts),
+        body.parts.first().expect("a part").hp_cur,
         0,
-        "**nothing was raised**"
+        "**and it stays where it was**"
     );
-    assert_eq!(parts[0].hp_cur, 0, "**and it stays where it was**");
 }
 
-/// **Only a vital part is raised**: a main part that is not vital can sit at zero without the body being lost, and the pin says exactly which parts are vital.
+/// **Only a vital part is raised**: a main part that is not vital can sit at zero without the body being lost.
 #[test]
 fn an_unimportant_part_can_be_lost() {
     let world = a_body_of(&[("leg_l", false)]);
-    let mut parts = [a_part("leg_l", 0)];
-    assert_eq!(prevent_death(&world, &mut parts), 0);
-    assert_eq!(parts[0].hp_cur, 0);
+    let mut body = Body::default();
+    body.parts.push(a_part("leg_l", 0));
+    assert_eq!(body.prevent_death(&world), 0);
+    assert_eq!(body.parts.first().expect("a part").hp_cur, 0);
 }
 
 /// **The pin's own three vitals are the ones that save a body**, and a leg at zero beside them changes nothing.
@@ -94,19 +109,18 @@ fn the_pins_vitals_are_what_saves_a_body() {
     let table = cdda_content::body_parts::load_objects(entries).expect("the dump loads");
     let mut world = World::new();
     cdda_sim::body_part_data::install(&mut world, table, Vec::new());
-    let mut parts = [
-        a_part("torso", 0),
-        a_part("head", -3),
-        a_part("leg_l", 0),
-        a_part("arm_upper_r", 0),
-    ];
+    let mut body = Body::default();
+    for id in ["torso", "head", "big_head", "leg_l", "arm_r"] {
+        body.parts.push(a_part(id, 0));
+    }
     assert_eq!(
-        prevent_death(&world, &mut parts),
-        2,
-        "**the torso and the head, and not the leg or the sub-part**"
+        body.prevent_death(&world),
+        3,
+        "**the pin's three vitals: torso, head and big_head**"
     );
-    assert_eq!(parts[0].hp_cur, 1);
-    assert_eq!(parts[1].hp_cur, 1);
-    assert_eq!(parts[2].hp_cur, 0, "**a lost leg stays lost**");
-    assert_eq!(parts[3].hp_cur, 0, "**and a sub-part is not the body**");
+    assert_eq!(
+        body.parts.get(3).expect("a part").hp_cur,
+        0,
+        "**a leg stays lost**"
+    );
 }

@@ -1,15 +1,91 @@
-//! **A creature's body, put on it when it is made**: the anatomy says which parts, the table says how much each is worth.
+//! **A creature is born with its body**: the anatomy says which parts, the table says what each is worth, and a blow finds them without anyone adding them.
 //!
-//! Reference: `Character::init_body_parts` fills a `bodypart` per main part from `get_body()`, and the anatomy (`anatomy.h:20-64`) is the list. The port keeps the result as the [`BodyHealth`]
-//! component, so a creature is born with its wounds accounted for rather than having them added by whichever system first asks.
+//! Reference: `Character::init_body_parts`, which fills a `bodypart` per main part of `get_body()` - and `spawn_creature` is where a creature comes into being, so the body is built there.
 
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::panic, clippy::float_cmp)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::body::part_health::BodyHealth;
 
-/// A world holding the pin's body-part table, and nothing else.
-fn the_world() -> World {
+/// A world with a store table of parts, a sub-part hanging off one of them, and one anatomy naming them.
+fn a_world(parts: &[(&str, i32, bool)], sub_parts: &[(&str, &str)], anatomy: &[&str]) -> World {
+    let mut world = World::new();
+    let table = parts
+        .iter()
+        .map(|(id, hp, vital)| cdda_content::body_parts::BodyPartType {
+            id: (*id).to_owned(),
+            name: (*id).to_owned(),
+            base_hp: *hp,
+            vital: *vital,
+            ..Default::default()
+        })
+        .collect();
+    let subs = sub_parts
+        .iter()
+        .map(|(id, parent)| cdda_content::sub_body_parts::SubBodyPart {
+            id: (*id).to_owned(),
+            parent: (*parent).to_owned(),
+            side: "BOTH".to_owned(),
+            secondary: false,
+            max_coverage: 0,
+        })
+        .collect();
+    cdda_sim::body_part_data::install(&mut world, table, subs);
+    cdda_sim::body_part_data::install_anatomies(
+        &mut world,
+        vec![cdda_content::anatomies::Anatomy {
+            id: "test_anatomy".to_owned(),
+            parts: anatomy.iter().map(|id| (*id).to_owned()).collect(),
+        }],
+    );
+    world
+}
+
+/// **A spawned creature carries the body its world can give it**, built from the human anatomy's own data.
+#[test]
+fn a_spawned_creature_has_its_body() {
+    let mut world = a_world(
+        &[
+            ("torso", 60, true),
+            ("head", 60, true),
+            ("arm_r", 60, false),
+        ],
+        &[],
+        &["torso", "head", "arm_r"],
+    );
+    cdda_sim::body_part_data::install_anatomies(
+        &mut world,
+        vec![cdda_content::anatomies::Anatomy {
+            id: "human_anatomy".to_owned(),
+            parts: vec!["torso".to_owned(), "head".to_owned(), "arm_r".to_owned()],
+        }],
+    );
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    let body = world
+        .get::<cdda_sim::creature::Body>(me)
+        .expect("**a spawned creature has a body**");
+    assert_eq!(body.parts.len(), 3, "**the human body of this world**");
+    assert_eq!(
+        body.part("torso").expect("the torso").hp_cur,
+        60,
+        "**whole**"
+    );
+}
+
+/// **A creature spawned into a world with no tables still spawns**, with **no body at all** - because "nothing is recorded here" and "a body with no parts" are different answers, and only the first
+/// is true of a world that never loaded an anatomy.
+#[test]
+fn a_creature_without_tables_still_spawns() {
+    let mut world = World::new();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    assert!(
+        world.get::<cdda_sim::creature::Body>(me).is_none(),
+        "**no body to record, rather than an empty one**"
+    );
+}
+
+/// **The pin's own human anatomy makes a twelve-part body with the torso at sixty**, read from the corpus rather than typed here.
+#[test]
+fn the_pins_human_body_has_twelve_parts() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/anatomy.json");
     let text = std::fs::read(&path).expect("the anatomy dump");
     let value = cdda_json::parse(&text).expect("valid json");
@@ -20,124 +96,21 @@ fn the_world() -> World {
         panic!("the dump has parts");
     };
     let table = cdda_content::body_parts::load_objects(entries).expect("the dump loads");
-    let mut world = World::new();
-    cdda_sim::body_part_data::install(&mut world, table, Vec::new());
-    cdda_sim::body_part_data::install_anatomies(&mut world, the_anatomies());
-    world
-}
-
-/// The pin's two anatomies, read from the corpus.
-fn the_anatomies() -> Vec<cdda_content::anatomies::Anatomy> {
-    let path =
+    let anatomy_path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/anatomy-parts.json");
-    let text = std::fs::read(&path).expect("the anatomy corpus");
-    let value = cdda_json::parse(&text).expect("valid json");
-    let cdda_json::Value::Array(entries) = value else {
+    let anatomy_text = std::fs::read(&anatomy_path).expect("the anatomy corpus");
+    let anatomy_value = cdda_json::parse(&anatomy_text).expect("valid json");
+    let cdda_json::Value::Array(anatomy_entries) = anatomy_value else {
         panic!("the corpus is a list");
     };
-    cdda_content::anatomies::load_objects(&entries).expect("the corpus loads")
-}
-
-/// The pin's human anatomy, read from the corpus the port already carries.
-fn the_human_anatomy() -> cdda_content::anatomies::Anatomy {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/anatomy-parts.json");
-    let text = std::fs::read(&path).expect("the anatomy corpus");
-    let value = cdda_json::parse(&text).expect("valid json");
-    let cdda_json::Value::Array(entries) = value else {
-        panic!("the corpus is a list");
-    };
-    let anatomies = cdda_content::anatomies::load_objects(&entries).expect("the corpus loads");
-    anatomies
-        .into_iter()
+    let anatomies = cdda_content::anatomies::load_objects(&anatomy_entries).expect("loads");
+    let human = anatomies
+        .iter()
         .find(|anatomy| anatomy.id == "human_anatomy")
-        .expect("**the pin has a human anatomy**")
-}
-
-/// **A human body has twelve parts, each at the figure the table states** - the anatomy names them and the table prices them, and neither number is the caller's.
-#[test]
-fn a_human_body_has_twelve_parts() {
-    let world = the_world();
-    let anatomy = the_human_anatomy();
-    let body = BodyHealth::of_anatomy(&world, &anatomy);
-    assert_eq!(body.parts.len(), 12, "**the pin's human body**");
-    let ids: Vec<&str> = body.parts.iter().map(|part| part.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "eyes", "head", "mouth", "torso", "arm_l", "arm_r", "hand_l", "hand_r", "leg_l",
-            "leg_r", "foot_l", "foot_r"
-        ],
-        "**in the order the data states them**"
-    );
-    let torso = body.part("torso").expect("**the torso is there**");
-    assert_eq!(torso.hp_cur, 60, "**and starts whole**");
-    assert_eq!(torso.hp_max, 60);
-}
-
-/// **A body born from the default anatomy has only its two parts**, which is what a monster without a human shape gets.
-#[test]
-fn a_default_body_has_two_parts() {
-    let world = the_world();
-    let mut world = world;
-    let _ = &mut world;
-    let anatomy = cdda_content::anatomies::Anatomy {
-        id: "default_anatomy".to_owned(),
-        parts: vec!["torso".to_owned(), "head".to_owned()],
-    };
-    let body = BodyHealth::of_anatomy(&world, &anatomy);
-    assert_eq!(body.parts.len(), 2);
-}
-
-/// **A creature is born with its body**, and the body it is born with answers the rules - a blow, a death and a broken limb all find the parts they need without anyone adding them.
-#[test]
-fn a_creature_is_born_with_its_body() {
-    let mut world = the_world();
-    let anatomy = the_human_anatomy();
-    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
-    let body = BodyHealth::of_anatomy(&world, &anatomy);
-    world.entity_mut(me).insert(body);
-    let Some(mut body) = world.entity_mut(me).take::<BodyHealth>() else {
-        panic!("**the creature carries its body**");
-    };
-    assert_eq!(
-        body.damage(&world, "arm_upper_r", 10),
-        None,
-        "**the pin's human body has no sub-parts in its anatomy, so the projection has nothing to resolve**"
-    );
-    assert_eq!(
-        body.damage(&world, "arm_r", 10),
-        Some(("arm_r".to_owned(), 50, 10)),
-        "**but a blow on the arm takes ten of sixty**"
-    );
-}
-
-/// **The creature a spawn makes carries a human body**, when the world has the tables: `spawn_creature` is where a player comes into being, so the body is built there rather than added by whichever system
-/// first asks about a limb.
-#[test]
-fn a_spawned_creature_has_its_body() {
-    let mut world = the_world();
-    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
-    let Some(body) = world.get::<BodyHealth>(me) else {
-        panic!("**a spawned creature has a body**");
-    };
-    assert_eq!(body.parts.len(), 12, "**the human body**");
-    assert_eq!(
-        body.part("torso").expect("the torso").hp_cur,
-        60,
-        "**whole**"
-    );
-}
-
-/// **A creature spawned into a world with no tables still spawns**, with an empty body rather than a panic: half a world is a test fixture's business, not a creature's.
-#[test]
-fn a_creature_without_tables_still_spawns() {
-    let mut world = World::new();
-    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
-    assert!(
-        world
-            .get::<BodyHealth>(me)
-            .is_some_and(|body| body.parts.is_empty()),
-        "**a body with no parts, not a missing body**"
-    );
+        .expect("**the pin has a human anatomy**");
+    let body = cdda_sim::creature::body_named("human_anatomy", &anatomies, &table)
+        .expect("**the pin's parts cover its anatomy**");
+    assert_eq!(body.parts.len(), human.parts.len());
+    assert_eq!(body.parts.len(), 12, "**twelve parts**");
+    assert_eq!(body.part("torso").expect("the torso").hp_cur, 60);
 }

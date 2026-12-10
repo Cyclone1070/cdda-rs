@@ -365,12 +365,13 @@ fn needs_stage(world: &mut World) {
 /// reference reads is the same body's state and a creature's clocks should be this turn's when its limbs are looked at.
 fn healing_stage(world: &mut World) {
     let mut creatures: Vec<bevy_ecs::entity::Entity> = Vec::new();
-    let mut query = world.query::<(
-        bevy_ecs::entity::Entity,
-        &crate::body::part_health::BodyHealth,
-    )>();
+    let mut query = world.query::<(bevy_ecs::entity::Entity, &crate::creature::Body)>();
     for (creature, body) in query.iter(world) {
-        if body.mending.iter().any(|limb| limb.broken) {
+        if body
+            .parts
+            .iter()
+            .any(|part| part.mending.as_ref().is_some_and(|limb| limb.broken))
+        {
             creatures.push(creature);
         }
     }
@@ -382,10 +383,7 @@ fn healing_stage(world: &mut World) {
     for creature in creatures {
         // **The rate is the body's own**: `healing_rate_of` composes the enchantments and the rest quality, and a creature with none of either mends at the base rate the option states.
         let rate = crate::regeneration::healing_rate_of(world, creature, 1.0, 0.0, 0.0);
-        let Some(mut body) = world
-            .entity_mut(creature)
-            .take::<crate::body::part_health::BodyHealth>()
-        else {
+        let Some(mut body) = world.entity_mut(creature).take::<crate::creature::Body>() else {
             continue;
         };
         let _ = body.mend(world, rate, 1.0, false, &mut rolls);

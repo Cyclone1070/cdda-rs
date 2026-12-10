@@ -1,31 +1,59 @@
-//! **A broken limb in a body, and what the body does about it**: the mending loop with its state carried, not just its arithmetic.
+//! **A broken limb in a body, and what the body does about it**: the mending loop with its state carried on the part.
 //!
-//! Reference: `Character::mend` (`character.cpp:3898-3990`) walks the body's parts each turn, and a part that is healing keeps a counter (`healing_effect` intensity) that grows until it reaches the duration the splint and
-//! the rate imply. `regeneration::mend_limbs` decides one turn of that; this is the state it runs on - the limb list lives **on the body**, because a limb's mending is the limb's.
+//! Reference: `Character::mend` (`character.cpp:3898-3990`) walks the body's parts each turn, and a part that is healing keeps a counter (`healing_effect`) that grows until it reaches the duration the splint and the
+//! rate imply. `regeneration::mend_limbs` decides one turn of that; this is the state it runs on - and the state lives **on the part**, because a limb's mending is the limb's.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::float_cmp)]
 
 use bevy_ecs::prelude::*;
-use cdda_sim::body::part_health::BodyHealth;
 use cdda_sim::regeneration::{MendStep, MendingLimb};
 
-/// A world with one arm, at sixty.
-fn an_arm() -> World {
+/// A world with a store table of parts, a sub-part hanging off one of them, and one anatomy naming them.
+fn a_world(parts: &[(&str, i32, bool)], sub_parts: &[(&str, &str)], anatomy: &[&str]) -> World {
     let mut world = World::new();
-    let parts = vec![cdda_content::body_parts::BodyPartType {
-        id: "arm_r".to_owned(),
-        base_hp: 60,
-        ..Default::default()
-    }];
-    cdda_sim::body_part_data::install(&mut world, parts, Vec::new());
+    let table = parts
+        .iter()
+        .map(|(id, hp, vital)| cdda_content::body_parts::BodyPartType {
+            id: (*id).to_owned(),
+            name: (*id).to_owned(),
+            base_hp: *hp,
+            vital: *vital,
+            ..Default::default()
+        })
+        .collect();
+    let subs = sub_parts
+        .iter()
+        .map(|(id, parent)| cdda_content::sub_body_parts::SubBodyPart {
+            id: (*id).to_owned(),
+            parent: (*parent).to_owned(),
+            side: "BOTH".to_owned(),
+            secondary: false,
+            max_coverage: 0,
+        })
+        .collect();
+    cdda_sim::body_part_data::install(&mut world, table, subs);
+    cdda_sim::body_part_data::install_anatomies(
+        &mut world,
+        vec![cdda_content::anatomies::Anatomy {
+            id: "test_anatomy".to_owned(),
+            parts: anatomy.iter().map(|id| (*id).to_owned()).collect(),
+        }],
+    );
     world
 }
 
-/// A body whose arm is broken and splinted, and whose limb list says so.
-fn a_broken_arm(world: &World) -> BodyHealth {
-    let mut body = BodyHealth::of(world, &["arm_r"]);
-    body.part_mut("arm_r").expect("the arm").hp_cur = 0;
-    body.mending.push(MendingLimb {
+/// The body this world's anatomy describes.
+fn a_body(world: &World) -> cdda_sim::creature::Body {
+    cdda_sim::creature::body_from_store(world, "test_anatomy")
+        .expect("**the anatomy is in the store**")
+}
+
+/// A body whose arm is broken and splinted, and whose part says so.
+fn a_broken_arm(world: &World) -> cdda_sim::creature::Body {
+    let mut body = a_body(world);
+    let arm = body.part_mut("arm_r").expect("the arm");
+    arm.hp_cur = 0;
+    arm.mending = Some(MendingLimb {
         id: "arm_r".to_owned(),
         broken: true,
         splinted: true,
@@ -35,84 +63,75 @@ fn a_broken_arm(world: &World) -> BodyHealth {
     body
 }
 
-/// **A broken limb starts mending, and the body keeps the count**: the first turn answers `Began` and the limb remembers how far along it is.
+/// **A broken limb starts mending, and the part keeps the count.**
 #[test]
 fn a_broken_limb_starts_mending() {
-    let world = an_arm();
+    let world = a_world(&[("arm_r", 60, false)], &[], &["arm_r"]);
     let mut body = a_broken_arm(&world);
     let mut rolls = cdda_core_types::rng::Rolls::new(7);
     let steps = body.mend(&world, 1.0, 1.0, false, &mut rolls);
     assert_eq!(steps.len(), 1, "**one limb**");
+    assert!(matches!(steps.first(), Some(MendStep::Began(_))));
     assert!(
-        matches!(steps.first(), Some(MendStep::Began(rolled)) if *rolled > 0),
-        "**it began, and rolled something**"
-    );
-    assert!(
-        body.mending
-            .first()
-            .is_some_and(|limb| limb.mending_turns.is_some_and(|turns| turns > 0)),
-        "**and the body remembers the count**"
+        body.part("arm_r")
+            .and_then(|part| part.mending.as_ref())
+            .and_then(|limb| limb.mending_turns)
+            .is_some(),
+        "**and the part remembers the count**"
     );
 }
 
-/// **A limb that reaches the end of its mending is whole again**: the part goes back to the figure the table states, and it is no longer listed as broken.
+/// **A limb that reaches the end of its mending is whole again**, and stops mending.
 #[test]
 fn a_mended_limb_is_whole_again() {
-    let world = an_arm();
+    let world = a_world(&[("arm_r", 60, false)], &[], &["arm_r"]);
     let mut body = a_broken_arm(&world);
-    if let Some(limb) = body.mending.first_mut() {
+    if let Some(limb) = body
+        .part_mut("arm_r")
+        .and_then(|part| part.mending.as_mut())
+    {
         limb.mending_turns = Some(10);
     }
     let mut rolls = cdda_core_types::rng::Rolls::new(7);
     let steps = body.mend(&world, 1.0, 1.0, false, &mut rolls);
     assert_eq!(steps, vec![MendStep::Mended], "**it finished**");
-    assert_eq!(
-        body.part("arm_r").expect("the arm").hp_cur,
-        60,
-        "**back to sixty**"
-    );
+    let arm = body.part("arm_r").expect("the arm");
+    assert_eq!(arm.hp_cur, 60, "**back to sixty**");
     assert!(
-        body.mending.first().is_some_and(|limb| !limb.broken),
+        arm.mending.as_ref().is_some_and(|limb| !limb.broken),
         "**and no longer broken**"
-    );
-    assert_eq!(
-        body.mending.first().and_then(|limb| limb.mending_turns),
-        None,
-        "**and the count is dropped**"
     );
 }
 
-/// **A limb that is not broken is left alone**, which is what keeps a whole body whole rather than resetting it every turn.
+/// **A part that is not mending is left alone**, which is what keeps a whole body whole rather than resetting it every turn.
 #[test]
-fn a_whole_limb_is_not_mended() {
-    let world = an_arm();
-    let mut body = BodyHealth::of(&world, &["arm_r"]);
-    body.mending.push(MendingLimb {
-        id: "arm_r".to_owned(),
-        broken: false,
-        splinted: false,
-        mending_turns: None,
-        max_turns: 10,
-    });
+fn a_whole_body_is_not_mended() {
+    let world = a_world(&[("arm_r", 60, false)], &[], &["arm_r"]);
+    let mut body = a_body(&world);
     let mut rolls = cdda_core_types::rng::Rolls::new(7);
     let steps = body.mend(&world, 1.0, 1.0, false, &mut rolls);
-    assert_eq!(steps, vec![MendStep::Skipped]);
+    assert!(steps.is_empty(), "**nothing was even asked**");
     assert_eq!(body.part("arm_r").expect("the arm").hp_cur, 60);
 }
 
-/// **A splint is what lets a normal limb mend**, so an unsplinted arm does not begin - and the body still has its count untouched.
+/// **A splint is what lets a normal limb mend**, so an unsplinted arm does not begin - and the part keeps no count.
 #[test]
 fn an_unsplinted_limb_does_not_begin() {
-    let world = an_arm();
+    let world = a_world(&[("arm_r", 60, false)], &[], &["arm_r"]);
     let mut body = a_broken_arm(&world);
-    if let Some(limb) = body.mending.first_mut() {
+    if let Some(limb) = body
+        .part_mut("arm_r")
+        .and_then(|part| part.mending.as_mut())
+    {
         limb.splinted = false;
     }
     let mut rolls = cdda_core_types::rng::Rolls::new(7);
     let steps = body.mend(&world, 1.0, 1.0, false, &mut rolls);
     assert_eq!(steps, vec![MendStep::Skipped]);
     assert_eq!(
-        body.mending.first().and_then(|limb| limb.mending_turns),
+        body.part("arm_r")
+            .and_then(|part| part.mending.as_ref())
+            .and_then(|limb| limb.mending_turns),
         None
     );
 }

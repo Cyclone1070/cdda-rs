@@ -610,10 +610,118 @@ pub struct NoCorpseQuiet;
 ///
 /// Reference: a `Creature`'s anatomy (`src/anatomy.h`). A monster has none this port knows about, so the component
 /// is absent rather than empty - "no body to record" and "a body with no parts" are different answers.
-#[derive(Component, Debug, Clone, PartialEq)]
+#[derive(Component, Debug, Clone, Default, PartialEq)]
 pub struct Body {
     /// The parts, in the order the anatomy lists them.
     pub parts: Vec<crate::hit_location::BodyPart>,
+}
+
+/// **A body's wounds are its own**: what a blow costs, what mending does, and what a death check raises.
+impl Body {
+    /// One part's record, when the body has it.
+    #[must_use]
+    pub fn part(&self, id: &str) -> Option<&crate::hit_location::BodyPart> {
+        self.parts.iter().find(|part| part.id == id)
+    }
+
+    /// One part's record, to change.
+    pub fn part_mut(&mut self, id: &str) -> Option<&mut crate::hit_location::BodyPart> {
+        self.parts.iter_mut().find(|part| part.id == id)
+    }
+
+    /// **Takes a blow where it lands**, answering the main part that paid, its hit points left, and what was taken - or nothing when the body has no such part.
+    ///
+    /// Reference: `Character::deal_damage` (`character.cpp:8299-8303`): the blow goes to `hurt->main_part`, then `mod_part_hp_cur( part_to_damage, - std::min( dam, get_part_hp_cur( ... ) ) )`.
+    pub fn damage(
+        &mut self,
+        world: &bevy_ecs::prelude::World,
+        hurt: &str,
+        damage: i32,
+    ) -> Option<(String, i32, i32)> {
+        let main = crate::body_part_data::main_part_of(world, hurt)?;
+        let part = self.parts.iter_mut().find(|part| part.id == main)?;
+        let (left, taken) = crate::body::part_health::damage_part(part.hp_cur, damage);
+        part.hp_cur = left;
+        Some((main, left, taken))
+    }
+
+    /// **Pulls the body back from a death it should not have had**, answering how many parts were raised.
+    ///
+    /// Reference: `Character::prevent_death` (`character.cpp:3745-3754`). Only vital parts are raised, and the test is `<= 0` rather than `== 0`.
+    pub fn prevent_death(&mut self, world: &bevy_ecs::prelude::World) -> usize {
+        let mut raised = 0;
+        for part in &mut self.parts {
+            if part.hp_cur > 0 || !crate::body_part_data::vital_of(world, &part.id) {
+                continue;
+            }
+            part.hp_cur = 1;
+            raised += 1;
+        }
+        raised
+    }
+
+    /// **One turn of mending for this body**, answering what each part did.
+    ///
+    /// Reference: `Character::mend` (`character.cpp:3898-3990`). The decision is [`crate::regeneration::mend_limbs`]; this applies it: a part that begins keeps its count, one that grew keeps the larger,
+    /// and one that **mended** goes back to `hp_max` and stops mending.
+    pub fn mend(
+        &mut self,
+        world: &bevy_ecs::prelude::World,
+        healing_factor: f32,
+        rate_multiplier: f32,
+        mend_all: bool,
+        rolls: &mut cdda_core_types::rng::Rolls,
+    ) -> Vec<crate::regeneration::MendStep> {
+        let limbs: Vec<crate::regeneration::MendingLimb> = self
+            .parts
+            .iter()
+            .filter_map(|part| part.mending.clone())
+            .collect();
+        let steps = crate::regeneration::mend_limbs(
+            world,
+            healing_factor,
+            rate_multiplier,
+            mend_all,
+            &limbs,
+            rolls,
+        );
+        let mut steps_iter = steps.iter();
+        for part in &mut self.parts {
+            let Some(limb) = part.mending.as_mut() else {
+                continue;
+            };
+            let Some(step) = steps_iter.next() else {
+                break;
+            };
+            match step {
+                crate::regeneration::MendStep::Skipped => {}
+                crate::regeneration::MendStep::Began(rolled) => limb.mending_turns = Some(*rolled),
+                crate::regeneration::MendStep::Grew(grown) => limb.mending_turns = Some(*grown),
+                crate::regeneration::MendStep::Mended => {
+                    limb.broken = false;
+                    limb.mending_turns = None;
+                    part.hp_cur = part.hp_max;
+                }
+            }
+        }
+        steps
+    }
+
+    /// **Whether a part is broken**, by the reference's `== 0` test (`character.cpp:2258-2261`). A part the body does not have is not broken.
+    #[must_use]
+    pub fn is_limb_broken(&self, id: &str) -> bool {
+        self.part(id)
+            .is_some_and(|part| crate::body::part_health::is_limb_broken(part.hp_cur))
+    }
+}
+
+/// **The body a creature of this world has**, built from the three tables in the store: the anatomy says which parts, the part table says what each is worth, and a part the table does not hold is
+/// left off. `None` is an anatomy the store does not hold, which the reference answers with a debug message and an empty body.
+#[must_use]
+pub fn body_from_store(world: &bevy_ecs::prelude::World, anatomy: &str) -> Option<Body> {
+    let wanted = crate::body_part_data::anatomy(world, anatomy)?;
+    let parts = crate::body_part_data::all_parts(world);
+    body_named(anatomy, std::slice::from_ref(&wanted), &parts)
 }
 
 /// Builds a creature's body from content: an anatomy's membership and the numbers each part states.
@@ -649,6 +757,10 @@ pub fn body_named(
             // **The threshold too**, or the encumbrance adjustment would start from zero for every part and a coat would cost more than the game charges.
             encumbrance_threshold: found.encumbrance_threshold,
             encumbrance_limit: found.encumbrance_limit,
+            // **The part starts whole**, at the figure the content states - `Character::init_body_parts`.
+            hp_cur: found.base_hp,
+            hp_max: found.base_hp,
+            mending: None,
         });
     }
     Some(Body { parts: built })
@@ -4860,10 +4972,9 @@ pub const HUMAN_ANATOMY: &str = "human_anatomy";
 /// derived: [`crate::PositionIndex::rebuild`] would produce the same thing from the store, and the
 /// architecture test checks exactly that.
 pub fn spawn_creature(world: &mut World, name: &str, square: (i32, i32, i32)) -> Entity {
-    let body = crate::body_part_data::anatomy(world, HUMAN_ANATOMY)
-        .map_or_else(crate::body::part_health::BodyHealth::default, |anatomy| {
-            crate::body::part_health::BodyHealth::of_anatomy(world, &anatomy)
-        });
+    // **A body only when the world can build one**: an absent `Body` says "nothing is recorded here" and an empty one says "a body with no parts", and the difference is what lets a monster
+    // whose kind the world never resolved stay bodiless rather than being given a blank one.
+    let body = body_from_store(world, HUMAN_ANATOMY);
     let entity = world
         .spawn((
             // The body is the character's own state, so it hangs on the creature: hunger, thirst and the vitamins have no other home.
@@ -4881,12 +4992,12 @@ pub fn spawn_creature(world: &mut World, name: &str, square: (i32, i32, i32)) ->
             Speed::default(),
             // Attention starts at the reference's hundred (`Character::focus`), which is what every practice gain is scaled by.
             crate::skills::Focus::default(),
-            // **The body is born with the creature**, from the human anatomy and the body-part table when the world has them
-            // (`Character::init_body_parts`). A world with no tables gets an empty body rather than a missing component: half a
-            // world is a fixture's business, and a rule that asks about a limb should find a body and an answer.
-            body,
         ))
         .id();
+    // **The body is born with the creature** (`Character::init_body_parts`), and only when the world holds the tables to build it from.
+    if let Some(body) = body {
+        world.entity_mut(entity).insert(body);
+    }
     crate::singletons::index_mut(world).insert(entity, square);
     entity
 }
