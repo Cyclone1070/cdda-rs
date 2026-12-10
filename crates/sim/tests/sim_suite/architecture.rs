@@ -1036,13 +1036,10 @@ fn a_turn_has_one_order() {
     assert_eq!(TurnStage::ORDER.len(), 10, "the stages they run in");
 }
 
-/// **Every body part a fixture builds has an id**, because a part without one is a part no rule can find.
+/// Every `BodyPart { ... }` literal in the test trees and the CLI, as `( path, line, the literal )`.
 ///
-/// This is a source ledger rather than a behaviour test because the defect it catches is invisible at run time: `Body::part( id )` answers `None` for a part whose `id` is empty, and every rule that asks by id
-/// then silently takes its "no such part" path. Round 275 found `give_aid`'s fixture passing for exactly that reason - it had been testing the bodiless fallback while claiming to test a body.
-#[test]
-fn every_body_part_a_fixture_builds_has_an_id() {
-    // **The test trees as well as the sources**, because the defect this ledger catches lives in fixtures.
+/// The test trees as well as the sources, because the defects the two ledgers below catch live in fixtures.
+fn body_part_literals() -> Vec<(String, usize, String)> {
     let mut files = sources();
     for tree in ["crates/sim/tests", "crates/cli/tests", "crates/cli/src"] {
         let root = workspace().join(tree);
@@ -1050,15 +1047,15 @@ fn every_body_part_a_fixture_builds_has_an_id() {
             walk_usable_sources(&root, &mut files);
         }
     }
-    let mut nameless = Vec::new();
+    let mut found = Vec::new();
     for (path, text) in files {
         // **Not this file**: it holds the search string itself.
         if path.ends_with("architecture.rs") {
             continue;
         }
         let mut cursor = 0;
-        while let Some(found) = text[cursor..].find("BodyPart {") {
-            let at = cursor + found;
+        while let Some(hit) = text[cursor..].find("BodyPart {") {
+            let at = cursor + hit;
             // **`SubBodyPart {` is a different record** - it has no hit points and is not a part of a body these rules read.
             if text[..at].ends_with("Sub") {
                 cursor = at + "BodyPart {".len();
@@ -1080,15 +1077,50 @@ fn every_body_part_a_fixture_builds_has_an_id() {
                     _ => {}
                 }
             }
-            if !text[open..=end].contains("id:") {
-                let line = text[..at].matches('\n').count() + 1;
-                nameless.push(format!("{path}:{line}"));
-            }
+            found.push((
+                path.clone(),
+                text[..at].matches('\n').count() + 1,
+                text[open..=end].to_owned(),
+            ));
             cursor = end;
         }
     }
+    found
+}
+
+/// **Every body part a fixture builds has an id**, because a part without one is a part no rule can find.
+///
+/// The defect it catches is invisible at run time: `Body::part( id )` answers `None` for a part whose `id` is empty, and every rule that asks by id then silently takes its "no such part" path. Round
+/// 275 found `give_aid`'s fixture passing for exactly that reason - it had been testing the bodiless fallback while claiming to test a body.
+#[test]
+fn every_body_part_a_fixture_builds_has_an_id() {
+    let nameless: Vec<String> = body_part_literals()
+        .into_iter()
+        .filter(|(_, _, literal)| !literal.contains("id:"))
+        .map(|(path, line, _)| format!("{path}:{line}"))
+        .collect();
     assert!(
         nameless.is_empty(),
         "**a body part with no id cannot be found by any rule**: {nameless:?}"
+    );
+}
+
+/// **A part a fixture gives a maximum to also gets a current value**, because a part with no hit points has nothing to lose.
+///
+/// The second half of the same defect: `wound` and `heal_wound` clamp against `hp_cur` and `hp_max`, and a fixture that states `base_hp: 60` and leaves both at the default zero is a part that is already dead. Round 276
+/// found two tests passing for that reason - an aid that healed nothing and an acid burn that took nothing.
+#[test]
+fn every_body_part_a_fixture_builds_has_hit_points() {
+    let empty: Vec<String> = body_part_literals()
+        .into_iter()
+        .filter(|(_, _, literal)| {
+            literal.contains("base_hp:")
+                && !(literal.contains("hp_cur:") && literal.contains("hp_max:"))
+        })
+        .map(|(path, line, _)| format!("{path}:{line}"))
+        .collect();
+    assert!(
+        empty.is_empty(),
+        "**a body part with no hit points has nothing to lose**: {empty:?}"
     );
 }

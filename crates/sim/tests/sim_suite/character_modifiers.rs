@@ -36,6 +36,8 @@ fn survivor_with(
             limb_types: vec![("arm".to_owned(), 1.0)],
             primary_limb_type: Some("arm".to_owned()),
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             encumbrance_threshold: 6,
             encumbrance_limit: 100,
             ..BodyPart::default()

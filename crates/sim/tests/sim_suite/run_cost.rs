@@ -176,6 +176,8 @@ fn the_turn_prices_a_step_by_the_body_that_takes_it() {
                 ("footing".to_owned(), move_speed, 1.0),
             ],
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             encumbrance_threshold: 6,
             encumbrance_limit: 100,
             ..BodyPart::default()
@@ -249,6 +251,8 @@ fn a_fleet_survivor_pays_less_for_flat_ground() {
                 ("footing".to_owned(), 1.0, 1.0),
             ],
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             encumbrance_threshold: 6,
             encumbrance_limit: 100,
             ..BodyPart::default()

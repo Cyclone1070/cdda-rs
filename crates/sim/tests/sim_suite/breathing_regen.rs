@@ -47,6 +47,8 @@ fn a_scarfed_mouth() -> (World, Entity) {
             encumbrance_threshold: 0,
             encumbrance_limit: 100,
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             ..cdda_sim::hit_location::BodyPart::default()
         }],
     });
@@ -129,6 +131,8 @@ fn a_mouth_with_nothing_over_it_breathes_at_one() {
             encumbrance_threshold: 0,
             encumbrance_limit: 100,
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             ..cdda_sim::hit_location::BodyPart::default()
         }],
     });

@@ -29626,3 +29626,20 @@ part built with `hp_cur: 0, hp_max: 0` is a part with **no hit points to lose**,
 
 That is the second invariant the sweep exposed and the ledger does not yet state: **a part a fixture builds for a body needs hit points as well as an id**. The 24 fixtures that carry `base_hp` now carry `hp_cur` and `hp_max` beside
 it; the rule itself is the next round's, because writing it means deciding what `base_hp` means to a fixture that only ever wanted geometry.
+
+## A part a fixture builds has hit points (round 277)
+
+The second ledger, over the same scanner as the first: `every_body_part_a_fixture_builds_has_hit_points` fails any `BodyPart { ... }` literal that states `base_hp:` and leaves `hp_cur:` or `hp_max:` at the
+
+default. It found **20** in 12 files, and the sweep is mechanical because the value is already there - a part with sixty base hit points starts at sixty.
+
+`base_hp` is the reference's **maximum** (`bodypart.h:502`), and `hp_cur` starts equal to it; a fixture that writes only the maximum is describing a part that is at once whole and dead, which is why two tests passed
+
+in round 276 with an aid that healed nothing and an acid burn that took nothing. Deleting one `hp_cur:` line from a fixture now fails the ledger by file and line.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,763 | 3,764 |
+| fixtures that state a part's maximum and not its current value | **20** | 0 |
+| ledgers over the fixture trees | 1 | **2**, sharing one scanner |
+

@@ -531,6 +531,8 @@ fn encumbrance_costs_a_limb_score_only_where_the_data_says() {
                 ("lift".to_owned(), 0.4, 0.4),
             ],
             base_hp: 60,
+            hp_cur: 60,
+            hp_max: 60,
             encumbrance_threshold: 6,
             encumbrance_limit: 100,
             ..BodyPart::default()

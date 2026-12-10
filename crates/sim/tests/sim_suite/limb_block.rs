@@ -47,6 +47,8 @@ fn blocking(id: &str, kind: &str, figure: f32) -> cdda_sim::hit_location::BodyPa
         limb_types: vec![(kind.to_owned(), 1.0)],
         primary_limb_type: Some(kind.to_owned()),
         base_hp: 60,
+        hp_cur: 60,
+        hp_max: 60,
         encumbrance_threshold: 6,
         encumbrance_limit: 100,
         ..cdda_sim::hit_location::BodyPart::default()
