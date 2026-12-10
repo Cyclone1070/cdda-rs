@@ -612,10 +612,13 @@ pub fn is_dead(world: &bevy_ecs::prelude::World, entity: Entity) -> bool {
 ///
 /// Returns how many were cleared.
 pub fn reap_dead_creatures(world: &mut World) -> usize {
+    // **The player is never swept away.** Reference: the avatar's death ends the game (`game.cpp:3002-3020`); it leaves no corpse for a reaper to make and deletes nothing, because the survivor is
+    // what the player is. Everything else that falls is a body.
+    let avatar = crate::missions::avatar(world);
     let dead: Vec<(Entity, (i32, i32, i32))> = world
         .query::<(Entity, &Health, &Position)>()
         .iter(world)
-        .filter(|(entity, _, _)| is_dead(world, *entity))
+        .filter(|(entity, _, _)| Some(*entity) != avatar && is_dead(world, *entity))
         .map(|(entity, _, position)| (entity, (position.x, position.y, position.z)))
         .collect();
     for (entity, square) in &dead {
@@ -2991,6 +2994,8 @@ pub fn reap_dead_creatures_as_corpses(
         bool,
         bool,
     );
+    // **The player is never swept away**, for the same reason the plain reaper spares it: the survivor's death ends the game rather than leaving a body on the map.
+    let avatar = crate::missions::avatar(world);
     let dead: Vec<Dead> = world
         .query::<(
             Entity,
@@ -3002,7 +3007,7 @@ pub fn reap_dead_creatures_as_corpses(
             Option<&NoCorpseQuiet>,
         )>()
         .iter(world)
-        .filter(|(entity, _, _, _, _, _, _)| is_dead(world, *entity))
+        .filter(|(entity, _, _, _, _, _, _)| Some(*entity) != avatar && is_dead(world, *entity))
         .map(
             |(entity, health, position, kind, flags, phantom, quiet_corpse)| {
                 (

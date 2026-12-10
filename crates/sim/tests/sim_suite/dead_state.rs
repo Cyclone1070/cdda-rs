@@ -146,3 +146,33 @@ fn a_creature_whose_vital_part_is_spent_is_dead() {
         "**and its pool at zero kills it**"
     );
 }
+
+/// **The player's own death is not a corpse.** Reference: `game::process_turn`'s is this-turn-over test (`game.cpp:3002-3020`) shows the death screen and stops; nothing sweeps the survivor off the map, because there is
+/// no map to be swept off any more. The reapers exist for bodies that fall in play - and a port that reaped the avatar would delete the thing the player is.
+#[test]
+fn the_players_death_does_not_sweep_the_player_away() {
+    let mut world = a_world(&[("torso", true)]);
+    let me = world.spawn(()).id();
+    cdda_sim::missions::set_avatar(&mut world, me);
+    let body = a_body(&world);
+    world.entity_mut(me).insert(body);
+    // **A character carries a pool as well as a body**, even though it never spends it - which is why the reaper's query must see it for this test to prove anything.
+    world.entity_mut(me).insert(cdda_sim::creature::Health {
+        hp: 100,
+        max_hp: 100,
+    });
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::Position { x: 3, y: 3, z: 0 });
+    cdda_sim::singletons::index_mut(&mut world).insert(me, (3, 3, 0));
+    cdda_sim::creature::hurt_on(&mut world, me, "torso", 1_000.0, None);
+    assert!(
+        cdda_sim::creature::is_dead(&world, me),
+        "the torso is spent"
+    );
+    cdda_sim::creature::reap_dead_creatures(&mut world);
+    assert!(
+        world.get_entity(me).is_ok(),
+        "**the survivor is still in the store: the game is over, the body is not deleted**"
+    );
+}

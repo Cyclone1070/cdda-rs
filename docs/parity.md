@@ -29814,3 +29814,23 @@ The two effects are separate because they name different actors: the test runs `
 | --- | --- | --- |
 | tests | 3768 | 3769 |
 | legacy effects with a rule behind them | - | `u_prevent_death`, `npc_prevent_death` |
+
+## The player's death does not delete the player (round 286)
+
+Round 284 gave the reapers the creature's own death rule, and that made the **avatar** reapable: a spent torso put the survivor in the same query as a monster, and the sweep despawned the player. The reference does the opposite - 
+`game.cpp:3002-3020` shows the death screen and stops; there is no map to be swept off any more.
+
+Both reapers now spare the avatar, by the same test in both places:
+
+| reaper | the survivor | everything else |
+| --- | --- | --- |
+| `reap_dead_creatures` | **spared** | removed when its own rule says it is dead |
+| `reap_dead_creatures_as_corpses` | **spared** | removed, and leaves the corpse its kind names |
+
+`dead_state::the_players_death_does_not_sweep_the_player_away` proves it, and the round found out that it did not: the first version of the test built an avatar with **no `Health` and no `Position`**, so the reaper's query never saw it and removing the exemption changed nothing. A test that cannot fail proves nothing - 
+it was caught by mutating the rule, not by reading it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3769 | 3770 |
+| creatures the reapers spare | none | **the avatar, in both** |
