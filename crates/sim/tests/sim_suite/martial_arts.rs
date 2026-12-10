@@ -1367,6 +1367,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     });
 
     let punch = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_punch".to_owned(),
@@ -1378,6 +1379,7 @@ fn the_store_answers_which_aim_a_move_takes() {
         health_limit: 10,
     };
     let legs = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_kick".to_owned(),
@@ -1399,6 +1401,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     // **A striker who still has an arm, but not the arm this aim strikes.** The need of one arm is met by the whole one, so only the health
     // filter can refuse it - which is the point of testing the two filters apart.
     let grip = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_grip".to_owned(),
@@ -1422,6 +1425,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     );
     // The same wounded arm, against an aim that may strike **either** arm: the whole one carries it.
     let either_arm = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_either".to_owned(),
@@ -1563,6 +1567,7 @@ fn the_swing_leaves_the_aim_it_took() {
 
     // A move with one aim the striker's body can take.
     world.entity_mut(survivor).insert(styled(vec![Vector {
+        armor_bonus: true,
         contact: vec!["elbow_r".to_owned()],
         encumbrance_limit: 100,
         id: "vector_elbow".to_owned(),
@@ -1889,6 +1894,7 @@ fn a_heavy_limb_cannot_aim_a_bare_arm_move() {
     let mut world = bevy_ecs::world::World::new();
     let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
     let vector = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 10,
         id: "vector_elbow".to_owned(),
@@ -1945,6 +1951,7 @@ fn an_aim_finds_its_limb_by_id() {
         .insert(cdda_sim::creature::Body { parts: vec![arm] });
     cdda_sim::creature::wound(&mut world, survivor, "left arm", 20);
     let vector = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_grip".to_owned(),
@@ -2015,6 +2022,7 @@ fn a_sub_part_is_judged_by_its_main_part() {
     // **The wound goes through the store, not into the fixture's field**: `wound_on` is what the rule asks, so a part written dead by hand would be a part the rule still calls whole.
     cdda_sim::creature::wound(&mut world, survivor, "left arm", 60);
     let vector = Vector {
+        armor_bonus: true,
         contact: Vec::new(),
         encumbrance_limit: 100,
         id: "vector_grip".to_owned(),
@@ -2025,5 +2033,33 @@ fn a_sub_part_is_judged_by_its_main_part() {
     assert!(
         !healthy(&world, survivor, &vector),
         "**the hand is whole but the arm is at forty of a hundred, and forty is not above fifty**"
+    );
+}
+
+/// **The data says whether armour adds its damage, and silence means yes.**
+///
+/// Reference: `optional( jo, was_loaded, "armor_bonus", armor_bonus, true )` (`martialarts.cpp:108`): a vector that says nothing may add a worn piece's damage, and the two that say `false` may not.
+/// A reader that took the flag only when the data wrote it would get every silent vector wrong - which is most of the corpus.
+#[test]
+fn the_data_says_whether_armour_adds_damage() {
+    let read = |text: &[u8]| {
+        let cdda_json::Value::Object(object) = cdda_json::parse(text).expect("valid JSON") else {
+            panic!("a style is an object")
+        };
+        let style = cdda_content::martial_arts::read_style(&object).expect("the style reads");
+        style
+            .techniques
+            .first()
+            .and_then(|technique| technique.attack_vectors.first())
+            .map(|vector| vector.armor_bonus)
+            .expect("the move states an aim")
+    };
+    assert!(
+        read(br#"{"id":"s","name":"S","techniques":[{"id":"t","attack_vectors":[{"id":"v","limbs":["head"]}]}]}"#),
+        "**a vector that says nothing may add a worn piece's damage**"
+    );
+    assert!(
+        !read(br#"{"id":"s","name":"S","techniques":[{"id":"t","attack_vectors":[{"id":"v","limbs":["head"],"armor_bonus":false}]}]}"#),
+        "and one that says no may not"
     );
 }

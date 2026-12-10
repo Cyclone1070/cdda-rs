@@ -232,6 +232,8 @@ pub struct AttackVector {
     pub contact_area: Vec<String>,
     /// The limbs it needs, by kind and count.
     pub limb_req: Vec<VectorNeed>,
+    /// **Whether worn armour adds its damage to the blow** (`attack_vector::armor_bonus`, `martialarts.cpp:108`, default true): a punch in a steel gauntlet hits harder, a finger jab does not.
+    pub armor_bonus: bool,
 }
 
 /// A move's need for a number of limbs of one kind.
@@ -286,6 +288,7 @@ fn read_attack_vector(entry: &Value) -> Option<AttackVector> {
         encumbrance_limit: number(vector, "encumbrance_limit", 100),
         bp_hp_limit: number(vector, "bp_hp_limit", 10),
         limbs: words(vector, "limbs"),
+        armor_bonus: flag_or(vector, "armor_bonus", true),
         contact_area: words(vector, "contact_area"),
         limb_req,
     })
@@ -310,6 +313,14 @@ fn number(object: &Object, key: &str, fallback: i32) -> i32 {
         Some(Value::Int(found)) => i32::try_from(*found).unwrap_or(fallback),
         Some(Value::Float(found)) => *found as i32,
         _ => fallback,
+    }
+}
+
+/// A boolean the data states, or the default the reference states when it says nothing (`optional( jo, was_loaded, "armor_bonus", armor_bonus, true )`, `martialarts.cpp:108`).
+fn flag_or(object: &Object, key: &str, otherwise: bool) -> bool {
+    match object.get(key) {
+        Some(Value::Bool(answer)) => *answer,
+        _ => otherwise,
     }
 }
 

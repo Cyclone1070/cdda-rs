@@ -30291,3 +30291,23 @@ shapes are word-boundary regexes now, and `let _ = ` was dropped entirely, becau
 | clean run today | - | 0 hits over the whole crate tree |
 
 **What it cannot do, said plainly:** it knows shapes, not meaning. A mutation written as a plausible `if` - `if true` where the rule wanted a comparison - passes it. It closes the class that actually bit this port, not the class of all mistakes.
+
+## The data says whether armour adds its damage (round 308)
+
+The aim's `contact_area` (round 302) is only half of what a strike needs from the reference's pair: the other half decides **whether a worn piece may add damage at all**. That flag is `attack_vector::armor_bonus`, and it is
+read with a default of `true` - `optional( jo, was_loaded, "armor_bonus", armor_bonus, true )` (`martialarts.cpp:108`) - while the corpus writes it out only twice, both `false`.
+
+| Reference | Before this round | After |
+| --- | --- | --- |
+| `martialarts.cpp:108` - `armor_bonus`, default **true** | absent from the loader and the store | **read, carried, and the default is the reference's** |
+| `martialarts.cpp:1638` - `if( vec->armor_bonus )` gates the worn-weapon damage | - | the flag is in the store for that gate; **the gate itself is not written** |
+
+The test states both halves the way the data does: a vector that says nothing is **true**, and one that says `false` is false. Mutation: flip the default and the silent case fails - which is the case that matters, because silence is what most of the corpus says.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,785 | 3,786 |
+| a move's armour | not modelled | **a flag with the reference's own default** |
+
+**Named gap, next in this line:** `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`) answers the worn item that **covers** the contact sub-part, taking the **highest layer** among those that do. The port has `Portion::covers`
+and `Portion::layers` already, so the pieces exist - what is missing is the layer **rank**, which the reference gets from an enum order and the port would have to state as data.

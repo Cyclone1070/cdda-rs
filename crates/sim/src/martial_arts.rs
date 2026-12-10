@@ -309,6 +309,8 @@ pub struct Vector {
     pub contact: Vec<String>,
     /// The limbs the striker must still have, by kind and count.
     pub needs: Vec<VectorNeed>,
+    /// **Whether worn armour adds its damage to this blow** (`attack_vector::armor_bonus`, `martialarts.cpp:1638`), default true in the data.
+    pub armor_bonus: bool,
     /// The share of a limb's health below which it is not worth aiming at.
     pub health_limit: i32,
     /// **How much the striking limb may be carrying and still be aimed with** (`attack_vector::encumbrance_limit`, `martialarts.cpp:106`).
@@ -1469,6 +1471,7 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                         id: vector.id.clone(),
                         limbs: vector.limbs.clone(),
                         contact: vector.contact_area.clone(),
+                        armor_bonus: vector.armor_bonus,
                         needs: vector
                             .limb_req
                             .iter()
