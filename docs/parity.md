@@ -30028,3 +30028,24 @@ one. The mutation replaces `0..rep` with `0..1` and the test answers `1` where i
 | a technique's effects | one roll per technique | **one roll per repeat** |
 
 **Named gap:** the reference repeats the **damage** and the **move cost** as well (`melee.cpp:1745-1758`: `di.add_damage( ..., rep )` and `move_cost += penalty * rep`). Neither is multiplied here; the effects are the half that is wired.
+
+## The move's flat damage is spent once per repeat (round 296)
+
+Round 295 wired the repeat count to a technique's **effects**. This round wires it to the **damage**, and in doing so found that the port had the reference's arithmetic in the wrong order.
+
+| Reference | The rule | The port before this round |
+| --- | --- | --- |
+| `melee.cpp:1741-1743` | `di.mult_type_damage( mult, dt.id )` - the unit is multiplied | folded together with the flat figure |
+| `melee.cpp:1745-1747` | `di.add_damage( dt.id, dam, arpen, 1.0f, rep )` - the flat figure, **`rep` times** | once, and then multiplied |
+| `melee.cpp:1736` | the count is drawn **once** and spent by the damage and the effects | drawn separately, or not at all |
+
+`( base + flat ) * mult` and `base * mult + flat * rep` agree only when both figures are one. The port had the first; the reference has the second. **A test was pinning the divergence**:
+`move_blow::the_move_doubles_the_blow` asserted `22` for a club of ten under a doubling move with a flat one, which is `( 10 + 1 ) * 2`. The reference answers `10 * 2 + 1` - **twenty-one** - and the
+test now says so, with the reason it changed written above it.
+
+The repeat count is drawn in the strike and left on the striker as `MoveRepeats`, because both halves spend the same die: drawing it twice would be a second source of truth for one roll.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,777 | 3,779 |
+| a technique's damage | flat figure multiplied, once | **multiplier once, flat figure `rep` times** |

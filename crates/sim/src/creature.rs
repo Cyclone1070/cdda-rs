@@ -4191,9 +4191,15 @@ fn with_the_move(
         return attack;
     };
     #[allow(clippy::cast_possible_truncation)]
+    // Reference: `melee.cpp:1739-1747` multiplies the unit first (`mult_type_damage`) and **then** adds the flat figure once per repeat
+    // (`di.add_damage( dt.id, dam, arpen, 1.0f, rep )`) - so the multiplier is spent once and the flat figure is spent `rep` times, which is a different number from
+    // `( base + flat ) * mult` whenever either is not one.
+    let repeats = world
+        .get::<crate::martial_arts::MoveRepeats>(holder)
+        .map_or(1, |repeats| repeats.0);
     let scaled = |kind: &str, base: i32| {
         let (flat, mult) = crate::martial_arts::move_damage(world, holder, &move_id, kind);
-        ((f64::from(base) + flat) * mult) as i32
+        crate::martial_arts::damage_after_the_move(base, flat, mult, repeats)
     };
     crate::melee::Attack {
         fixed: crate::melee::Damage {
@@ -4336,9 +4342,15 @@ pub fn swing_what_the_character_holds(
         } else {
             crate::martial_arts_vectors::aim_with_roll(world, holder, &vectors)
         };
+        // **The repeat count is drawn here, once** (`melee.cpp:1736`), because both halves of the move spend it: the damage this function is about to add, and the effects
+        // `apply_move` lands after the blow. Drawing it twice would be a second source of truth for one die.
+        let repeats = chosen.as_deref().map_or(1, |move_id| {
+            crate::martial_arts::draw_the_repeats(world, holder, move_id)
+        });
         world.entity_mut(holder).insert((
             crate::martial_arts::LastMove(chosen),
             crate::martial_arts_vectors::LastAim(aim),
+            crate::martial_arts::MoveRepeats(repeats),
         ));
     }
     // **The move the striker chose sharpens the blow it named** (`melee.cpp:1736-1748`): its multiplier applies to the type it names and its flat figure is added after, which is `perform_technique`'s
@@ -4389,8 +4401,11 @@ pub fn swing_what_the_character_holds(
                     .map(|technique| technique.movement.clone())
             });
         if let Some(movement) = movement {
+            let repeats = world
+                .get::<crate::martial_arts::MoveRepeats>(holder)
+                .map_or(1, |repeats| repeats.0);
             drop(crate::martial_arts::apply_move(
-                world, victim, &movement, damage,
+                world, victim, &movement, damage, repeats,
             ));
         }
     }

@@ -16,6 +16,8 @@ fn a_doubling_style() -> cdda_sim::martial_arts::Style {
         buffs: Vec::new(),
         temporary: Vec::new(),
         techniques: vec![cdda_sim::martial_arts::Technique {
+            repeat_min: 1,
+            repeat_max: 1,
             id: "tec_double".to_owned(),
             requirement: cdda_sim::martial_arts::Requirement {
                 unarmed_allowed: true,
@@ -101,7 +103,11 @@ fn a_world(styled: bool) -> (World, Entity, Entity) {
     (world, striker, victim)
 }
 
-/// **The doubled blow is twenty-two where the plain one is ten**: (10 + 1) * 2, and the same swing without the style is the weapon's own ten.
+/// **The doubled blow is twenty-one where the plain one is ten**, and the same swing without the style is the weapon's own ten.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1739-1747`) multiplies the unit **first** - `di.mult_type_damage( 2 )` on a club of ten is twenty - and then adds the move's flat figure
+/// **once per repeat** (`di.add_damage( ..., 1.0f, rep )`). So `10 * 2 + 1` is twenty-one. This test pinned `( 10 + 1 ) * 2` before round 296: the flat figure was being multiplied by the move's own
+/// multiplier, which is a different number whenever either figure is not one.
 #[test]
 fn the_move_doubles_the_blow() {
     let mut plain = 0;
@@ -120,7 +126,7 @@ fn the_move_doubles_the_blow() {
     }
     assert_eq!(plain, 10, "**a club of ten is ten**");
     assert_eq!(
-        doubled, 22,
-        "**and the doubling move makes eleven twenty-two**"
+        doubled, 21,
+        "**and the doubling move makes ten twenty-one: doubled first, the move's one added after**"
     );
 }

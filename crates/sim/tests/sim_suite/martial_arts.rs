@@ -540,6 +540,8 @@ fn the_store_answers_which_move_a_striker_makes() {
         temporary: Vec::new(),
         techniques: vec![
             Technique {
+                repeat_min: 1,
+                repeat_max: 1,
                 id: "tec_ordinary".to_owned(),
                 requirement: cdda_sim::martial_arts::Requirement {
                     unarmed_allowed: true,
@@ -554,6 +556,8 @@ fn the_store_answers_which_move_a_striker_makes() {
                 vectors: Vec::new(),
             },
             Technique {
+                repeat_min: 1,
+                repeat_max: 1,
                 id: "tec_critical".to_owned(),
                 requirement: cdda_sim::martial_arts::Requirement {
                     unarmed_allowed: true,
@@ -740,6 +744,8 @@ fn the_swing_asks_the_style_and_leaves_the_move_it_made() {
             id: "style_test".to_owned(),
             temporary: Vec::new(),
             techniques: vec![Technique {
+                repeat_min: 1,
+                repeat_max: 1,
                 id: "tec_always".to_owned(),
                 requirement: Requirement {
                     unarmed_allowed: true,
@@ -815,7 +821,7 @@ fn a_move_s_effects_land_by_their_own_chance() {
     };
 
     // An effect that does not need damage lands on a blow that drew nothing.
-    let landed = apply_move(&mut world, zombie, &move_with(vec![always.clone()]), 0);
+    let landed = apply_move(&mut world, zombie, &move_with(vec![always.clone()]), 0, 1);
     assert_eq!(
         landed,
         vec!["bleed".to_owned()],
@@ -833,12 +839,13 @@ fn a_move_s_effects_land_by_their_own_chance() {
         zombie,
         &move_with(vec![needs_damage.clone()]),
         0,
+        1,
     );
     assert!(
         landed.is_empty(),
         "**an effect that needs damage does not land on a blow that drew none**"
     );
-    let landed = apply_move(&mut world, zombie, &move_with(vec![needs_damage]), 4);
+    let landed = apply_move(&mut world, zombie, &move_with(vec![needs_damage]), 4, 1);
     assert_eq!(
         landed,
         vec!["bleed".to_owned()],
@@ -850,12 +857,12 @@ fn a_move_s_effects_land_by_their_own_chance() {
     // **The comparison is inclusive**: `x_in_y( 50, 100 )` is `rng_float( 0, 1 ) <= 0.5` (`rng.cpp:120-123`), so a roll of exactly a half lands and the refusal starts just above it.
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.51));
     assert!(
-        apply_move(&mut world, zombie, &move_with(vec![half.clone()]), 0).is_empty(),
+        apply_move(&mut world, zombie, &move_with(vec![half.clone()]), 0, 1).is_empty(),
         "**a fifty-in-a-hundred effect refuses a roll of fifty-one**"
     );
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.1));
     assert_eq!(
-        apply_move(&mut world, zombie, &move_with(vec![half]), 0),
+        apply_move(&mut world, zombie, &move_with(vec![half]), 0, 1),
         vec!["bleed".to_owned()],
         "and lands on a roll of ten"
     );
@@ -863,7 +870,7 @@ fn a_move_s_effects_land_by_their_own_chance() {
     // A stun lands on the body as `stunned`, for at least the one turn the reference never goes below.
     let mut stunned = move_with(Vec::new());
     stunned.stun_dur = 3;
-    let landed = apply_move(&mut world, zombie, &stunned, 0);
+    let landed = apply_move(&mut world, zombie, &stunned, 0, 1);
     assert_eq!(
         landed,
         vec!["stunned".to_owned()],
@@ -957,6 +964,8 @@ fn the_move_the_swing_picked_is_the_move_that_lands() {
             id: "style_test".to_owned(),
             temporary: Vec::new(),
             techniques: vec![Technique {
+                repeat_min: 1,
+                repeat_max: 1,
                 id: "tec_stunner".to_owned(),
                 requirement: Requirement {
                     unarmed_allowed: true,
@@ -1520,6 +1529,8 @@ fn the_swing_leaves_the_aim_it_took() {
             id: "style_test".to_owned(),
             temporary: Vec::new(),
             techniques: vec![Technique {
+                repeat_min: 1,
+                repeat_max: 1,
                 id: "tec_aimed".to_owned(),
                 requirement: requirement.clone(),
                 flags: flags.clone(),
@@ -1731,13 +1742,39 @@ fn a_repeating_technique_rolls_its_effects_each_time() {
         stun_dur: 0,
     };
     assert_eq!(
-        apply_move(&mut world, victim, &movement(1, 1), 5).len(),
+        apply_move(&mut world, victim, &movement(1, 1), 5, 1).len(),
         1,
         "one repeat is one landing"
     );
     assert_eq!(
-        apply_move(&mut world, victim, &movement(3, 3), 5).len(),
+        apply_move(&mut world, victim, &movement(3, 3), 5, 3).len(),
         3,
         "**three repeats are three landings, not one tripled chance**"
     );
+}
+
+/// **The move's flat figure is spent once per repeat and its multiplier once.**
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1739-1747`): the unit is multiplied first and the move's flat damage is added `rep` times - `di.add_damage( dt.id, dam, arpen, 1.0f, rep )`.
+/// `( base + flat ) * mult` is a different number whenever either figure is not one, which is why the order is the rule.
+#[test]
+fn a_moves_flat_damage_is_spent_once_per_repeat() {
+    use cdda_sim::martial_arts::damage_after_the_move;
+
+    // No move at all: the blow is its own.
+    assert_eq!(damage_after_the_move(10, 0.0, 1.0, 1), 10);
+    // A flat figure once, and three times when the move repeats three times - the multiplier stays out of it.
+    assert_eq!(damage_after_the_move(10, 5.0, 1.0, 1), 15);
+    assert_eq!(
+        damage_after_the_move(10, 5.0, 1.0, 3),
+        25,
+        "**three repeats are five three times, not five tripled by the multiplier**"
+    );
+    // And a multiplier scales the blow, never the flat figure.
+    assert_eq!(
+        damage_after_the_move(10, 5.0, 2.0, 1),
+        25,
+        "**the multiplier is spent on the blow, not on the move's flat figure**"
+    );
+    assert_eq!(damage_after_the_move(10, 5.0, 2.0, 3), 35);
 }

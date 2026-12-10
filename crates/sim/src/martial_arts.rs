@@ -288,6 +288,10 @@ pub struct Technique {
     pub bonuses: cdda_content::martial_arts::Bonuses,
     /// What it may aim at.
     pub vectors: Vec<Vector>,
+    /// **How few times it may repeat** (`ma_technique::repeat_min`, `martialarts.h:203`).
+    pub repeat_min: i32,
+    /// How many times it may repeat at most (`repeat_max`, `martialarts.h:204`).
+    pub repeat_max: i32,
 }
 
 /// One aim a move may take, as the fight reads it.
@@ -1450,6 +1454,8 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     down_dur: technique.down_dur,
                     stun_dur: technique.stun_dur,
                 },
+                repeat_min: technique.repeat_min,
+                repeat_max: technique.repeat_max,
                 flags: TechniqueFlags {
                     weighting: technique.weighting,
                     dummy: technique.dummy,
@@ -1491,11 +1497,65 @@ pub fn learn_style(
     true
 }
 
+/// **One damage type of a blow after the move has had it**: the multiplier once, the flat figure once per repeat.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1739-1747`): `di.mult_type_damage( mult, dt.id )` scales the unit, and then `di.add_damage( dt.id, dam, arpen, 1.0f, rep )` adds the
+/// move's flat figure **`rep` times**. The order matters: `( base + flat ) * mult` would both multiply the flat figure by the multiplier and spend it once, which is a different number whenever
+/// either is not one.
+#[must_use]
+pub fn damage_after_the_move(base: i32, flat: f64, mult: f64, repeats: i32) -> i32 {
+    let flat = flat * f64::from(repeats.max(0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the unit in a float and the blow truncates to whole points"
+    )]
+    let whole = (f64::from(base) * mult + flat) as i32;
+    whole
+}
+
+/// **How many times the move being struck this turn repeats**, drawn once and read by both halves.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1736`) draws `rng( repeat_min, repeat_max )` **once** and then uses that one number for the damage (`di.add_damage( ..., rep )`,
+/// `:1745`) and for the effects (`for( int i = 0; i < rep; i++ )`, `:1759`). Two draws would be a second source of truth for one die, and a replayed seed would see them disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, bevy_ecs::prelude::Component)]
+pub struct MoveRepeats(pub i32);
+
+/// **Draws how many times a move repeats**, from the technique's own bounds and the store's dice.
+///
+/// Reference: `melee.cpp:1736`. A body with no such move, or a world with no dice, answers the lower bound - which is `repeat_min`, one by default.
+pub fn draw_the_repeats(
+    world: &mut bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    move_id: &str,
+) -> i32 {
+    let Some(practising) = world.get::<Practising>(creature) else {
+        return 1;
+    };
+    let Some(technique) = practising
+        .style
+        .techniques
+        .iter()
+        .find(|one| one.id == move_id)
+    else {
+        return 1;
+    };
+    let (low, high) = (technique.repeat_min.max(1), technique.repeat_max);
+    match crate::singletons::take_rolls(world) {
+        Some(mut dice) => {
+            let drawn = dice.rng(low, high.max(low));
+            crate::singletons::put_rolls(world, dice);
+            drawn
+        }
+        None => low,
+    }
+}
+
 /// The move a striker made on its last blow, or nothing when it made the plain one.
 ///
 /// Reference: `Character::melee_attack` carries the chosen technique with the blow it applies to (`melee.cpp:754`). The port's blow is a function rather than a struct, so the choice is **left on the
 /// striker** where a turn, a test or a UI can read it - the same reason every other answer in this port is a component rather than a return value nobody keeps.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Component)]
+
 pub struct LastMove(pub Option<String>);
 
 /// One effect a move may leave on the body it lands on.
@@ -1546,14 +1606,13 @@ pub fn apply_move(
     target: bevy_ecs::prelude::Entity,
     movement: &AppliedMove,
     damage_dealt: i32,
+    repeats: i32,
 ) -> Vec<String> {
     let mut landed = Vec::new();
     let mut rolls = crate::singletons::take_rolls(world);
-    // Reference: `int rep = rng( technique.repeat_min, technique.repeat_max )` (`melee.cpp:1736`), drawn **once** per technique and before any effect rolls - so a replayed seed sees the
-    // repeat count first, and a move that repeats three times rolls its effects three separate times rather than once with a tripled chance.
-    let rep = rolls.as_mut().map_or(movement.repeat_min, |dice| {
-        dice.rng(movement.repeat_min, movement.repeat_max)
-    });
+    // **The count is passed in, not drawn here**: `perform_technique` draws it once (`melee.cpp:1736`) and spends the same number on the damage and on the effects, so the strike draws it and
+    // both halves read that one answer ([`MoveRepeats`]). A move that repeats three times rolls its effects three separate times rather than once with a tripled chance.
+    let rep = repeats.max(0);
     for _repeat in 0..rep {
         for effect in &movement.effects {
             if damage_dealt == 0 && effect.on_damage {
