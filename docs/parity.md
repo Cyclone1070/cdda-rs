@@ -29529,3 +29529,26 @@ name in the report: it is `"Anatomy"` now, since `"Body"` was already `Needs`.
 | types for a part's health | `PartHealth`, `BodyPart`, `BodyHealth` | `BodyPart` |
 
 Five tests fewer, and every behaviour they covered is still covered: the five files were rewritten against the one body rather than deleted.
+
+## A wound is the part's lost hit points (round 273)
+
+The third record of the same number, found by looking for the second: `creature::Wounds` is a map of **lost** hit points per part, kept beside a body that now stores **current** hit points per part, with
+`hp_max - hp_cur` in between. The reference has one member, `bodypart::hp_cur`.
+
+`wound` and `wound_on` now answer from the body when the creature has one, and fall back to the map **only when it has no body at all** - which is the one case a map is the right shape for, and is the same
+"absent is not empty" rule the `Body` component itself follows.
+
+| call | the creature has a body | it has none |
+| --- | --- | --- |
+| `wound(entity, part, 10)` | `hp_cur` drops by ten, clamped at what is there | the map gains ten |
+| `wound_on(entity, part)` | `hp_max - hp_cur` | the map's entry |
+
+Reading the map first - which is what the code did - answers **zero** for a body that has taken ten.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,755 | 3,757 |
+| records of a part's damage | **two** (`hp_cur` and `Wounds`) | one, with the map as a bodiless fallback |
+
+**The consumer that made this matter is the limb-score rule** (`creature.rs:4642`), which was computing `base_hp - wound` from the map while the body held the same figure the other way round - so a garment's
+encumbrance and a limb's block score were reading a number nothing else updated.

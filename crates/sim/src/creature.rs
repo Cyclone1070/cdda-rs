@@ -2597,6 +2597,14 @@ pub struct Wounds(pub std::collections::BTreeMap<String, i32>);
 /// What a creature's part has taken so far.
 #[must_use]
 pub fn wound_on(world: &World, entity: Entity, part: &str) -> i32 {
+    // **The body's part answers first**, because `hp_max - hp_cur` is what a wound is; the map is only what a bodiless creature has.
+    if let Some(lost) = world
+        .get::<Body>(entity)
+        .and_then(|body| body.part(part))
+        .map(|found| (found.hp_max - found.hp_cur).max(0))
+    {
+        return lost;
+    }
     world
         .get::<Wounds>(entity)
         .and_then(|wounds| wounds.0.get(part).copied())
@@ -2609,6 +2617,20 @@ pub fn wound_on(world: &World, entity: Entity, part: &str) -> i32 {
 /// rolls no part - a creature with no body, or one whose parts the rule refused - is still damage, so it is counted
 /// against nothing rather than silently dropped from the world's books.
 pub fn wound(world: &mut World, entity: Entity, part: &str, damage: i32) {
+    // **On the part, when there is a part**: `mod_part_hp_cur( bp, -damage )` is the reference's line, and the map beside it would be the same number twice.
+    if world
+        .get::<Body>(entity)
+        .is_some_and(|body| body.part(part).is_some())
+    {
+        if let Some(mut body) = world.entity_mut(entity).take::<Body>() {
+            if let Some(found) = body.part_mut(part) {
+                let (left, _) = crate::body::part_health::damage_part(found.hp_cur, damage);
+                found.hp_cur = left;
+            }
+            world.entity_mut(entity).insert(body);
+        }
+        return;
+    }
     if let Some(mut wounds) = world.get_mut::<Wounds>(entity) {
         *wounds.0.entry(part.to_owned()).or_insert(0) += damage;
     } else {

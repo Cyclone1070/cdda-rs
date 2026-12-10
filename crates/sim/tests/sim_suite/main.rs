@@ -325,6 +325,7 @@ mod wield;
 mod wind_reach;
 mod worn_armour;
 mod worn_buffs;
+mod wound_record;
 mod wounds;
 mod zones;
 
