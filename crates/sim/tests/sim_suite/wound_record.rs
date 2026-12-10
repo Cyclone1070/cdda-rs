@@ -59,3 +59,47 @@ fn a_bodiless_creature_keeps_a_map() {
     assert_eq!(cdda_sim::creature::wound_on(&world, it, "torso"), 7);
     assert!(world.get::<cdda_sim::creature::Wounds>(it).is_some());
 }
+
+/// **A creature's life is the sum of its parts**, or its pool when it has no body.
+///
+/// Reference: `Creature::get_hp` adds every part's `hp_cur` around `get_hp( NULL_ID )` (`creature.cpp:3056`), and `get_hp_max` adds the maxima (`:3073`). A monster's pool is that same question answered by the
+/// one member it has instead of a body - which is why the readout is one function and not two rule sites.
+#[test]
+fn the_life_left_is_the_sum_of_the_parts() {
+    let mut world = a_world();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    world.entity_mut(me).insert(cdda_sim::creature::Body {
+        parts: vec![
+            cdda_sim::hit_location::BodyPart {
+                id: "arm_l".to_owned(),
+                name: "arm_l".to_owned(),
+                hp_cur: 30,
+                hp_max: 60,
+                ..cdda_sim::hit_location::BodyPart::default()
+            },
+            cdda_sim::hit_location::BodyPart {
+                id: "arm_r".to_owned(),
+                name: "arm_r".to_owned(),
+                hp_cur: 10,
+                hp_max: 20,
+                ..cdda_sim::hit_location::BodyPart::default()
+            },
+        ],
+    });
+    assert_eq!(
+        cdda_sim::creature::hp_of(&world, me),
+        Some(40),
+        "**thirty and ten**"
+    );
+    assert_eq!(
+        cdda_sim::creature::hp_total_of(&world, me),
+        Some(80),
+        "**sixty and twenty**"
+    );
+    let bodiless = world.spawn_empty().id();
+    world
+        .entity_mut(bodiless)
+        .insert(cdda_sim::creature::Health { hp: 70, max_hp: 90 });
+    assert_eq!(cdda_sim::creature::hp_of(&world, bodiless), Some(70));
+    assert_eq!(cdda_sim::creature::hp_total_of(&world, bodiless), Some(90));
+}

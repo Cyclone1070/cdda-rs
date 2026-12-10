@@ -29660,3 +29660,28 @@ creature with a body; it fixed the monster cases and left the character ones, wh
 
 **The rule stands and the work is not lost.** What is committed is the revert, so `main` keeps a character that can still die by its pool until the round that moves both the damage and the death test to the body together. The lesson is the
 one from round 276 in a louder form: **a record cannot be retired by a guard alone - every reader of it has to move in the same round.**
+
+## A creature's life is the sum of its parts (round 279)
+
+The revert's lesson, applied in the right order: **migrate the readers before changing the writer.**
+
+`creature::hp_of` and `creature::hp_total_of` are the reference's own readout - `Creature::get_hp` adds every part's `hp_cur` (`creature.cpp:3056`) and `get_hp_max` adds the maxima (`:3073`) - with the pool as the answer
+for a creature that has no body. One function per question, and a monster's `hp` is the same question answered by the one member it has.
+
+The name matters: the port already answers `hp_max_of` for a **different** rule, `Character::get_max_hp` (`character.cpp:5290`), which raises one figure through the enchantments. The reference separates them too, so the total
+is `hp_total_of` and the ceiling keeps its name - a collision I walked into and had to back out of within the round.
+
+| question | a creature with a body | one without |
+| --- | --- | --- |
+| `hp_of` | the sum of `hp_cur` | its pool |
+| `hp_total_of` | the sum of `hp_max` | its pool's maximum |
+
+Breaking the sum into "the first part" answers thirty for a body that is forty, which is what the test says.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,764 | 3,765 |
+| readouts of a creature's life | `health_of` (the pool) | **the sum, or the pool when there is no body** |
+
+**Nothing consumes it yet, and that is deliberate.** The 29 tests that read a character's damage through `health_of` can now be moved to `hp_of` **without** touching the damage path: the sum already falls when a part is wounded, and
+the trap suite already wounds parts. Once they read the body, the guard that leaves `Health` alone for a character lands without a single test changing - which is the round after this one.

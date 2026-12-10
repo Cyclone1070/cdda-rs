@@ -2654,6 +2654,29 @@ pub fn wound(world: &mut World, entity: Entity, part: &str, damage: i32) {
     }
 }
 
+/// **How much life a creature has left**: the sum of its parts (`Creature::get_hp`, `creature.cpp:3056`) when it has a body, and its pool when it has none.
+///
+/// Reference: `get_hp()` adds every part's `hp_cur` around `get_hp( NULL_ID )`, and the pool a `monster` keeps is that same question answered by the one member it has instead of a body.
+#[must_use]
+pub fn hp_of(world: &World, entity: Entity) -> Option<i32> {
+    if let Some(body) = world.get::<Body>(entity) {
+        return Some(body.parts.iter().map(|part| part.hp_cur).sum());
+    }
+    health_of(world, entity)
+}
+
+/// **How much life a creature had to begin with**: the sum of its parts' maxima (`Creature::get_hp_max`, `creature.cpp:3073`), or its pool when it has no body.
+///
+/// It is `hp_total_of` and not `hp_max_of` because the port already answers `hp_max_of` for a **different** rule - `Character::get_max_hp`, which is one figure with the enchantments applied (`character.cpp:5290`).
+/// The reference separates them too: `get_hp_max` adds the parts up, `get_max_hp` raises a threshold.
+#[must_use]
+pub fn hp_total_of(world: &World, entity: Entity) -> Option<i32> {
+    if let Some(body) = world.get::<Body>(entity) {
+        return Some(body.parts.iter().map(|part| part.hp_max).sum());
+    }
+    world.get::<Health>(entity).map(|health| health.max_hp)
+}
+
 /// **Gives a part some of its hit points back**, answering how many it actually regained.
 ///
 /// Reference: `talk_function::give_aid`'s `set_part_hp_cur( bp, get_part_hp_cur( bp ) + healed )` (`npctalk_funcs.cpp:712-733`), whose ceiling is the part's own maximum. The body answers first, and the
