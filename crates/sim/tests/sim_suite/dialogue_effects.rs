@@ -4635,6 +4635,8 @@ fn the_aid_reaches_the_companions_who_are_close_enough() {
     let part = |name: &str| cdda_sim::hit_location::BodyPart {
         id: name.to_owned(),
         name: name.to_owned(),
+        hp_cur: 60,
+        hp_max: 60,
         ..cdda_sim::hit_location::BodyPart::default()
     };
     let mut wounded_companion = |name: &str, at: (i32, i32, i32)| {

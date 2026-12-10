@@ -29620,3 +29620,9 @@ default zero hit points is a part that is already dead.
 | tests | 3,762 | 3,763 |
 | body parts a fixture builds without an id | **23** | 0 |
 | fixtures that wound a map the rules no longer read | 3 in `crafting` | 0 |
+
+**Two more of the same class, found by the gate (round 276).** `dialogue_effects::the_aid_reaches_the_companions_who_are_close_enough` and `trap_spring::a_goo_puddle_slimes_and_eats` failed once their bodies became findable: a
+part built with `hp_cur: 0, hp_max: 0` is a part with **no hit points to lose**, so a heal of ten and an acid burn of five both came out zero.
+
+That is the second invariant the sweep exposed and the ledger does not yet state: **a part a fixture builds for a body needs hit points as well as an id**. The 24 fixtures that carry `base_hp` now carry `hp_cur` and `hp_max` beside
+it; the rule itself is the next round's, because writing it means deciding what `base_hp` means to a fixture that only ever wanted geometry.

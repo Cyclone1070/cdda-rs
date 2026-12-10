@@ -703,6 +703,8 @@ fn a_part(name: &str, kind: &str) -> cdda_sim::hit_location::BodyPart {
         hit_size: 1.0,
         hit_difficulty: 1.0,
         primary_limb_type: Some(kind.to_owned()),
+        hp_cur: 20,
+        hp_max: 20,
         ..cdda_sim::hit_location::BodyPart::default()
     }
 }
