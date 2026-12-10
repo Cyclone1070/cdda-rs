@@ -30072,3 +30072,21 @@ The port charges the plain cost **before** the blow because the move is not chos
 
 **Named gap:** `down_dur` and `stun_dur` were already inside the repeat loop, so a repeated move knocks down and stuns once per repeat - that half was right. The reference's `throw_resist` and its
 three extra bash damage on a knock-down (`melee.cpp:1770-1776`) are not modelled, and remain named.
+
+## Two things `perform_technique` cannot have yet, and why (round 298)
+
+The last two legs of the function the previous rounds finished are not portable as the reference states them, and this round writes down what the reference and the port actually say rather than coding around it.
+
+| Leg | What the reference says | What stops it here |
+| --- | --- | --- |
+| `if( technique.needs_ammo )` (`melee.cpp:1779-1786`) | spend one round of the wielded weapon's ammo, then make a `Crack!` at the ammo's loudness | the port wields a **kind**, not an item: `Wielding( ItemTypeId )`. With two identical guns carried, *which* one fires a round is unanswerable. Spending a charge by kind would take it off whichever stack the query found first, which is a second answer to a question the reference answers exactly |
+| `if( t.get_throw_resist() == 0 )` (`melee.cpp:1770-1772`) | a throw-resisting creature is not knocked down | **the guard never fires in this baseline**: `Creature::throw_resist` is set to `0` in the constructor (`creature.cpp:368`) and nothing in the pin ever sets it again - `get_throw_resist` returns the field and `set_throw_resist`/`mod_stat` have no callers. The port's knockdown therefore already matches |
+
+So one is blocked on a component that names a thing instead of a type, and the other is a rule whose condition is constant in the pinned data. Encoding either would be inventing behaviour: the first would spend the wrong stack, the second would add a branch that can never be taken.
+
+**The debt this records:** `Wielding` should be an `Entity`, so that a wielded thing is the thing and not every thing of its kind. That is a refactor across every reader of `Wielding`, and it is the next structural unit rather than a line in a technique.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,779 | 3,779 (a record, not a rule) |
+| `perform_technique` | three legs ported | three legs ported, **the other two named with their blockers** |
