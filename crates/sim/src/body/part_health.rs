@@ -31,3 +31,22 @@ pub fn prevent_death(parts: &mut [PartHealth]) -> usize {
     }
     raised
 }
+
+/// **A blow takes what the part has and no more.**
+///
+/// Reference: `const int dam_to_bodypart = std::min( dam, get_part_hp_cur( part_to_damage ) )` (`character.cpp:8301`). The answer is `( hit points left, damage taken )`, and the clamp is what makes
+/// [`is_limb_broken`]'s `== 0` correct: a blow can leave a part at exactly zero and never below it.
+#[must_use]
+pub fn damage_part(hp_cur: i32, damage: i32) -> (i32, i32) {
+    let taken = damage.min(hp_cur).max(0);
+    (hp_cur - taken, taken)
+}
+
+/// **A broken limb is one at exactly zero.**
+///
+/// Reference: `Character::is_limb_broken` (`character.cpp:2258-2261`) is `get_part_hp_cur( limb ) == 0`, which is **not** the `<= 0` its neighbours in `set_part_hp_cur` and `prevent_death` use. The
+/// asymmetry is the reference's own and the port keeps it: a part driven below zero by something other than a blow reads as unbroken here and as dying there.
+#[must_use]
+pub fn is_limb_broken(hp_cur: i32) -> bool {
+    hp_cur == 0
+}

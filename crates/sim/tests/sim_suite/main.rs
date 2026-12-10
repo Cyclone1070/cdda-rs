@@ -219,6 +219,7 @@ mod numbers;
 mod overmap_forest;
 mod overmap_generation;
 mod overmap_reveal;
+mod part_damage;
 mod pathfinding;
 mod per_turn;
 mod pickup;

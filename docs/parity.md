@@ -29174,3 +29174,23 @@ minus ten unmended and the test catches it; the reference clamps nothing on the 
 
 **Declared:** the dialogue effect's own binding, `npc::prevent_death`'s `marked_for_death` and `prevent_death_reminder`, and `cached_dead_state` - the port asks whether a body is dead when it needs
 to know rather than caching the answer.
+
+## A blow on a limb (round 257)
+
+`Character::deal_damage` (`character.cpp:8299-8303`) takes `dam_to_bodypart = std::min( dam, get_part_hp_cur( part_to_damage ) )`, and that clamp is **why `is_limb_broken`'s `== 0` is
+correct**: a blow can leave a part at exactly zero and never below it. `part_health::damage_part` answers `( hit points left, damage taken )`, and dropping the clamp answers `(-10, 20)` where `(0, 10)` is
+owed.
+
+**The reference uses two different comparisons for whether a limb is broken, and the port keeps both**: `is_limb_broken` asks `== 0` (`character.cpp:2258-2261`), while `set_part_hp_cur`'s cache
+invalidation and `prevent_death` ask `<= 0`. A part driven below zero by anything other than a blow - data, a debug command, a heal that subtracts too much - reads as **unbroken** to one rule and as
+**dying** to the other. Tidying that into one comparison would be a behaviour change, so it stays, and there is a test on each half.
+
+**A rule I could not port honestly, and did not fake.** The blow lands on `hurt->main_part` rather than on the part that was hit, but the port does not load `body_parts.json`'s `main_part` links. I
+first wrote a helper that checked the mapping by comparing two strings the caller had already decided were equal - a test that cannot fail, dressed as a rule. It is gone; the main-part projection is
+**declared** until the body-part table is loaded.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,722 | 3,725 |
+| part damage | **absent** | the clamp, and the broken test that depends on it |
+| the main-part projection | - | **declared**: needs `body_parts.json`'s `main_part` |
