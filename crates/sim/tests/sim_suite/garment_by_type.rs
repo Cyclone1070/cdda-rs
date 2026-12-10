@@ -154,6 +154,8 @@ fn a_cut_blow_meets_the_garments_cut_figure() {
                 hit_difficulty: 1.0,
                 upper: false,
                 lower: false,
+                hp_cur: 60,
+                hp_max: 60,
                 ..Default::default()
             }],
         });
@@ -171,7 +173,7 @@ fn a_cut_blow_meets_the_garments_cut_figure() {
         cdda_sim::creature::set_goal(&mut world, striker, (1, 0, 0));
         cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::new(4));
         cdda_sim::turn::run_turn(&mut world);
-        100 - cdda_sim::creature::health_of(&world, wearer).expect("still alive")
+        60 - cdda_sim::creature::hp_of(&world, wearer).expect("still alive")
     }
 
     // Ten of cutting and one die of one face, and **the die lands as bash** (`monster_melee_damage` adds the dice to the blunt part, `melee.cpp:2143-2146`). So the blow is

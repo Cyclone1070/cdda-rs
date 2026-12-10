@@ -14,7 +14,9 @@
 
 use bevy_ecs::prelude::*;
 use cdda_content::spells::Scaling;
-use cdda_sim::creature::{Body, Garment, WornBy, dress, health_of, set_health, spawn_creature};
+use cdda_sim::creature::{
+    Body, Garment, WornBy, dress, health_of, hp_of, set_health, spawn_creature,
+};
 use cdda_sim::hit_location::BodyPart;
 use cdda_sim::spawn_monster;
 use cdda_sim::spellcasting::{Cast, cast_at, cast_attack, lands_on};
@@ -28,6 +30,8 @@ fn torso_only() -> Body {
             hit_difficulty: 1.0,
             upper: false,
             lower: false,
+            hp_cur: 80,
+            hp_max: 80,
             ..Default::default()
         }],
     }
@@ -87,11 +91,7 @@ fn a_taser_at_arm_s_length_takes_fifteen_off_a_bare_torso() {
         },
         "fifteen electric damage, nothing in the way"
     );
-    assert_eq!(
-        health_of(&world, victim),
-        Some(65),
-        "and the health says so"
-    );
+    assert_eq!(hp_of(&world, victim), Some(65), "and the health says so");
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn a_vest_stops_five_of_it() {
         },
         "five points of armour off fifteen"
     );
-    assert_eq!(health_of(&world, victim), Some(70));
+    assert_eq!(hp_of(&world, victim), Some(70));
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn a_taser_further_than_its_range_does_nothing() {
     let (mut world, victim) = world_with_victim((3, 0));
     let cast = cast_attack(&mut world, (0, 0, 0), &taser(), 0, victim, 0.0);
     assert_eq!(cast, Cast::OutOfRange, "one square of reach is one square");
-    assert_eq!(health_of(&world, victim), Some(80), "and it is untouched");
+    assert_eq!(hp_of(&world, victim), Some(80), "and it is untouched");
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn a_spell_that_is_not_an_attack_is_not_cast_by_this_rule() {
         Cast::NotAnAttack,
         "summoning is a different effect and a different rule"
     );
-    assert_eq!(health_of(&world, victim), Some(80));
+    assert_eq!(hp_of(&world, victim), Some(80));
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn a_spell_whose_damage_is_an_expression_does_nothing_rather_than_guessing() {
         Cast::NothingToHit,
         "the loader refused to read a number, so the cast has none to use"
     );
-    assert_eq!(health_of(&world, victim), Some(80), "and nothing happened");
+    assert_eq!(hp_of(&world, victim), Some(80), "and nothing happened");
 }
 
 #[test]
@@ -274,7 +274,6 @@ fn a_vest_that_stops_blow_after_blow_comes_apart_and_then_the_flesh_does() {
         ))
         .id();
     dress(&mut world);
-    set_health(&mut world, victim, 1_000);
 
     // The first four casts each damage the vest; the wearer takes ten apiece either way.
     for cast in 1..=4 {
@@ -288,7 +287,8 @@ fn a_vest_that_stops_blow_after_blow_comes_apart_and_then_the_flesh_does() {
             "cast {cast} still meets five points of armour"
         );
     }
-    assert_eq!(health_of(&world, victim), Some(960));
+    // **Four casts of ten off an eighty-point torso**: the wearer's life is its parts now, so the figure is the body's, not a pool's.
+    assert_eq!(hp_of(&world, victim), Some(40));
 
     // And the fifth ruins it.
     let landed = cast_attack(&mut world, (0, 0, 0), &taser(), 0, victim, 0.0);

@@ -461,6 +461,8 @@ fn an_attack_spell_hits_everything_its_blast_reaches() {
                 hit_difficulty: 1.0,
                 upper: false,
                 lower: false,
+                hp_cur: 100,
+                hp_max: 100,
                 ..Default::default()
             }],
         });
@@ -477,11 +479,7 @@ fn an_attack_spell_hits_everything_its_blast_reaches() {
     let outcome = spell_effects::apply(&mut world, caster, &spell, 0, (0, 0, 0));
     assert_eq!(outcome, Effective::Done, "the neighbour was hit");
 
-    let hurt = |world: &World, who: Entity| {
-        world
-            .get::<cdda_sim::creature::Health>(who)
-            .map_or(100, |health| health.hp)
-    };
+    let hurt = |world: &World, who: Entity| cdda_sim::creature::hp_of(world, who).unwrap_or(100);
     assert!(hurt(&world, near) < 100, "the neighbour lost health");
     assert_eq!(
         hurt(&world, far),

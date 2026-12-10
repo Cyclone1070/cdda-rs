@@ -9,7 +9,7 @@
 use bevy_ecs::prelude::*;
 use cdda_content::spells::Spell;
 
-use crate::creature::{Body, armour_on, hurt};
+use crate::creature::{Body, armour_on};
 use crate::through_armour;
 
 /// What a caster's body does to a spell's price: how much its hands encumber it, and whether an enchantment has made the
@@ -358,7 +358,8 @@ pub fn damage_one(
     let dealt = through_armour(arrived, armour);
     #[allow(clippy::cast_precision_loss)]
     let as_float = dealt as f32;
-    hurt(world, target, as_float);
+    // **A spell that picked a part hurts that part**: the reference's spell effect calls `deal_damage( bp, ... )` with the part it chose, so a character spends the part and a monster its pool.
+    crate::creature::hurt_on(world, target, &part, as_float, None);
     Cast::Hit { part, dealt }
 }
 
