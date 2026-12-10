@@ -29389,3 +29389,8 @@ Replacing the birth with an empty body fails the test that asks a spawned creatu
 | an empty world | - | a body with no parts, and no panic |
 
 **This is the first point where a real creature holds the health rules.** A player made by `spawn_creature` can now be wounded, mended and pulled back from death without any system adding a body first.
+
+**The QA surface named the new component before I did (round 266).** `inspect_names::every_component_a_creature_carries_has_a_name` failed in the full run: a spawned creature carries `BodyHealth`, and the
+inspection report printed `?` for it. That is the QA surface from step 2 of the objective doing its job on step 3's code - a new component is invisible to `inspect` until it is named, and the test says so.
+The fix is one line in the map (`"BodyHealth" => crate::body::part_health::BodyHealth`), and it is the sort of thing the focused loop cannot see for the same reason the architecture gate cannot: the run filters by
+test name.

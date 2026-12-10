@@ -54,6 +54,7 @@ named_components! {
     "Goal" => crate::creature::Goal,
     "Wander" => crate::creature::Wander,
     "HeardSound" => crate::hearing::HeardSound,
+    "BodyHealth" => crate::body::part_health::BodyHealth,
     "Mending" => crate::regeneration::Mending,
     "WeakPoints" => crate::weakpoints::WeakPoints,
     "Dexterity" => crate::creature::Dexterity,
