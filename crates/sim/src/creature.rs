@@ -4372,7 +4372,15 @@ pub fn swing_what_the_character_holds(
         });
         world.entity_mut(holder).insert((
             crate::martial_arts::LastMove(chosen),
-            crate::martial_arts_vectors::LastAim(aim),
+            crate::martial_arts_vectors::LastAim {
+                contact: aim.as_deref().and_then(|chosen| {
+                    vectors
+                        .iter()
+                        .find(|vector| vector.id == chosen)
+                        .and_then(|vector| vector.contact.first().cloned())
+                }),
+                aim,
+            },
             crate::martial_arts::MoveRepeats(repeats),
         ));
     }

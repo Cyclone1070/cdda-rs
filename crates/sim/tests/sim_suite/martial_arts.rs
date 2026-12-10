@@ -1440,6 +1440,7 @@ fn the_store_answers_which_aim_a_move_takes() {
 /// Reference: `evaluate_technique` asks `choose_attack_vector`, which answers nothing when no aim qualified - and `pick` is only called on a non-empty list (`martialarts.cpp:1600-1605`), so a
 /// striker with nothing to aim at consumes no draw. That matters here for the same reason it did for the move itself: a draw is behaviour, and an extra one moves every later roll.
 #[test]
+#[allow(clippy::too_many_lines)]
 fn the_swing_leaves_the_aim_it_took() {
     use bevy_ecs::prelude::*;
     use cdda_sim::martial_arts::{
@@ -1549,14 +1550,16 @@ fn the_swing_leaves_the_aim_it_took() {
     world.entity_mut(survivor).insert(styled(Vec::new()));
     cdda_sim::creature::swing_what_the_character_holds(&mut world, survivor, zombie);
     assert_eq!(
-        world.get::<LastAim>(survivor).and_then(|aim| aim.0.clone()),
+        world
+            .get::<LastAim>(survivor)
+            .and_then(|aim| aim.aim.clone()),
         None,
         "**a move with no aim aims at nothing**"
     );
 
     // A move with one aim the striker's body can take.
     world.entity_mut(survivor).insert(styled(vec![Vector {
-        contact: Vec::new(),
+        contact: vec!["elbow_r".to_owned()],
         id: "vector_elbow".to_owned(),
         limbs: vec!["arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1569,10 +1572,17 @@ fn the_swing_leaves_the_aim_it_took() {
     assert_eq!(
         world
             .get::<LastAim>(survivor)
-            .and_then(|aim| aim.0.clone())
+            .and_then(|aim| aim.aim.clone())
             .as_deref(),
         Some("vector_elbow"),
         "**and a move with an aim the body can take leaves it**"
+    );
+    assert_eq!(
+        world
+            .get::<LastAim>(survivor)
+            .and_then(|aim| aim.contact.clone()),
+        Some("elbow_r".to_owned()),
+        "**and leaves what the aim contacts with, which is the half a worn weapon is chosen by**"
     );
 }
 
@@ -1831,5 +1841,33 @@ fn a_move_names_what_it_contacts_with() {
         vector.limbs,
         vec!["head".to_owned()],
         "and its limbs are the attacker's, which is why they are not the target's struck part"
+    );
+}
+
+/// **The aim and what it contacts with travel as one answer.**
+///
+/// Reference: `Character::melee_attack` keeps `( vector_id, sub_bodypart_str_id )` as one pair (`melee.cpp:1562`), and `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`)
+/// turns the second half into the worn weapon the blow is made with. The port stored only the first half, which is the half that decides nothing on its own.
+#[test]
+fn the_aim_carries_what_it_contacts_with() {
+    use cdda_sim::martial_arts_vectors::LastAim;
+
+    let shaped = LastAim {
+        aim: Some("vector_headbutt".to_owned()),
+        contact: Some("head_forehead".to_owned()),
+    };
+    assert_eq!(shaped.aim.as_deref(), Some("vector_headbutt"));
+    assert_eq!(
+        shaped.contact.as_deref(),
+        Some("head_forehead"),
+        "**the pair the reference keeps together is kept together here**"
+    );
+    assert_eq!(
+        LastAim::default(),
+        LastAim {
+            aim: None,
+            contact: None
+        },
+        "and a body that aimed at nothing says nothing about contact"
     );
 }

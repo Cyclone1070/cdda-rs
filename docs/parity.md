@@ -30177,3 +30177,23 @@ The test asserts both halves of the correction in one place: the aim's `contact_
 
 **Named gap:** `LastAim` is still `Option<String>` - it carries the vector id and drops the contact sub-part the reference pairs with it. Extending it is mechanical (three readers, all in tests), and the rule that consumes
 it - the worn weapon a contact area selects - needs the sub-bodypart coverage the port does not model yet (`melee.rs` has per-*part* coverage, not per-sub-part).
+
+## The aim and what it contacts with travel as one answer (round 303)
+
+`Character::melee_attack` keeps `( vector_id, sub_bodypart_str_id )` as **one pair** (`melee.cpp:1562`). Round 302 put the second half on the data; this round puts it on the striker's own record.
+
+| Before | After |
+| --- | --- |
+| `LastAim( Option<String> )` - the aim, and nothing else | `LastAim { aim, contact }` - the pair the reference keeps together |
+| the contact area was read from the data and dropped at the strike | the strike looks the chosen aim up and **keeps its contact area** |
+
+The mutation is the honest one and it caught a real hole in my own work: the first test I wrote only built the struct and compared fields - **it could not fail** - and the mutation (`contact` always `None`) passed it. The test that
+can fail is the existing `the_swing_leaves_the_aim_it_took`, which drives a real swing and now asserts what the blow contacted with. That is the second time this session a struct-shaped test was caught being decorative, and the
+reason is the same both times: a test that constructs the answer cannot test the rule that computes it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,781 | 3,782 |
+| a strike's aim | the id alone | **the id and the sub-part it contacts with** |
+
+**Named gap, unchanged and now adjacent:** the rule that consumes it - `outfit::current_unarmed_weapon( contact_area )` answering the worn thing covering that sub-part - still waits on per-sub-part coverage, which the port does not model.

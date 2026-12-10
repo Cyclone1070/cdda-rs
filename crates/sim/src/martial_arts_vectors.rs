@@ -174,7 +174,13 @@ fn limbs_healthy_enough(
 /// Reference: the aim travels with the blow in the reference's `attack` struct (`melee.cpp:754-760`). The port leaves it on the striker for the same reason it leaves the move there: the blow is a
 /// function, so the answer needs somewhere a turn, a test or a UI can read it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, bevy_ecs::component::Component)]
-pub struct LastAim(pub Option<String>);
+pub struct LastAim {
+    /// The aim that was chosen, or nothing when none qualified.
+    pub aim: Option<String>,
+    /// **What the strike contacts with**, from that aim's `contact_area` (`martialarts.cpp:106`) - the sub-bodypart a worn weapon would have to cover (`character_attire.cpp:2203-2207`).
+    /// The reference keeps it in the same pair as the aim (`melee.cpp:1562`), so it travels here beside it rather than being looked up again later.
+    pub contact: Option<String>,
+}
 
 /// The aim this striker takes for these aims, drawing from the store's own dice **only when something qualified**.
 ///
