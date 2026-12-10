@@ -30394,3 +30394,33 @@ Round 311 tested `damage_from_what_the_contact_touches` and left it uncalled. Th
 
 That last row is the point of the entry. Three rounds ago a rule was withdrawn for exactly this reason and the withdrawal was right; this round the wiring is kept because it is three lines behind an existing flag, and the gap is written where the next reader
 will find it rather than hidden behind a green suite.
+
+## The helmet is multiplied with the blow, and the rule that stops one-unit rounds (round 313)
+
+Round 312 wired the worn piece into the blow and admitted no test would catch its removal. This round builds the fixture it needed and closes the gap - and pays **one** gate for it plus the process change below.
+
+| The fixture had to say | How |
+| --- | --- |
+| the striker has a limb the aim can name | a `head` part with hit points, matching `vector.limbs` by id |
+| the move names a contact area and allows armour | the style's technique carries a `Vector` with `contact: ["head_forehead"]`, `armor_bonus: true` |
+| something worn covers it | a `helmet` kind with six bash, an armour portion covering `head_forehead` at `OUTER`, and a `WornBy` link |
+
+**The number is the proof.** A club of ten in a helmet of six, under a move that doubles and adds one, lands **33** - `( 10 + 6 ) * 2 + 1`. Two mutations say what each wrong answer would be: dropping the helmet gives **21** (`10 * 2 + 1`), and moving the addition after the multiplier gives **27** (`( 10 * 2 ) + 1 + 6`).
+Three distinct numbers, so the test cannot pass for the wrong reason.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,788 | 3,789 |
+| round 312's gap | wired, untested | **wired, and two mutations fail it** |
+
+### The process change, and why it is in `AGENTS.md`
+
+Measured over the 2026-12-10 session: **22 commits, +15 tests, ~12 rules in four hours**, with the full gate at a median **305 s** inside an **11 min** round - so about **45 % of the cycle was waiting**, and one small unit per push was the cause. Two rules now live beside
+"one question per round":
+
+| Rule | What it changes |
+| --- | --- |
+| **Batch to the gate, not to the thought** | settle two or three units that share a module or one rule's chain, then pay one gate. Not a licence to mix subsystems - a red gate must still say which unit broke |
+| **A fixture is part of the unit** | ask before writing the rule whether a test can *state* what it needs; round 310 lost a whole round to finding that out afterwards |
+
+This round is the first to follow it: one gate covers the fixture, the test, two mutations and the `AGENTS.md` change itself.

@@ -4384,6 +4384,8 @@ pub fn swing_what_the_character_holds(
             crate::martial_arts::MoveRepeats(repeats),
         ));
     }
+    // **The move the striker chose sharpens the blow it named** (`melee.cpp:1736-1748`): its multiplier applies to the type it names and its flat figure is added after, which is `perform_technique`'s
+    // order. The blow was built before the move was picked, so this is where the two meet - and a body that chose no move keeps the blow exactly as its weapon made it.
     // **The piece the strike contacts with adds its damage** (`melee.cpp:767-772`), and it is added *before* the move's own multiplier because the reference adds it to `d` and only then lets
     // `perform_technique` scale the type it names: a helmet on a headbutt is part of the blow the technique sharpens, not a figure stapled on afterwards.
     if let Some(contact) = world
@@ -4410,8 +4412,6 @@ pub fn swing_what_the_character_holds(
         attack.fixed.bash +=
             damage_from_what_the_contact_touches(world, holder, Some(&contact), armor_bonus);
     }
-    // **The move the striker chose sharpens the blow it named** (`melee.cpp:1736-1748`): its multiplier applies to the type it names and its flat figure is added after, which is `perform_technique`'s
-    // order. The blow was built before the move was picked, so this is where the two meet - and a body that chose no move keeps the blow exactly as its weapon made it.
     let attack = with_the_move(world, holder, attack);
     let crit_inputs = crit_inputs_of(world, holder);
     // Reference: the attacker's half of a weak point is `generic_weakpoint_skill` - the weapon's skill and melee averaged, the stat bonus, and the vision and reaction figures as a multiplier

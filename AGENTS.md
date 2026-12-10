@@ -104,6 +104,16 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 - **Delegate the independent, serialise the shared** — subagents for reading and dumping; never two edits to one file.
 - **One question per round**, written down before the code. If a gate takes ten minutes, the fix is usually to make
   the *change* smaller, not to run the gate less often.
+- **Batch to the gate, not to the thought.** One question per round is a rule about *thinking*, not about
+  committing: settle two or three related questions, then pay one gate. `--all --receipt` is the median **305 s**
+  and a round is about **11 min**, so a gate per single small unit spends **~45 %** of the cycle waiting - and
+  measured over the 2026-12-10 session that pattern produced **22 commits, +15 tests and ~12 rules in four hours**.
+  The batch is coherent when the units share a module or a single rule's chain (a field, its loader and the rule
+  that spends it); it is not a licence to mix unrelated subsystems, because then a red gate says nothing about
+  which unit broke.
+- **A fixture is part of the unit.** Before writing a rule, ask whether a test can *state* what the rule needs. A
+  rule that lands with no way to be shown wrong is not shipped, it is hoped - and finding that out afterwards has
+  cost whole rounds.
 - **Never two gates at once.** They share one cargo lock and six cores on the build host, so a second run does not
   halve the wait - it doubles both and makes every timing measured under it meaningless.
 - **Measure before optimising.** `python3 tools/momentum.py log --durations` reports the median of every stage of
