@@ -29282,3 +29282,27 @@ Dropping `vital_of` instead fails **three of five**: the sub-part case, the unim
 | --- | --- | --- |
 | tests | 3,730 | 3,731 |
 | `vital`, `is_main` | the caller's word | **the table's**, and the two turn out to be one question |
+
+## The sub-parts, from the one source that can supply them (round 262)
+
+The 56 sub-parts are ported: `crates/content/src/sub_body_parts.rs` reads `corpus/sub-body-parts.json`, which `tools/gen_sub_body_parts.py` generates from the pin's own `data/json/body_parts.json`.
+
+**This is the corpus's first generated file that is not a dump, and the reason is worth stating.** `sub_body_part_factory` (`subbodypart.cpp:11`) is a **file-local `generic_factory` with no
+`get_all()` and no accessor**, and `body_part_type::get_all()` never returns one - so no harness can enumerate them, and the alternative to reading the data file is not reading the sub-parts at all.
+The generator is committed beside its output, applies the reference's own defaults (`secondary` false, `max_coverage` 0, `side` BOTH, `subbodypart.cpp:61-80`), sorts by id, and has a `--check` that fails
+when the pin moves.
+
+| fact | the pin |
+| --- | --- |
+| sub-parts | **56** |
+| `arm_upper_r` | parent **`arm_r`**, side RIGHT, coverage 40 |
+| `torso_hanging_front` | parent `torso`, **`secondary`**, side BOTH |
+
+The parent link is the one that matters: `Character::deal_damage` takes `hurt->main_part` (`character.cpp:8299`), and a sub-part has no hit points of its own. Setting the parent to the part's own id - the
+shape a port that had no table would have - fails the test that reads `arm_upper_r`'s parent.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,731 | 3,734 |
+| sub-parts | **not loaded anywhere** | 56, with their `parent`, `side`, `secondary` and `max_coverage` |
+| the main-part projection | declared since round 257 | **the data is here**; the rule that walks it is the next brick |

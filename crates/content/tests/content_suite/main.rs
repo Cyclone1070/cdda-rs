@@ -156,6 +156,7 @@ mod spell_flags;
 mod spell_targets;
 mod spells;
 mod starting_kit;
+mod sub_body_parts;
 mod temporary_buffs;
 mod terrain;
 mod thrown_damage;

@@ -75,6 +75,7 @@ mod scan;
 pub mod snippets;
 pub mod spells;
 pub mod starting_kit;
+pub mod sub_body_parts;
 pub mod terrain;
 pub mod traps;
 pub mod uncraft;

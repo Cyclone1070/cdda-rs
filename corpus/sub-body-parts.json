@@ -1,0 +1,398 @@
+{
+  "parts": [
+    {
+      "id": "arm_elbow_l",
+      "max_coverage": 5,
+      "parent": "arm_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "arm_elbow_r",
+      "max_coverage": 5,
+      "parent": "arm_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "arm_lower_l",
+      "max_coverage": 35,
+      "parent": "arm_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "arm_lower_r",
+      "max_coverage": 35,
+      "parent": "arm_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "arm_shoulder_l",
+      "max_coverage": 20,
+      "parent": "arm_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "arm_shoulder_r",
+      "max_coverage": 20,
+      "parent": "arm_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "arm_upper_l",
+      "max_coverage": 40,
+      "parent": "arm_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "arm_upper_r",
+      "max_coverage": 40,
+      "parent": "arm_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "eyes_left",
+      "max_coverage": 50,
+      "parent": "eyes",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "eyes_right",
+      "max_coverage": 50,
+      "parent": "eyes",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "foot_ankle_l",
+      "max_coverage": 20,
+      "parent": "foot_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "foot_ankle_r",
+      "max_coverage": 20,
+      "parent": "foot_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "foot_arch_l",
+      "max_coverage": 25,
+      "parent": "foot_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "foot_arch_r",
+      "max_coverage": 25,
+      "parent": "foot_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "foot_heel_l",
+      "max_coverage": 20,
+      "parent": "foot_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "foot_heel_r",
+      "max_coverage": 20,
+      "parent": "foot_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "foot_sole_l",
+      "max_coverage": 25,
+      "parent": "foot_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "foot_sole_r",
+      "max_coverage": 25,
+      "parent": "foot_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "foot_toes_l",
+      "max_coverage": 10,
+      "parent": "foot_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "foot_toes_r",
+      "max_coverage": 10,
+      "parent": "foot_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "hand_back_l",
+      "max_coverage": 20,
+      "parent": "hand_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "hand_back_r",
+      "max_coverage": 20,
+      "parent": "hand_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "hand_fingers_l",
+      "max_coverage": 50,
+      "parent": "hand_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "hand_fingers_r",
+      "max_coverage": 50,
+      "parent": "hand_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "hand_palm_l",
+      "max_coverage": 20,
+      "parent": "hand_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "hand_palm_r",
+      "max_coverage": 20,
+      "parent": "hand_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "hand_wrist_l",
+      "max_coverage": 10,
+      "parent": "hand_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "hand_wrist_r",
+      "max_coverage": 10,
+      "parent": "hand_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "head_crown",
+      "max_coverage": 25,
+      "parent": "head",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "head_ear_l",
+      "max_coverage": 10,
+      "parent": "head",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "head_ear_r",
+      "max_coverage": 10,
+      "parent": "head",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "head_forehead",
+      "max_coverage": 15,
+      "parent": "head",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "head_nape",
+      "max_coverage": 20,
+      "parent": "head",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "head_throat",
+      "max_coverage": 20,
+      "parent": "head",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "leg_draped_l",
+      "max_coverage": 100,
+      "parent": "leg_l",
+      "secondary": true,
+      "side": "LEFT"
+    },
+    {
+      "id": "leg_draped_r",
+      "max_coverage": 100,
+      "parent": "leg_r",
+      "secondary": true,
+      "side": "RIGHT"
+    },
+    {
+      "id": "leg_hip_l",
+      "max_coverage": 20,
+      "parent": "leg_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "leg_hip_r",
+      "max_coverage": 20,
+      "parent": "leg_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "leg_knee_l",
+      "max_coverage": 5,
+      "parent": "leg_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "leg_knee_r",
+      "max_coverage": 5,
+      "parent": "leg_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "leg_lower_l",
+      "max_coverage": 35,
+      "parent": "leg_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "leg_lower_r",
+      "max_coverage": 35,
+      "parent": "leg_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "leg_upper_l",
+      "max_coverage": 40,
+      "parent": "leg_l",
+      "secondary": false,
+      "side": "LEFT"
+    },
+    {
+      "id": "leg_upper_r",
+      "max_coverage": 40,
+      "parent": "leg_r",
+      "secondary": false,
+      "side": "RIGHT"
+    },
+    {
+      "id": "mouth_cheeks",
+      "max_coverage": 30,
+      "parent": "mouth",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "mouth_chin",
+      "max_coverage": 40,
+      "parent": "mouth",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "mouth_lips",
+      "max_coverage": 15,
+      "parent": "mouth",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "mouth_nose",
+      "max_coverage": 15,
+      "parent": "mouth",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "sub_limb_debug",
+      "max_coverage": 0,
+      "parent": "bp_null",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "sub_limb_debug_tail",
+      "max_coverage": 0,
+      "parent": "debug_tail",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_hanging_back",
+      "max_coverage": 45,
+      "parent": "torso",
+      "secondary": true,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_hanging_front",
+      "max_coverage": 35,
+      "parent": "torso",
+      "secondary": true,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_lower",
+      "max_coverage": 40,
+      "parent": "torso",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_neck",
+      "max_coverage": 10,
+      "parent": "torso",
+      "secondary": true,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_upper",
+      "max_coverage": 60,
+      "parent": "torso",
+      "secondary": false,
+      "side": "BOTH"
+    },
+    {
+      "id": "torso_waist",
+      "max_coverage": 10,
+      "parent": "torso",
+      "secondary": true,
+      "side": "BOTH"
+    }
+  ],
+  "source": "data/json/body_parts.json, filtered to type == sub_body_part",
+  "why": "sub_body_part_factory is file-local and has no get_all(), so no dump can reach them"
+}
