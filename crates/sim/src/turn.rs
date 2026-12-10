@@ -172,7 +172,15 @@ pub const STAGES: &[Stage] = &[
         crate::run_cost::limb_cost_stage,
         TurnStage::Creatures,
     ),
-    ("needs", needs_stage, TurnStage::Creatures),
+    // **The needs move the clocks the body mends on**, so the mending is chained after them inside the creatures stage rather than trusting the set to order two systems in it.
+    (
+        "healing",
+        |world: &mut World| {
+            needs_stage(world);
+            healing_stage(world);
+        },
+        TurnStage::Creatures,
+    ),
     ("digest", digest_stage, TurnStage::Creatures),
     // **Steps happen before the monsters act**, and inside the creatures stage, because `do_turn.cpp`'s creature phase is where every creature spends its turn - a survivor's
     // step is not an environment stage of its own.
@@ -347,6 +355,41 @@ fn needs_stage(world: &mut World) {
             continue;
         }
         crate::needs::climb_sleepiness(world, creature, rates, 5, true, false, &mut rolls);
+    }
+    singletons::put_rolls(world, rolls);
+}
+
+/// **The body's mending runs in the turn.**
+///
+/// Reference: `Character::update_body`, which updates the needs and then calls `mend( ... )` (`character.cpp`). The port puts this in the creatures stage **chained after `needs`**, because the healing rate the
+/// reference reads is the same body's state and a creature's clocks should be this turn's when its limbs are looked at.
+fn healing_stage(world: &mut World) {
+    let mut creatures: Vec<bevy_ecs::entity::Entity> = Vec::new();
+    let mut query = world.query::<(
+        bevy_ecs::entity::Entity,
+        &crate::body::part_health::BodyHealth,
+    )>();
+    for (creature, body) in query.iter(world) {
+        if body.mending.iter().any(|limb| limb.broken) {
+            creatures.push(creature);
+        }
+    }
+    if creatures.is_empty() {
+        return;
+    }
+    let mut rolls =
+        singletons::take_rolls(world).unwrap_or_else(|| cdda_core_types::rng::Rolls::new(0));
+    for creature in creatures {
+        // **The rate is the body's own**: `healing_rate_of` composes the enchantments and the rest quality, and a creature with none of either mends at the base rate the option states.
+        let rate = crate::regeneration::healing_rate_of(world, creature, 1.0, 0.0, 0.0);
+        let Some(mut body) = world
+            .entity_mut(creature)
+            .take::<crate::body::part_health::BodyHealth>()
+        else {
+            continue;
+        };
+        let _ = body.mend(world, rate, 1.0, false, &mut rolls);
+        world.entity_mut(creature).insert(body);
     }
     singletons::put_rolls(world, rolls);
 }

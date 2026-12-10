@@ -29416,3 +29416,21 @@ caught by the code that used it rather than by a reader.
 | tests | 3,751 | 3,755 |
 | mending | an arithmetic function | **a body that mends and remembers** |
 | `BodyPartType::default().mend_rate` | **0.0** | 1.0, the data's own default |
+
+## The body mends in a turn (round 268)
+
+`healing_stage` runs in the creatures stage, **chained after `needs_stage`** inside the same entry rather than trusted to a set that orders nothing: the reference's `update_body` updates the clocks and then calls
+`mend`, so a creature's food clock and its mending see the same turn.
+
+The stage visits only bodies that have a broken limb, takes the body out of the store, mends it with `regeneration::healing_rate_of`, and puts it back - the shape `take`/`insert` the codebase already uses for a mutating stage that must read the
+world while it holds the component.
+
+Removing the stage call fails **`a_turn_mends_a_broken_limb`**; a whole body is left with nothing invented and its arm at sixty.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,755 | 3,757 |
+| mending | called by tests only | **a stage in the turn** |
+
+**The health chain is closed**: table, projection, component, birth, wound and mending, all reached by a real turn. What it does not yet do is start mending by itself - a broken limb is entered into the list by whoever
+breaks it, and nothing breaks limbs in play yet.

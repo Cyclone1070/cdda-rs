@@ -145,6 +145,7 @@ mod harvest_yield;
 mod has_ammo;
 mod healing_of;
 mod healing_rate;
+mod healing_stage_test;
 mod hearing;
 mod hearing_ability;
 mod hit_location;
