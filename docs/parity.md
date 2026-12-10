@@ -30330,3 +30330,22 @@ The test gives one body a skintight vest and an outer coat that both cover `head
 | a contact area's weapon | named in the reference, absent here | **answered by the store** |
 
 **Named gap:** the answer is not yet **used**. `melee.cpp:765-772` puts it in `cur_weapon` only when `vec->armor_bonus` is true, and its damage is added by `roll_all_damage` - so the next unit is the blow's damage line, where `armor_bonus`, `contact`, and this answer meet.
+
+## A rule withdrawn because it could not be tested (round 310)
+
+Round 309 answered **which** worn thing a contact area touches. The obvious next step is the line that spends it: `melee.cpp:767-772` puts that item in `cur_weapon` when `vec->armor_bonus` is set, and `roll_all_damage` adds its melee damage.
+
+I wrote it - `damage_from_what_the_contact_touches`, forty lines, reading the worn item's bash, cut and stab out of the item registry - and then could not write the test that would make it a rule rather than a claim. The obstacle is concrete: the port's `KindFacts` fixture
+(used by every item test) carries flags, qualities and chip resistance and **no melee damage at all**; the melee arrays live in the registry's own `Names` table, whose installer needs the whole table, not one kind. So the function had no way to be shown wrong, and the dead-rule ledger refused it within a second:
+
+    crates/sim/src/creature.rs: pub fn damage_from_what_the_contact_touches has no caller and no ledger entry
+
+**I deleted it.** A ledger entry would have been legal - the tool says "call it, delete it, or add it to ALLOWED and parity with the reason it waits" - and it would have been the wrong choice: an untested rule in the tree is the exact thing this session has spent ten rounds learning to distrust. The record of the attempt is here instead, which is what the record is for.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,787 | 3,787 |
+| the worn-weapon damage line | written, untestable, dead | **withdrawn, with the reason and the way in** |
+
+**The way in, for the next round:** teach the item test fixture to state a kind's melee damage. `KindFacts` is the port's own convenience, not the reference's; the reference reads `item::damage_melee` from the item type. Either the fixture grows the three arrays, or the test installs a one-kind `Names` table directly. That is a fixture change, not a rule - and it is the smallest thing that
+turns the next forty lines from a claim into a fact.
