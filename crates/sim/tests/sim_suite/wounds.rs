@@ -122,17 +122,23 @@ fn a_blow_lands_on_a_part_of_the_body_and_the_store_remembers_which() {
 
     cdda_sim::turn::run_turn(&mut world);
 
-    let taken = 100 - health_of(&world, survivor).expect("still alive");
+    // **The wound is on the part**, which is where the reference keeps it (`bodypart::hp_cur`), so the sum of the body's hit points is where a blow shows.
+    let before: i32 = body.iter().map(|part| part.hp_max).sum();
+    let taken = before - cdda_sim::creature::hp_of(&world, survivor).expect("still alive");
     assert_eq!(taken, 1, "one die of one face does exactly one");
-    let wounds = world
-        .get::<cdda_sim::creature::Wounds>(survivor)
-        .expect("a wound");
-    assert_eq!(wounds.0.len(), 1, "one blow, one part");
-    let (part, amount) = wounds.0.iter().next().expect("a part");
-    assert_eq!(*amount, taken, "the wound is the damage");
+    let after = world.get::<Body>(survivor).expect("a body");
+    let wounded: Vec<&cdda_sim::hit_location::BodyPart> = after
+        .parts
+        .iter()
+        .filter(|part| part.hp_cur < part.hp_max)
+        .collect();
+    assert_eq!(wounded.len(), 1, "one blow, one part");
+    let part = wounded.first().expect("a part");
+    assert_eq!(part.hp_max - part.hp_cur, taken, "the wound is the damage");
     assert!(
-        body.iter().any(|known| &known.name == part),
-        "{part} is not a part of a person"
+        body.iter().any(|known| known.id == part.id),
+        "{} is not a part of a person",
+        part.id
     );
 }
 
@@ -191,16 +197,16 @@ fn armour_protects_the_part_it_covers_and_no_other() {
         set_goal(&mut world, zombie_entity, (1, 0, 0));
         singletons::put_rolls(&mut world, Rolls::new(11));
         cdda_sim::turn::run_turn(&mut world);
-        let wounds = world.get::<cdda_sim::creature::Wounds>(survivor);
-        let (part, amount) = wounds
-            .expect("a wound")
-            .0
+        let body = world.get::<Body>(survivor).expect("a body");
+        let wounded = body
+            .parts
             .iter()
-            .next()
-            .map(|(part, amount)| (part.clone(), *amount))
-            .expect("one part");
+            .find(|part| part.hp_cur < part.hp_max)
+            .expect("a wound");
+        let part = wounded.id.clone();
+        let amount = wounded.hp_max - wounded.hp_cur;
         assert!(
-            human_body().iter().any(|known| known.name == part),
+            human_body().iter().any(|known| known.id == part),
             "{part} is not a part of a person"
         );
         amount
@@ -243,15 +249,14 @@ fn armour_protects_the_part_it_covers_and_no_other() {
         set_goal(&mut world, zombie_entity, (1, 0, 0));
         singletons::put_rolls(&mut world, Rolls::new(11));
         cdda_sim::turn::run_turn(&mut world);
-        let wounds = world
-            .get::<cdda_sim::creature::Wounds>(survivor)
-            .expect("a wound");
-        wounds
-            .0
+        world
+            .get::<Body>(survivor)
+            .expect("a body")
+            .parts
             .iter()
-            .next()
-            .map(|(part, _)| part.clone())
-            .expect("one part")
+            .find(|part| part.hp_cur < part.hp_max)
+            .map(|part| part.id.clone())
+            .expect("a wound")
     };
 
     let bare = blow_with(None);
@@ -270,8 +275,8 @@ fn armour_protects_the_part_it_covers_and_no_other() {
     // number could never express.
     let other = human_body()
         .into_iter()
-        .map(|part| part.name)
-        .find(|name| name != &bare_part)
+        .map(|part| part.id)
+        .find(|id| id != &bare_part)
         .expect("a person has more than one part");
     assert_eq!(
         blow_with(Some(cover(&other))),

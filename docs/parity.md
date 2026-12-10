@@ -29756,3 +29756,23 @@ part would stop a monster's bite from landing at all, and that is worse than a d
 | the pool guard | out | **out, with the reason written down** |
 
 **The next round is fully specified**: make `Body` answer to either key (`part_called`), point the melee path at ids, and convert the two `wounds` tests to the body - then the guard goes back in with nothing behind it.
+
+## A part is named by its id (round 283)
+
+The round before this one took the pool guard out because the melee path handed out a part's **shown name** ("right arm") where every rule keys on its **id** ("arm_r"). This round settles the vocabulary and puts the guard back.
+
+| who writes a part | key | why |
+| --- | --- | --- |
+| the strike (`struck_part`) | **id** | `armour_on`, `wound` and `crit_factor` all look a part up; a phrase with a space in it matches none of them |
+| a garment's layers | **id** | the same key, so `dress` building `PartArmour` cannot miss the part the blow reached |
+| the message to the player | the shown name | it is read, not looked up |
+
+That single change made `wounds::armour_protects_the_part_it_covers_and_no_other` pass unchanged: a covered blow of six through four points is two, and covering a part the blow misses still changes nothing.
+
+The guard then went back in: a character **with a body** spends its parts, a monster spends its pool, and a survivor the world gave no body spends the pool because it has nothing else. `wound_record::a_character_has_no_pool_to_spend` says all three on one world.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,766 | 3,768 |
+| records that book one blow for a character | two | **one** |
+| vocabularies for a body part | two, unreconciled | **one key, and a name for reading** |

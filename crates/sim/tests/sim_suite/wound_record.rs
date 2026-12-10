@@ -137,3 +137,43 @@ fn a_named_blow_lands_on_the_part_or_in_the_pool() {
         "**a monster spends its pool**"
     );
 }
+
+/// **A character spends its parts and never its pool**, and a monster spends the pool; the fallback for a survivor with no body at all is the `wounds` suite's own case.
+///
+/// Reference: `Character::apply_damage` gives the whole blow to the part (`character.cpp:8301`) and `monster::deal_damage` spends `hp` (`monster.cpp:3880`).
+#[test]
+fn a_character_has_no_pool_to_spend() {
+    let mut world = a_world();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    world.entity_mut(me).insert(cdda_sim::creature::Body {
+        parts: vec![cdda_sim::hit_location::BodyPart {
+            id: "torso".to_owned(),
+            name: "torso".to_owned(),
+            hp_cur: 80,
+            hp_max: 80,
+            ..Default::default()
+        }],
+    });
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
+    cdda_sim::creature::hurt_by(&mut world, me, 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::health_of(&world, me),
+        Some(80),
+        "**the pool is untouched: a character does not have one**"
+    );
+    let monster = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (2, 2, 0));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::CreatureKind(cdda_sim::MonsterKindId(1)));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
+    cdda_sim::creature::hurt_by(&mut world, monster, 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::health_of(&world, monster),
+        Some(70),
+        "**and the monster spends exactly that**"
+    );
+}
