@@ -4647,10 +4647,8 @@ fn heal_a_body(
         if hurt <= 0 {
             continue;
         }
-        let left = (hurt - healed).max(0);
-        if let Some(mut wounds) = world.get_mut::<crate::creature::Wounds>(creature) {
-            wounds.0.insert(part, left);
-        }
+        // **The heal lands where the wound is**: on the body's part, or on the map of a creature that has no body.
+        let _ = crate::creature::heal_wound(world, creature, &part, healed);
     }
     if full {
         for effect in ["bite", "bleed", "infected"] {

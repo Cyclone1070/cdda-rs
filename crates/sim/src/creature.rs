@@ -2654,6 +2654,35 @@ pub fn wound(world: &mut World, entity: Entity, part: &str, damage: i32) {
     }
 }
 
+/// **Gives a part some of its hit points back**, answering how many it actually regained.
+///
+/// Reference: `talk_function::give_aid`'s `set_part_hp_cur( bp, get_part_hp_cur( bp ) + healed )` (`npctalk_funcs.cpp:712-733`), whose ceiling is the part's own maximum. The body answers first, and the
+/// map is what a **bodiless** creature heals - the same order [`wound`] writes in, so a wound and its cure always land on the same record.
+pub fn heal_wound(world: &mut World, entity: Entity, part: &str, amount: i32) -> i32 {
+    if world
+        .get::<Body>(entity)
+        .is_some_and(|body| body.part(part).is_some())
+    {
+        let mut regained = 0;
+        if let Some(mut body) = world.entity_mut(entity).take::<Body>() {
+            if let Some(found) = body.part_mut(part) {
+                let before = found.hp_cur;
+                found.hp_cur = (found.hp_cur + amount).min(found.hp_max);
+                regained = found.hp_cur - before;
+            }
+            world.entity_mut(entity).insert(body);
+        }
+        return regained;
+    }
+    if let Some(mut wounds) = world.get_mut::<Wounds>(entity) {
+        let before = wounds.0.get(part).copied().unwrap_or(0);
+        let after = (before - amount).max(0);
+        wounds.0.insert(part.to_owned(), after);
+        return before - after;
+    }
+    0
+}
+
 /// The attack a creature swings, taken from its type.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MeleeAttack(pub crate::melee::Attack);

@@ -4372,8 +4372,12 @@ fn a_person_tends_the_players_wounds_part_by_part() {
     cdda_sim::missions::set_avatar(&mut world, avatar);
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (1, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    // **A real body**, with ids the rules ask by - a part whose id is empty is a part no rule can find, and this fixture had exactly that until round 275.
     let part = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
+        hp_cur: 60,
+        hp_max: 60,
         ..cdda_sim::hit_location::BodyPart::default()
     };
     world.entity_mut(avatar).insert(cdda_sim::creature::Body {

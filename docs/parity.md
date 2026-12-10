@@ -29580,3 +29580,25 @@ decision and drops the message. Dropping the vital filter instead fails **two** 
 | --- | --- | --- |
 | tests | 3,757 | 3,762 |
 | a character's death | `Health`, a single pool | **the body's vital parts** |
+
+## A heal lands where the wound is (round 275)
+
+The next record of the same number: `give_aid` read a part's wound from `wound_on` - which now answers from the **body** - and wrote the cure into the `Wounds` **map**. With a body that has ids, the aid healed
+nothing at all.
+
+**The test could not see it**, because its fixture built parts with a `name` and no `id`: `body.part("arm_l")` found nothing, `wound` took the map path, and the whole test exercised the bodiless fallback while claiming to
+test a body. Giving the fixture real ids made it fail immediately: **30 where 20 was owed**. That is a test that was passing for the wrong reason, and the only thing that caught it was reading the code the change touched.
+
+`creature::heal_wound` now mirrors `wound`: the body's part first, clamped at `hp_max`, and the map only for a creature with no body. `give_aid` calls it, and the answer is how much was actually regained - which is what makes a
+heal at full health say **zero** rather than pretending.
+
+| call | a creature with a body | one without |
+| --- | --- | --- |
+| `wound` | `hp_cur` down, clamped at zero | map up |
+| `heal_wound` | `hp_cur` up, **clamped at `hp_max`** | map down |
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,762 | 3,762 |
+| a heal's destination | a map the body does not read | **the same record the wound is on** |
+| the aid test's fixture | parts with **no id** | parts a rule can find |
