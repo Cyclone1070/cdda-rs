@@ -29095,3 +29095,35 @@ Asking the enchantment of one instead of zero fails all three tests, which is th
 | --- | --- | --- |
 | tests | 3,706 | 3,709 |
 | `STAMINA_REGEN_MOD` | in the data, read by nobody | **the figure added to every breath a body takes back** |
+
+## How fast a broken limb mends (round 254)
+
+`Character::mend` (`suffer.cpp:1803-1870`) builds a healing factor from nine circumstances **in a stated order**: smoke or the nicotine withdrawal scale, drink or the alcohol one,
+radiation unless radiogenic, sleep at four times or dead tiredness at three quarters or rest at `1 + rest_quality`, lifestyle, the square root of stored over healthy calories, the thirst slide -
+and only then `MENDING_MODIFIER`. `regeneration::limb_mending_factor` is that chain, and a factor of zero or less answers **nothing**, which is the reference's early return rather than a zero
+rate spread over the limb.
+
+| body | factor |
+| --- | --- |
+| healthy, nothing wrong | **1.0** |
+| asleep | **4.0** |
+| dead tired (sleepiness over 383) | **0.75** |
+| resting awake, rest quality 0.5 | **1.5** |
+| smoking | **0.5** |
+| nicotine addiction at the floor (3) | **0.25** |
+| nicotine addiction at the ceiling (20) | **0.75** |
+| 500 rads | **0.5**, and **1.0** for a radiogenic body |
+| `SLOWHEALER3` | **0.1** |
+| `NOHEAL` | **0.0** |
+
+**The sleep branch is an either/or, not a sum**: asleep is four times, and a sleeping body does not also get the rest bonus. The addiction cases are the same shape - the effect is a flat half, and an
+addiction *without* the effect scales between a quarter and three quarters.
+
+**Declared:** the per-limb application - the splint requirement, the `MEND_ALL` and `MEND_LIMB` flags, the arm-versus-leg and the `rate_multiplier` - is the next brick and is not pretended here;
+this is the factor it will be scaled by.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,709 | 3,714 |
+| `MENDING_MODIFIER` | in the data, read by nobody | **the last scale on every broken limb's mending** |
+| limb mending | not ported | the factor, with the per-limb loop named as the next brick |

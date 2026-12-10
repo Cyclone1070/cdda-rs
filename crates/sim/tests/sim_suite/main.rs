@@ -174,6 +174,7 @@ mod light_session;
 mod light_system;
 mod limb_block;
 mod limb_choice;
+mod limb_mending;
 mod limbs;
 mod line_rules;
 mod liquid_source;

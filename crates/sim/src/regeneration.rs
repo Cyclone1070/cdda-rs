@@ -576,3 +576,118 @@ pub fn wind_back_for(
     let turns = turns as f64;
     per_turn * turns
 }
+
+/// Everything `Character::mend`'s healing factor reads about a body, gathered so the arithmetic has no store in it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the reference reads four separate flags here, and naming them is what keeps two of them from being swapped"
+)]
+#[derive(Debug, Clone, Copy)]
+pub struct LimbMending {
+    /// Whether the body is smoking: `has_effect( effect_cig )`.
+    pub smoking: bool,
+    /// The nicotine addiction level.
+    pub nicotine_addiction: i32,
+    /// Whether the body is drunk: `has_effect( effect_drunk )`.
+    pub drunk: bool,
+    /// The alcohol addiction level.
+    pub alcohol_addiction: i32,
+    /// How many rads the body carries.
+    pub rad: i32,
+    /// The `RADIOGENIC` trait.
+    pub radiogenic: bool,
+    /// Whether the body is asleep: `has_effect( effect_sleep )`.
+    pub sleeping: bool,
+    /// Its sleepiness, against the reference's `DEAD_TIRED` of 383.
+    pub sleepiness: i32,
+    /// Its rest quality: `rest_quality()`.
+    pub rest_quality: f32,
+    /// Its lifestyle.
+    pub lifestyle: f32,
+    /// Kilocalories stored.
+    pub stored_kcal: i32,
+    /// Kilocalories a healthy body of its size stores.
+    pub healthy_kcal: i32,
+    /// Its thirst.
+    pub thirst: f32,
+}
+
+/// **How fast a broken limb mends**, as the factor every mending step is scaled by.
+///
+/// Reference: `Character::mend` (`suffer.cpp:1803-1870`), in the reference's order: smoke or the nicotine withdrawal scale, drink or the alcohol one, radiation unless radiogenic, sleep
+/// at four times or dead tiredness at three quarters or rest at `1 + rest_quality`, lifestyle, the square root of stored over healthy calories, the thirst slide, and **then**
+/// `MENDING_MODIFIER`. A factor of zero or less mends nothing - the reference returns early rather than spreading a zero rate over the limb.
+#[must_use]
+pub fn limb_mending_factor(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    mending: &LimbMending,
+) -> f32 {
+    let mut factor = 1.0_f32;
+    // **The effect and the withdrawal are alternatives**, which is the reference's own if/else: smoking is a flat half, and an addiction without the effect scales with its level.
+    if mending.smoking {
+        factor *= 0.5;
+    } else {
+        factor *= addiction_scaling(0.25, 0.75, mending.nicotine_addiction);
+    }
+    if mending.drunk {
+        factor *= 0.5;
+    } else {
+        factor *= addiction_scaling(0.25, 0.75, mending.alcohol_addiction);
+    }
+    if mending.rad > 0 && !mending.radiogenic {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a rad count is a few thousand, well inside a float's exact range"
+        )]
+        let rad = mending.rad as f32;
+        factor *= ((1000.0 - rad) / 1000.0).clamp(0.0, 1.0);
+    }
+    // **Bed rest, then tiredness, then resting awake** (`suffer.cpp:1839-1848`): one of the three, never a sum.
+    if mending.sleeping {
+        factor *= 4.0;
+    } else if mending.sleepiness > 383 {
+        factor *= 0.75;
+    } else {
+        factor *= 1.0 + mending.rest_quality;
+    }
+    factor *= 1.0 + mending.lifestyle / 200.0;
+    // The square root drops off faster below one, which is the reference's own comment about the line.
+    if mending.healthy_kcal > 0 {
+        let stored = f32::from(
+            i16::try_from(mending.stored_kcal.clamp(0, i32::from(i16::MAX))).unwrap_or(i16::MAX),
+        );
+        let healthy = f32::from(
+            i16::try_from(mending.healthy_kcal.min(i32::from(i16::MAX))).unwrap_or(i16::MAX),
+        );
+        factor *= (stored / healthy).sqrt();
+    }
+    factor *= 1.0 - ((mending.thirst - 80.0) / 300.0).clamp(0.0, 1.0);
+    // **The mutagenic factor is last** (`suffer.cpp:1863-1864`), applied to everything above rather than to the base.
+    let (add, multiply) =
+        crate::mutations::enchantment_values_in(world, creature, "MENDING_MODIFIER")
+            .unwrap_or((0.0, 0.0));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the reference keeps the factor in a float and its modify_value answers a double"
+    )]
+    {
+        let scaled = crate::mutations::apply_enchantments(f64::from(factor), add, multiply) as f32;
+        if scaled <= 0.0 { 0.0 } else { scaled }
+    }
+}
+
+/// The reference's addiction scale (`suffer.cpp:212-220`): one below the minimum level, and a lerp between the two figures above it.
+fn addiction_scaling(at_min: f32, at_max: f32, level: i32) -> f32 {
+    const MIN: i32 = 3;
+    const MAX: i32 = 20;
+    if level < MIN {
+        return 1.0;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "an addiction level is a small integer and the reference mixes it into a float"
+    )]
+    let along = (level - MIN) as f32 / (MAX - MIN) as f32;
+    at_min + (at_max - at_min) * along.clamp(0.0, 1.0)
+}
