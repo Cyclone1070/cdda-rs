@@ -29643,3 +29643,23 @@ in round 276 with an aid that healed nothing and an acid burn that took nothing.
 | fixtures that state a part's maximum and not its current value | **20** | 0 |
 | ledgers over the fixture trees | 1 | **2**, sharing one scanner |
 
+
+## A body spends its parts, not a pool beside them (round 278)
+
+`hurt_by` subtracted from `Health` for everyone, and the melee path **then** wounded the part - the same damage booked twice, in two records, one of which the reference does not have for a character. `hp` is the
+monster's member (`monster.h`); `Character::apply_damage` gives the whole blow to the part (`mod_part_hp_cur( part_to_damage, -dam_to_bodypart )`, `character.cpp:8301`).
+
+| the creature | where the blow lands |
+| --- | --- |
+| has a `Body` | **its parts** - the pool is untouched |
+| has none | the pool, which is all a monster has |
+
+The test states both halves, because a rule that only ever sees a body cannot tell "the pool is skipped" from "the pool is gone". Break the guard and the bodied creature's pool reads seventy instead of eighty.
+
+**This leaves one loose end, and it is the next round's work**: a character's death is now `Body::is_dead_state`, and nothing calls it yet. The pool was the previous death path, so a character brought to zero vitals will keep walking until the
+turn loop asks the question - which is exactly where the reference asks it (`game.cpp:3002`, `u.is_dead_state()`).
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,764 | 3,765 |
+| records that book one blow for a character | **two** (`Health` and the part) | one |
