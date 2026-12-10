@@ -545,6 +545,13 @@ def main() -> int:
         if subprocess.run([sys.executable, "tools/check_docs.py"], capture_output=True).returncode != 0:
             subprocess.run([sys.executable, "tools/check_docs.py"], check=False)
             failed.append("docs")
+    # **The leftover sweep reads the sources too, and it exists for the failure it was born from**: a mutation that was
+    # never restored reached \`main\` and shipped as a rule the record said was present. It is a screen, not a proof, and it
+    # costs a third of a second - cheaper than one wrong sentence in the record.
+    if (not options.sync or options.docs) and (options.all or options.docs or any(path.startswith("crates/") for path in changed)):
+        if subprocess.run([sys.executable, "tools/leftovers.py"], capture_output=True).returncode != 0:
+            subprocess.run([sys.executable, "tools/leftovers.py"], check=False)
+            failed.append("leftovers")
     # The dead-rule sweep reads the sources, so any code change can make a rule dead; it is under a second.
     if (not options.sync or options.docs) and (options.all or options.docs or any(path.startswith("crates/") for path in changed)):
         if subprocess.run([sys.executable, "tools/check_dead_rules.py"], capture_output=True).returncode != 0:

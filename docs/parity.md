@@ -30263,3 +30263,31 @@ The test drives it from the store: a sub-part table puts `hand_l` under `arm_l`,
 
 **The mechanism that would have caught this in one second, now the rule:** every mutation is restored with the edit tool, which fails loudly when the text is not there, and `grep -c` of the restored marker runs *before* anything else in the same command. String surgery on a file that a formatter also writes is not a restore;
 it is a hope.
+
+## A screen for the mutation that was never restored (round 307)
+
+Round 306 found a mutation living on `main` and a record claiming the rule it disabled. The lesson was written down as a habit - restore with a tool that fails loudly, `grep -c` before anything else -
+but a habit is not a mechanism. This round makes the habit checkable by something that runs on every gate.
+
+`tools/leftovers.py` reads every `.rs` under `crates/` and reports the **shapes a leftover mutation takes**, each with the reason it is suspicious:
+
+| Shape | Why it is not innocent |
+| --- | --- |
+| `match None::<` | a match on a constant answer: the arms are unreachable, which is a disabled rule - round 306's exact shape |
+| `if false` / `&& false` / `|| true` | a branch, conjunct or disjunct that cannot do what it reads as |
+| `unimplemented!(` / `todo!(` | a rule that panics or is not written |
+| `dbg!(` / `_unused` | scar tissue |
+
+It is wired into `tools/remote_test.py` beside the dead-rule sweep, on the same trigger (any change under `crates/`), and it **fails the gate** when it finds one unread. Proven both ways: a probe file with `match None::<String>` turns the gate red
+with `FAILED: formatting, leftovers`, and the tree without it is green.
+
+**It found its own false positive first**, and that is the part worth recording: matching `if false` as a substring flagged `if false_programs.is_empty()` - a real variable - and a screen that flags ordinary code is a screen nobody reads. The
+shapes are word-boundary regexes now, and `let _ = ` was dropped entirely, because discarding the answer of a write is ordinary and the list must only hold what has no innocent reading.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,785 | 3,785 (a tool, not a rule) |
+| leftover mutations | found by reading the code again | **found by the gate, in a third of a second** |
+| clean run today | - | 0 hits over the whole crate tree |
+
+**What it cannot do, said plainly:** it knows shapes, not meaning. A mutation written as a plausible `if` - `if true` where the rule wanted a comparison - passes it. It closes the class that actually bit this port, not the class of all mistakes.
