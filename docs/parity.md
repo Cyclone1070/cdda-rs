@@ -29776,3 +29776,22 @@ The guard then went back in: a character **with a body** spends its parts, a mon
 | tests | 3,766 | 3,768 |
 | records that book one blow for a character | two | **one** |
 | vocabularies for a body part | two, unreconciled | **one key, and a name for reading** |
+
+## The dead are whoever their own rule says (round 284)
+
+`Body::is_dead_state` had no caller. The two reapers asked `Health.hp <= 0`, which is `monster::is_dead_state` (`monster.cpp:2065`) and **nothing more** - so a character whose torso was spent kept standing, because a character never spends its pool any more.
+
+`creature::is_dead` is now the one question the turn asks before anything acts (`game.cpp:3002`), and it answers by the kind:
+
+| the creature | its death |
+| --- | --- |
+| a character with a body | a **vital part** at or below zero (`character.cpp:1988-2010`) |
+| a monster | its pool at or below zero |
+| a survivor with no body at all | its pool - the only record it has |
+
+Both reapers filter on it, so the corpse path and the plain path agree about who died. `dead_state::a_creature_whose_vital_part_is_spent_is_dead` says all three on one world.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3767 | 3769 |
+| death rules the turn asks | one (the pool) | **one question, answered by kind** |

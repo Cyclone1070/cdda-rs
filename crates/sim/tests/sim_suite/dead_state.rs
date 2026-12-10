@@ -99,3 +99,50 @@ fn the_rescue_undoes_the_death() {
     assert_eq!(body.prevent_death(&world), 1);
     assert!(!body.is_dead_state(&world), "**back from the brink**");
 }
+
+/// **A creature is dead when its own rule says so**: a body with a vital part at zero, or - for a creature with no body - a pool at zero.
+///
+/// Reference: `Character::is_dead_state` (`character.cpp:1988-2010`) asks the parts, and `monster::is_dead_state` (`monster.cpp:2065`) is `hp <= 0`. The turn asks before anything acts (`game.cpp:3002`).
+#[test]
+fn a_creature_whose_vital_part_is_spent_is_dead() {
+    let mut world = a_world(&[("torso", true)]);
+    // **The body comes from the store's anatomy**, the same way `spawn_creature` builds it.
+    let me = world.spawn(()).id();
+    let body = a_body(&world);
+    world.entity_mut(me).insert(body);
+    assert!(
+        !cdda_sim::creature::is_dead(&world, me),
+        "a fresh body is alive"
+    );
+    cdda_sim::creature::hurt_on(&mut world, me, "torso", 1_000.0, None);
+    eprintln!(
+        "DEBUG body={:?} vital={} hp_of={:?}",
+        world.get::<cdda_sim::creature::Body>(me).map(|b| b
+            .parts
+            .iter()
+            .map(|p| (p.id.clone(), p.hp_cur))
+            .collect::<Vec<_>>()),
+        cdda_sim::body_part_data::vital_of(&world, "torso"),
+        cdda_sim::creature::hp_of(&world, me)
+    );
+    assert!(
+        cdda_sim::creature::is_dead(&world, me),
+        "**its torso is spent, so it is dead, whatever its pool says**"
+    );
+    let monster = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (5, 5, 0));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::CreatureKind(cdda_sim::MonsterKindId(1)));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::Health { hp: 10, max_hp: 10 });
+    assert!(
+        !cdda_sim::creature::is_dead(&world, monster),
+        "a monster with hit points left is alive"
+    );
+    cdda_sim::creature::hurt_by(&mut world, monster, 10.0, None);
+    assert!(
+        cdda_sim::creature::is_dead(&world, monster),
+        "**and its pool at zero kills it**"
+    );
+}

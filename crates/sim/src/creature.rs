@@ -591,6 +591,20 @@ pub fn health_of(world: &World, entity: Entity) -> Option<i32> {
 ///
 /// Clears every creature whose life has run out, and takes it out of the index too.
 ///
+/// **Whether a creature is dead**, by the rule its kind answers.
+///
+/// Reference: `Character::is_dead_state` asks the body's vital parts (`character.cpp:1988-2010`) and `monster::is_dead_state` is `hp <= 0` (`monster.cpp:2065`); the turn asks this before anything acts
+/// (`game.cpp:3002`). A creature the world gave no body answers with its pool, because that is the only record it has.
+#[must_use]
+pub fn is_dead(world: &bevy_ecs::prelude::World, entity: Entity) -> bool {
+    if let Some(body) = world.get::<Body>(entity)
+        && world.get::<CreatureKind>(entity).is_none()
+    {
+        return body.is_dead_state(world);
+    }
+    health_of(world, entity).is_some_and(|hp| hp <= 0)
+}
+
 /// Reference: `monster::is_dead_state` (`monster.cpp:2065`) is `hp <= 0`, and the turn removes what it finds
 /// dead. The index entry is removed here by hand because the index is a cache of the store: dropping only the
 /// entity would leave a square claiming an occupant that no longer exists, which is the failure the
@@ -601,7 +615,7 @@ pub fn reap_dead_creatures(world: &mut World) -> usize {
     let dead: Vec<(Entity, (i32, i32, i32))> = world
         .query::<(Entity, &Health, &Position)>()
         .iter(world)
-        .filter(|(_, health, _)| health.hp <= 0)
+        .filter(|(entity, _, _)| is_dead(world, *entity))
         .map(|(entity, _, position)| (entity, (position.x, position.y, position.z)))
         .collect();
     for (entity, square) in &dead {
@@ -2988,7 +3002,7 @@ pub fn reap_dead_creatures_as_corpses(
             Option<&NoCorpseQuiet>,
         )>()
         .iter(world)
-        .filter(|(_, health, _, _, _, _, _)| health.hp <= 0)
+        .filter(|(entity, _, _, _, _, _, _)| is_dead(world, *entity))
         .map(
             |(entity, health, position, kind, flags, phantom, quiet_corpse)| {
                 (
