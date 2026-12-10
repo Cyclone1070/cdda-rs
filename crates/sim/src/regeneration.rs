@@ -693,16 +693,17 @@ fn addiction_scaling(at_min: f32, at_max: f32, level: i32) -> f32 {
 }
 
 /// One body part, as the mending loop sees it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+///
+/// The part's **`mend_rate` and `MEND_LIMB` are not here**: the table holds them (`body_part_data`), and a caller that stated them was asserting what the data already says - which is how a
+/// prosthetic leg, whose rate is zero, could have been handed a rate of one by any caller who did not know.
+#[derive(Debug, Clone, PartialEq)]
 pub struct MendingLimb {
+    /// The part's id, which is what the table is asked by.
+    pub id: String,
     /// Whether the limb is broken: `is_limb_broken`.
     pub broken: bool,
     /// Whether a splint is worn on it: `worn_with_flag( flag_SPLINT )`.
     pub splinted: bool,
-    /// The part's own `MEND_LIMB` flag.
-    pub mend_limb: bool,
-    /// The part's `mend_rate`.
-    pub mend_rate: f32,
     /// How many turns of mending it already carries, or nothing when it is not mending yet.
     pub mending_turns: Option<i32>,
     /// The maximum duration of its mending effect.
@@ -731,6 +732,7 @@ pub enum MendStep {
 /// **The factor accumulates across limbs** - that is the reference's arithmetic, not a slip - and it is the one part of this rule a single broken limb cannot show.
 #[must_use]
 pub fn mend_limbs(
+    world: &bevy_ecs::prelude::World,
     healing_factor: f32,
     rate_multiplier: f32,
     mend_all: bool,
@@ -746,13 +748,14 @@ pub fn mend_limbs(
             if !limb.broken {
                 return MendStep::Skipped;
             }
-            if limb.mend_limb {
+            let (mend_rate, mend_limb) = crate::body_part_data::mend_facts_of(world, &limb.id);
+            if mend_limb {
                 needs_splint = false;
             }
             if needs_splint && !limb.splinted {
                 return MendStep::Skipped;
             }
-            factor *= limb.mend_rate;
+            factor *= mend_rate;
             let rolled = crate::roll_remainder(f64::from(rate_multiplier * factor), rolls);
             match limb.mending_turns {
                 None => MendStep::Began(rolled),

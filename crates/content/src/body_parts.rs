@@ -10,7 +10,7 @@
     clippy::struct_excessive_bools,
     reason = "the reference's part carries four independent flags, and naming them is what keeps `upper` from being read where `vital` is meant"
 )]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BodyPartType {
     /// Its id, which is what an anatomy lists.
     pub id: String,

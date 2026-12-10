@@ -29240,3 +29240,23 @@ passed all three tests. The case is now hand-built - a prototype with no `mend_r
 | tests | 3,725 | 3,729 |
 | `vital`, `mend_rate`, `MEND_LIMB` | caller-supplied since round 254 | **read from the dump** |
 | sub-parts | not loaded | **declared**: no enumerable factory in the reference |
+
+## The mending loop asks the table now (round 260)
+
+`MendingLimb` lost `mend_rate` and `mend_limb` and gained an **`id`**; `mend_limbs` takes the world and asks `body_part_data::mend_facts_of`. The body-part table is a singleton component like
+every other table - `BodyPartTable` behind `TheBodyParts` - so the seam between the loader and the store is the same one the mutations use.
+
+**This is the round where the corpus finally bites.** `leg_peg_r`'s `mend_rate` is zero, and the new case asserts what that means: a broken peg **begins a mending that is zero turns long and
+never grows** (`Began(0)`). While the rate came from the caller, any caller could hand a peg a rate of one and nothing would have said otherwise.
+
+Answering a lookup with a hard-coded `(1.0, false)` - the shape a caller's assertion had - fails **three of five** tests, which is the check confirming the lookup is load-bearing rather than
+decoration.
+
+**`body_part_data::vital_of` was written and removed in the same round**, because nothing called it yet and the dead-rules ledger said so: a rule ships with its caller or it does not ship.
+`prevent_death` still takes `vital` per part and adopts the lookup when it moves onto ids.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,729 | 3,730 |
+| `mend_rate`, `MEND_LIMB` | the caller's word | **the table's**, through `body_part_data` |
+| a wooden leg | could be handed a rate of one | **mends nothing, and the test says so** |

@@ -80,6 +80,7 @@ pub mod zones;
 pub use cdda_content::blood;
 pub mod block;
 pub mod body;
+pub mod body_part_data;
 pub mod choices;
 pub mod computer_terminal;
 pub mod conditions;
