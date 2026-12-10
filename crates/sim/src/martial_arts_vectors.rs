@@ -165,7 +165,7 @@ pub fn limbs_healthy_enough_for_reading(
         };
         // Reference: **a sub-part is judged by its main part's share, not by its own** (`martialarts.cpp:1555-1558`): both the current and the maximum are the main part's when the limb
         // named is a sub-part, which is the reference's special case written out. A hand whose arm is at a third does not strike as a whole hand.
-        let (current, maximum) = match None::<String> {
+        let (current, maximum) = match crate::body_part_data::main_part_of(world, &part.id) {
             Some(main) if main != part.id => match body.parts.iter().find(|part| part.id == main) {
                 Some(main) => (
                     main.base_hp - crate::creature::wound_on(world, striker, &main.name),

@@ -1962,3 +1962,68 @@ fn an_aim_finds_its_limb_by_id() {
         "and thirty of a hundred is not"
     );
 }
+
+/// **A sub-part is judged by its main part's share of health, not by its own.**
+///
+/// Reference: `choose_attack_vector` (`martialarts.cpp:1555-1558`) takes `bp_hp_cur` and `bp_hp_max` from the **main part** when the limb named is a sub-part, and the limb qualifies when
+/// `100 * cur / max > vec->bp_hp_limit`. So a hand on an arm that is at forty of a hundred does not strike with the hand's own hundred - the arm decides.
+///
+/// The mutation is the rule itself: judge the sub-part by its own figures and the answer flips, which is what makes this a test of the main-part lookup rather than of the arithmetic.
+#[test]
+fn a_sub_part_is_judged_by_its_main_part() {
+    use cdda_sim::hit_location::BodyPart;
+    use cdda_sim::martial_arts::{Vector, VectorNeed};
+    use cdda_sim::martial_arts_vectors::limbs_healthy_enough_for_reading as healthy;
+
+    let mut world = bevy_ecs::world::World::new();
+    cdda_sim::body_part_data::install(
+        &mut world,
+        vec![cdda_content::body_parts::BodyPartType {
+            id: "arm_l".to_owned(),
+            base_hp: 100,
+            ..Default::default()
+        }],
+        vec![cdda_content::sub_body_parts::SubBodyPart {
+            id: "hand_l".to_owned(),
+            parent: "arm_l".to_owned(),
+            side: "LEFT".to_owned(),
+            secondary: false,
+            max_coverage: 100,
+        }],
+    );
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world.entity_mut(survivor).insert(cdda_sim::creature::Body {
+        parts: vec![
+            BodyPart {
+                id: "arm_l".to_owned(),
+                name: "left arm".to_owned(),
+                base_hp: 100,
+                hp_cur: 40,
+                hp_max: 100,
+                ..BodyPart::default()
+            },
+            BodyPart {
+                id: "hand_l".to_owned(),
+                name: "left hand".to_owned(),
+                base_hp: 20,
+                hp_cur: 20,
+                hp_max: 20,
+                ..BodyPart::default()
+            },
+        ],
+    });
+    // **The wound goes through the store, not into the fixture's field**: `wound_on` is what the rule asks, so a part written dead by hand would be a part the rule still calls whole.
+    cdda_sim::creature::wound(&mut world, survivor, "left arm", 60);
+    let vector = Vector {
+        contact: Vec::new(),
+        encumbrance_limit: 100,
+        id: "vector_grip".to_owned(),
+        limbs: vec!["hand_l".to_owned()],
+        needs: Vec::<VectorNeed>::new(),
+        health_limit: 50,
+    };
+    assert!(
+        !healthy(&world, survivor, &vector),
+        "**the hand is whole but the arm is at forty of a hundred, and forty is not above fifty**"
+    );
+}

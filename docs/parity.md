@@ -30239,3 +30239,27 @@ This is the **third** rule this session found passing for the wrong reason, and 
 **Also carried, matching the reference and not yet independently tested:** the health share is now taken from the **main part** when the limb named is a sub-part (`martialarts.cpp:1555-1558`: `bp_hp_cur`/`bp_hp_max` are the main part's for a sub-part). Its test needs the sub-part table installed in a fixture, and the first attempt at it passed for exactly the reason above - the lookup was broken, so the test proved nothing. That is the next round's work, named rather than assumed.
 
 **Round 304's question, settled:** there is **no** divergence in the `limb_req` count. The reference compares `get_part_hp_cur( bp ) > bp->health_limit` there - absolute, against the part's own field - and the port does the same. The percentage rule belongs to the `bp_hp_limit` check, which is a different loop.
+
+## The rule that was never there, and the claim that said it was (round 306)
+
+Round 305 ended with: *"Also carried, matching the reference and not yet independently tested: the health share is now taken from the main part when the limb named is a sub-part."* **The code was not there.** The committed tree held
+`match None::<String> {` - the mutation I had used to test the rule - because my restore was string surgery on text that `rustfmt` had already reflowed, so the replacement silently matched nothing.
+
+Two failures, and the second is the worse one:
+
+1. **A mutation reached `main`.** `4959b495` carries `match None::<String>`, whose `Some` arm is unreachable, so the rule behaved as if it did not exist. Clippy did not flag it; the gate did not catch it, because the code that was there compiles and the tests that existed did not cover it.
+2. **The record claimed the rule was present.** A reader of `parity.md` would have believed a behaviour the code did not have. That is the exact failure this session has now hit four times, and it is the one that matters: the record is part of the port.
+
+| The rule | Before this round | After |
+| --- | --- | --- |
+| `martialarts.cpp:1555-1558` - a sub-part is judged by its **main part's** current and maximum | `match None::<String>` - present, unreachable, dead | **asks `main_part_of`, and the answer decides** |
+
+The test drives it from the store: a sub-part table puts `hand_l` under `arm_l`, the arm is wounded to forty of a hundred, and a move aiming at the hand with a limit of fifty is **refused** - because the arm's share decides, not the hand's own hundred. Mutation: put `None::<String>` back and the test fails, which is how this round found the defect in the first place.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,784 | 3,785 |
+| the main-part share | claimed, absent | **present, and the test fails without it** |
+
+**The mechanism that would have caught this in one second, now the rule:** every mutation is restored with the edit tool, which fails loudly when the text is not there, and `grep -c` of the restored marker runs *before* anything else in the same command. String surgery on a file that a formatter also writes is not a restore;
+it is a hope.
