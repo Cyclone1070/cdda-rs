@@ -29552,3 +29552,9 @@ Reading the map first - which is what the code did - answers **zero** for a body
 
 **The consumer that made this matter is the limb-score rule** (`creature.rs:4642`), which was computing `base_hp - wound` from the map while the body held the same figure the other way round - so a garment's
 encumbrance and a limb's block score were reading a number nothing else updated.
+
+**Five fixtures wrote the map the rules had stopped reading (round 273).** `creature_fight`'s two dodge tests and `martial_arts`' three aim tests set a wound by inserting `Wounds` directly, so with the body becoming
+the record they were wounding a creature the rule no longer looked at - and they failed loudly rather than silently, which is the point of having them. All five now lower the part's `hp_cur`, and all five pass.
+
+That is the cost of moving a record: every fixture that wrote the old one is a place where the port and its tests disagreed, and each one has to be converted by hand. The focused loop cannot see them - they are five tests with
+names nothing in this round touched - so the full gate is what found them, again.

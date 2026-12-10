@@ -5832,11 +5832,15 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
     );
 
     // Half a head's health is two thirds of its figure: 0.2 + 0.7 leaves nine tenths.
-    let mut wounds = std::collections::BTreeMap::new();
-    wounds.insert("head".to_owned(), 30);
-    world
+    if let Some(mut body) = world
         .entity_mut(survivor)
-        .insert(cdda_sim::creature::Wounds(wounds));
+        .take::<cdda_sim::creature::Body>()
+    {
+        if let Some(head) = body.part_mut("head") {
+            head.hp_cur = head.hp_max - 30;
+        }
+        world.entity_mut(survivor).insert(body);
+    }
     assert_eq!(
         cdda_sim::creature::defence_of(&world, survivor).dodge,
         9,
@@ -5894,11 +5898,15 @@ fn a_hurt_leg_in_the_store_multiplies_the_dodge() {
         10,
         "**two whole legs are one whole figure**"
     );
-    let mut wounds = std::collections::BTreeMap::new();
-    wounds.insert("leg_l".to_owned(), 50);
-    world
+    if let Some(mut body) = world
         .entity_mut(survivor)
-        .insert(cdda_sim::creature::Wounds(wounds));
+        .take::<cdda_sim::creature::Body>()
+    {
+        if let Some(leg) = body.part_mut("leg_l") {
+            leg.hp_cur = leg.hp_max - 50;
+        }
+        world.entity_mut(survivor).insert(body);
+    }
     let hurt = cdda_sim::creature::defence_of(&world, survivor).dodge;
     assert!(
         hurt < 10 && hurt > 4,

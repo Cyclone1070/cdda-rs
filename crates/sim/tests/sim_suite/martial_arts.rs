@@ -1188,9 +1188,12 @@ fn the_store_answers_which_aims_a_striker_can_take() {
     );
 
     // A wound past the part's hit points ruins the arm, and the aim goes with it.
-    world.entity_mut(fighter).insert(cdda_sim::creature::Wounds(
-        [("arm_r".to_owned(), 100)].into_iter().collect(),
-    ));
+    if let Some(mut body) = world.entity_mut(fighter).take::<cdda_sim::creature::Body>() {
+        if let Some(limb) = body.part_mut("arm_r") {
+            limb.hp_cur = limb.hp_max - 100;
+        }
+        world.entity_mut(fighter).insert(body);
+    }
     assert!(
         !aims_available(&world, fighter, &[needs_two_arms]),
         "**a ruined arm no longer counts towards a need for two**"
@@ -1245,18 +1248,24 @@ fn a_limb_stops_counting_at_its_own_limit() {
     );
 
     // **Six hit points left on the arm whose limit is five**: the reference asks for strictly more than the limit, so it still counts.
-    world.entity_mut(fighter).insert(cdda_sim::creature::Wounds(
-        [("arm_r".to_owned(), 94)].into_iter().collect(),
-    ));
+    if let Some(mut body) = world.entity_mut(fighter).take::<cdda_sim::creature::Body>() {
+        if let Some(limb) = body.part_mut("arm_r") {
+            limb.hp_cur = limb.hp_max - 94;
+        }
+        world.entity_mut(fighter).insert(body);
+    }
     assert!(
         aims_available(&world, fighter, &one_arm),
         "an arm at six against a limit of five still counts"
     );
 
     // Five left is not more than five, and the arm stops counting.
-    world.entity_mut(fighter).insert(cdda_sim::creature::Wounds(
-        [("arm_r".to_owned(), 95)].into_iter().collect(),
-    ));
+    if let Some(mut body) = world.entity_mut(fighter).take::<cdda_sim::creature::Body>() {
+        if let Some(limb) = body.part_mut("arm_r") {
+            limb.hp_cur = limb.hp_max - 95;
+        }
+        world.entity_mut(fighter).insert(body);
+    }
     assert!(
         !aims_available(&world, fighter, &one_arm),
         "**an arm at exactly its own limit no longer counts**: the comparison is strictly greater"
@@ -1381,9 +1390,12 @@ fn the_store_answers_which_aim_a_move_takes() {
         }],
         health_limit: 10,
     };
-    world.entity_mut(fighter).insert(cdda_sim::creature::Wounds(
-        [("arm_l".to_owned(), 60)].into_iter().collect(),
-    ));
+    if let Some(mut body) = world.entity_mut(fighter).take::<cdda_sim::creature::Body>() {
+        if let Some(limb) = body.part_mut("arm_l") {
+            limb.hp_cur = limb.hp_max - 60;
+        }
+        world.entity_mut(fighter).insert(body);
+    }
     assert_eq!(
         aim_for(&world, fighter, std::slice::from_ref(&grip), 0.5),
         None,
