@@ -4871,8 +4871,31 @@ fn run_legacy_string_effect(
         "mission_success" => the_mission_is_done(world, speaker, listener),
         "mission_failure" => the_mission_has_failed(world, speaker, listener),
         "lead_to_safety" => walking_the_player_to_safety(world, speaker, listener),
+        // Reference: `f_prevent_death( false )` and `f_prevent_death( true )` (`npctalk.cpp:5771-5778`), the same rule on two different actors.
+        "u_prevent_death" => rescue_from_death(world, crate::missions::avatar(world)),
+        "npc_prevent_death" => {
+            rescue_from_death(world, person_in_the_dialogue(world, speaker, listener))
+        }
         _ => Applied::CannotAnswer,
     }
+}
+
+/// **Pulls a body back from death**: every vital part at or below zero is raised to one.
+///
+/// Reference: `Character::prevent_death` (`character.cpp:3745-3754`), reached from dialogue by `f_prevent_death` (`npctalk.cpp:5771-5778`). The rule touches **vital** parts only, and only
+/// those at or below zero: a body that is not dying is left exactly as it is, which is why the effect can be used without checking first.
+///
+/// A creature with no body has nothing to raise, so the effect answers [`Applied::Done`] and changes nothing rather than inventing hit points for it.
+fn rescue_from_death(world: &mut World, who: Option<Entity>) -> Applied {
+    let Some(who) = who else {
+        return Applied::CannotAnswer;
+    };
+    let Some(mut body) = world.entity_mut(who).take::<crate::creature::Body>() else {
+        return Applied::Done;
+    };
+    body.prevent_death(world);
+    world.entity_mut(who).insert(body);
+    Applied::Done
 }
 
 /// **`mission_success` rewards the player for a mission they have finished.** Reference: `talk_function::mission_success` (`npctalk_funcs.cpp:139-161`): the selected mission's

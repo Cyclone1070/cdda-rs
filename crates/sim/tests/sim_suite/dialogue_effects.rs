@@ -5066,3 +5066,104 @@ fn setting_a_global_string_builds_the_store() {
         "the stored value is one of the two the data offers"
     );
 }
+
+/// **A person can pull the player back from death.** Reference: `talk_function::u_prevent_death` via `f_prevent_death(false)` (`npctalk.cpp:5771-5778`), which calls `Character::prevent_death`
+/// (`character.cpp:3745-3754`): every **vital** main part at or below zero is raised to **one**, and nothing else is touched.
+///
+/// The same rule serves an NPC (`npc_prevent_death`), and the two are separate effects because they name different actors - the effect on the player must not rescue the speaker, which is the half a port that
+/// rescued "whoever is in the dialogue" would get wrong.
+#[test]
+fn a_person_can_pull_a_body_back_from_death() {
+    let mut world = World::new();
+    let avatar = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    cdda_sim::missions::set_avatar(&mut world, avatar);
+    let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (1, 0, 0));
+    cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
+    let part = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
+        name: name.to_owned(),
+        hp_cur: 60,
+        hp_max: 60,
+        ..cdda_sim::hit_location::BodyPart::default()
+    };
+    // The torso is vital and spent; the arm is not vital and is spent too, which is the half the rule must leave alone.
+    cdda_sim::body_part_data::install(
+        &mut world,
+        vec![
+            cdda_content::body_parts::BodyPartType {
+                id: "torso".to_owned(),
+                name: "torso".to_owned(),
+                base_hp: 60,
+                vital: true,
+                ..Default::default()
+            },
+            cdda_content::body_parts::BodyPartType {
+                id: "arm_l".to_owned(),
+                name: "arm_l".to_owned(),
+                base_hp: 60,
+                vital: false,
+                ..Default::default()
+            },
+        ],
+        Vec::new(),
+    );
+    let mut body = cdda_sim::creature::Body {
+        parts: vec![part("torso"), part("arm_l")],
+    };
+    body.part_mut("torso").expect("a torso").hp_cur = 0;
+    body.part_mut("arm_l").expect("an arm").hp_cur = 0;
+    world.entity_mut(avatar).insert(body.clone());
+    world.entity_mut(vlad).insert(body);
+    assert!(
+        cdda_sim::creature::is_dead(&world, avatar),
+        "the survivor is dead before the effect runs"
+    );
+    let effect = |name: &str| cdda_content::dialogue::Effect::LegacyStringEffect {
+        name: name.to_owned(),
+    };
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(
+            &mut world,
+            avatar,
+            Some(vlad),
+            &effect("u_prevent_death")
+        ),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "**u_prevent_death runs**"
+    );
+    assert!(
+        !cdda_sim::creature::is_dead(&world, avatar),
+        "and the survivor is alive again"
+    );
+    let avatar_body = world
+        .get::<cdda_sim::creature::Body>(avatar)
+        .expect("a body");
+    assert_eq!(
+        avatar_body.part("torso").expect("a torso").hp_cur,
+        1,
+        "**the vital part is raised to one**"
+    );
+    assert_eq!(
+        avatar_body.part("arm_l").expect("an arm").hp_cur,
+        0,
+        "**and a spent part that is not vital stays spent**"
+    );
+    assert!(
+        cdda_sim::creature::is_dead(&world, vlad),
+        "the speaker was not rescued by the effect on the player"
+    );
+    assert_eq!(
+        cdda_sim::dialogue_effects::run_effect(
+            &mut world,
+            avatar,
+            Some(vlad),
+            &effect("npc_prevent_death")
+        ),
+        cdda_sim::dialogue_effects::Applied::Done,
+        "**npc_prevent_death runs**"
+    );
+    assert!(
+        !cdda_sim::creature::is_dead(&world, vlad),
+        "and the person is alive again"
+    );
+}

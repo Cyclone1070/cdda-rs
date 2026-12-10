@@ -29795,3 +29795,22 @@ Both reapers filter on it, so the corpse path and the plain path agree about who
 | --- | --- | --- |
 | tests | 3767 | 3768 |
 | death rules the turn asks | one (the pool) | **one question, answered by kind** |
+
+## A person can pull a body back from death (round 285)
+
+`u_prevent_death` and `npc_prevent_death` were listed in `LEGACY_STRING_EFFECTS` with **no arm to run them**, so a conversation that tried to save the player's life fell through to `Applied::CannotAnswer`. Both now call the one rule that saves it:
+
+| Reference | The rule |
+| --- | --- |
+| `f_prevent_death(false)` (`npctalk.cpp:5771-5775`) | the **player's** body |
+| `f_prevent_death(true)` (`:5776-5778`) | the **speaker's** body |
+| `Character::prevent_death` (`character.cpp:3745-3754`) | every **vital** part at or below zero is raised to **one** |
+
+The two effects are separate because they name different actors: the test runs `u_prevent_death` and then asserts the **speaker is still dead**, which is exactly the half a port that rescued "whoever is in the dialogue" would get wrong.
+
+`prevent_death` raises **vital** parts only, and the test says so: the spent torso goes to one and the spent arm stays at zero. Breaking that - raising every part - fails the test, which is the mutation the round checked.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3768 | 3769 |
+| legacy effects with a rule behind them | - | `u_prevent_death`, `npc_prevent_death` |
