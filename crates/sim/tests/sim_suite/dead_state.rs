@@ -1,0 +1,101 @@
+//! **When a body is dead**: `Character::is_dead_state` (`character.cpp:1988-2010`).
+//!
+//! One loop and two answers: a **vital** main part at or below zero is death, and a body with **no vital part at all** is not dead - the reference says so and warns that such a body is invincible. The port keeps the
+//! rule and drops the warning, which is a message rather than a decision.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use bevy_ecs::prelude::*;
+
+/// A world with a table stated as `( id, vital )` and one anatomy naming all of it.
+fn a_world(parts: &[(&str, bool)]) -> World {
+    let mut world = World::new();
+    let table = parts
+        .iter()
+        .map(|(id, vital)| cdda_content::body_parts::BodyPartType {
+            id: (*id).to_owned(),
+            name: (*id).to_owned(),
+            base_hp: 60,
+            vital: *vital,
+            ..Default::default()
+        })
+        .collect();
+    cdda_sim::body_part_data::install(&mut world, table, Vec::new());
+    cdda_sim::body_part_data::install_anatomies(
+        &mut world,
+        vec![cdda_content::anatomies::Anatomy {
+            id: "test_anatomy".to_owned(),
+            parts: parts.iter().map(|(id, _)| (*id).to_owned()).collect(),
+        }],
+    );
+    world
+}
+
+/// A body built from the world's own tables.
+fn a_body(world: &World) -> cdda_sim::creature::Body {
+    cdda_sim::creature::body_from_store(world, "test_anatomy")
+        .expect("**the anatomy is in the store**")
+}
+
+/// Something to hurt a part with, since the body is a component and this test reads it directly.
+fn set_hp(body: &mut cdda_sim::creature::Body, id: &str, hp: i32) {
+    if let Some(part) = body.part_mut(id) {
+        part.hp_cur = hp;
+    }
+}
+
+/// **A vital part at zero is death**, and one at one is not.
+#[test]
+fn a_vital_part_at_zero_is_death() {
+    let world = a_world(&[("torso", true)]);
+    let mut body = a_body(&world);
+    set_hp(&mut body, "torso", 1);
+    assert!(!body.is_dead_state(&world), "**one hit point is alive**");
+    set_hp(&mut body, "torso", 0);
+    assert!(body.is_dead_state(&world), "**zero is dead**");
+}
+
+/// **The test is `<= 0`**, so a torso driven past zero is as dead as one sitting on it.
+#[test]
+fn past_zero_is_death_too() {
+    let world = a_world(&[("torso", true)]);
+    let mut body = a_body(&world);
+    set_hp(&mut body, "torso", -40);
+    assert!(body.is_dead_state(&world));
+}
+
+/// **A part that is not vital can be lost without the body being dead.**
+#[test]
+fn an_unimportant_part_does_not_kill() {
+    let world = a_world(&[("torso", true), ("leg_l", false)]);
+    let mut body = a_body(&world);
+    set_hp(&mut body, "leg_l", 0);
+    assert!(!body.is_dead_state(&world), "**a leg is not a life**");
+    set_hp(&mut body, "torso", 0);
+    assert!(body.is_dead_state(&world));
+}
+
+/// **A body with no vital part at all is never dead**, which is the reference's own answer - it warns that such a body is invincible rather than killing it.
+#[test]
+fn a_body_with_no_vitals_is_invincible() {
+    let world = a_world(&[("leg_l", false), ("arm_r", false)]);
+    let mut body = a_body(&world);
+    for part in &mut body.parts {
+        part.hp_cur = 0;
+    }
+    assert!(
+        !body.is_dead_state(&world),
+        "**nothing vital, nothing fatal**"
+    );
+}
+
+/// **`prevent_death` is what stands between the two**: a torso at minus five is dead, and after the rescue it is at one and alive again.
+#[test]
+fn the_rescue_undoes_the_death() {
+    let world = a_world(&[("torso", true)]);
+    let mut body = a_body(&world);
+    set_hp(&mut body, "torso", -5);
+    assert!(body.is_dead_state(&world));
+    assert_eq!(body.prevent_death(&world), 1);
+    assert!(!body.is_dead_state(&world), "**back from the brink**");
+}

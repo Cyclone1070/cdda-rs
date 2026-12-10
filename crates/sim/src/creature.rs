@@ -707,6 +707,20 @@ impl Body {
         steps
     }
 
+    /// **Whether this body is dead**: a vital part at or below zero (`Character::is_dead_state`, `character.cpp:1988-2010`).
+    ///
+    /// A body with **no vital part at all** is never dead - the reference's own answer, with a debug warning that such a body is invincible. The test is `<= 0` rather than `== 0`, so a part driven
+    /// past zero is as fatal as one sitting on it, and the rescue is [`Body::prevent_death`], which raises it to one.
+    #[must_use]
+    pub fn is_dead_state(&self, world: &bevy_ecs::prelude::World) -> bool {
+        for part in &self.parts {
+            if part.hp_cur <= 0 && crate::body_part_data::vital_of(world, &part.id) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// **Whether a part is broken**, by the reference's `== 0` test (`character.cpp:2258-2261`). A part the body does not have is not broken.
     #[must_use]
     pub fn is_limb_broken(&self, id: &str) -> bool {

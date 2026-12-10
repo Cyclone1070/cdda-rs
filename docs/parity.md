@@ -29558,3 +29558,25 @@ the record they were wounding a creature the rule no longer looked at - and they
 
 That is the cost of moving a record: every fixture that wrote the old one is a place where the port and its tests disagreed, and each one has to be converted by hand. The focused loop cannot see them - they are five tests with
 names nothing in this round touched - so the full gate is what found them, again.
+
+## When a body is dead (round 274)
+
+`Body::is_dead_state` ports `Character::is_dead_state` (`character.cpp:1988-2010`): one loop, and the rule is that a **vital** part at or below zero is death.
+
+| the body | the answer |
+| --- | --- |
+| torso at 1 | alive |
+| torso at 0, or at **-40** | dead - the test is `<= 0` |
+| a leg at 0, torso whole | alive |
+| **no vital part at all**, everything at zero | **not dead** |
+| torso at -5, then `prevent_death` | dead, then **alive** |
+
+That last row of the table is the reference's own answer and it is worth stating plainly: a body with no vital part is **invincible**, not dead. The reference prints a debug warning saying exactly that; the port keeps the
+decision and drops the message. Dropping the vital filter instead fails **two** of five.
+
+`prevent_death` and `is_dead_state` are the two halves of one question - whether a body is lost and whether it can be pulled back - and they now read the same parts through the same table.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,757 | 3,762 |
+| a character's death | `Health`, a single pool | **the body's vital parts** |

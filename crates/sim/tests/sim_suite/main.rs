@@ -72,6 +72,7 @@ mod crafting;
 mod creature_fight;
 mod creatures;
 mod damage_buff;
+mod dead_state;
 mod death;
 mod degradation;
 mod dialogue_conditions;
