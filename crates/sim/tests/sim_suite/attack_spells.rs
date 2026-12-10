@@ -12,6 +12,7 @@ use cdda_sim::spellcasting::{self, Cast};
 /// A body with one part, because the sweep is about the spells and not about anatomy.
 fn a_torso() -> Vec<cdda_sim::hit_location::BodyPart> {
     vec![cdda_sim::hit_location::BodyPart {
+        id: "torso".to_owned(),
         name: "torso".to_owned(),
         hit_size: 36.0,
         hit_difficulty: 1.0,

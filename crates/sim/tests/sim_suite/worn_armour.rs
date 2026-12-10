@@ -60,6 +60,7 @@ fn a_vest_on_the_torso_becomes_armour_on_the_torso() {
     let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
     world.entity_mut(survivor).insert(Body {
         parts: vec![BodyPart {
+            id: "torso".to_owned(),
             name: "torso".to_owned(),
             hit_size: 36.0,
             hit_difficulty: 1.0,

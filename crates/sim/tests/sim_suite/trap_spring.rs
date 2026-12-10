@@ -698,6 +698,7 @@ fn the_glass_cuts_a_part_that_touches_the_ground() {
 /// One part of the fixture's body, with the kind a rule asks about.
 fn a_part(name: &str, kind: &str) -> cdda_sim::hit_location::BodyPart {
     cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         hit_size: 1.0,
         hit_difficulty: 1.0,

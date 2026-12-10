@@ -39,6 +39,7 @@ fn a_world() -> (World, Entity, Entity) {
     let victim = cdda_sim::spawn_player(&mut world, (3, 0), 80, 0);
     world.entity_mut(victim).insert(cdda_sim::creature::Body {
         parts: vec![cdda_sim::hit_location::BodyPart {
+            id: "torso".to_owned(),
             name: "torso".to_owned(),
             hit_size: 36.0,
             hit_difficulty: 1.0,

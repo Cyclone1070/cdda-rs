@@ -55,6 +55,7 @@ fn a_world(with_body: bool) -> (World, Entity) {
 
 fn a_torso() -> cdda_sim::hit_location::BodyPart {
     cdda_sim::hit_location::BodyPart {
+        id: "torso".to_owned(),
         name: "torso".to_owned(),
         hit_size: 36.0,
         hit_difficulty: 1.0,

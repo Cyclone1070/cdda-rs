@@ -276,6 +276,24 @@ fn workspace() -> std::path::PathBuf {
 }
 
 /// Every `.rs` file under `crates/*/src`, which is where the port's own code lives.
+/// Every `.rs` file under a directory, for a ledger that has to read the test trees.
+fn walk_usable_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir)
+        .expect("a readable directory")
+        .flatten()
+    {
+        let path = entry.path();
+        if path.is_dir() {
+            walk_usable_sources(&path, out);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            out.push((
+                path.display().to_string(),
+                std::fs::read_to_string(&path).expect("a readable source file"),
+            ));
+        }
+    }
+}
+
 fn sources() -> Vec<(String, String)> {
     fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir)
@@ -1016,4 +1034,61 @@ fn a_turn_has_one_order() {
     // **Counts prove the check saw the corpus**: sixteen systems over ten stages, and a list that shrank to nothing would pass the loop above.
     assert_eq!(STAGES.len(), 16, "the turn's systems");
     assert_eq!(TurnStage::ORDER.len(), 10, "the stages they run in");
+}
+
+/// **Every body part a fixture builds has an id**, because a part without one is a part no rule can find.
+///
+/// This is a source ledger rather than a behaviour test because the defect it catches is invisible at run time: `Body::part( id )` answers `None` for a part whose `id` is empty, and every rule that asks by id
+/// then silently takes its "no such part" path. Round 275 found `give_aid`'s fixture passing for exactly that reason - it had been testing the bodiless fallback while claiming to test a body.
+#[test]
+fn every_body_part_a_fixture_builds_has_an_id() {
+    // **The test trees as well as the sources**, because the defect this ledger catches lives in fixtures.
+    let mut files = sources();
+    for tree in ["crates/sim/tests", "crates/cli/tests", "crates/cli/src"] {
+        let root = workspace().join(tree);
+        if root.is_dir() {
+            walk_usable_sources(&root, &mut files);
+        }
+    }
+    let mut nameless = Vec::new();
+    for (path, text) in files {
+        // **Not this file**: it holds the search string itself.
+        if path.ends_with("architecture.rs") {
+            continue;
+        }
+        let mut cursor = 0;
+        while let Some(found) = text[cursor..].find("BodyPart {") {
+            let at = cursor + found;
+            // **`SubBodyPart {` is a different record** - it has no hit points and is not a part of a body these rules read.
+            if text[..at].ends_with("Sub") {
+                cursor = at + "BodyPart {".len();
+                continue;
+            }
+            let open = at + "BodyPart ".len();
+            let mut depth = 0;
+            let mut end = open;
+            for (offset, character) in text[open..].char_indices() {
+                match character {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = open + offset;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if !text[open..=end].contains("id:") {
+                let line = text[..at].matches('\n').count() + 1;
+                nameless.push(format!("{path}:{line}"));
+            }
+            cursor = end;
+        }
+    }
+    assert!(
+        nameless.is_empty(),
+        "**a body part with no id cannot be found by any rule**: {nameless:?}"
+    );
 }

@@ -62,6 +62,7 @@ fn a_world() -> (World, Entity, Entity) {
             cdda_sim::MonsterKindId(1),
             cdda_sim::creature::Body {
                 parts: vec![cdda_sim::hit_location::BodyPart {
+                    id: "torso".to_owned(),
                     name: "torso".to_owned(),
                     hit_size: 36.0,
                     hit_difficulty: 1.0,

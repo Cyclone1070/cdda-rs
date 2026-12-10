@@ -455,6 +455,7 @@ fn an_attack_spell_hits_everything_its_blast_reaches() {
     for creature in [caster, near, far] {
         world.entity_mut(creature).insert(cdda_sim::creature::Body {
             parts: vec![cdda_sim::hit_location::BodyPart {
+                id: "torso".to_owned(),
                 name: "torso".to_owned(),
                 hit_size: 1.0,
                 hit_difficulty: 1.0,

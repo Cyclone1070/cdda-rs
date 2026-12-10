@@ -4633,6 +4633,7 @@ fn the_aid_reaches_the_companions_who_are_close_enough() {
     let vlad = cdda_sim::creature::spawn_creature(&mut world, "Vlad", (1, 0, 0));
     cdda_sim::npcs::make_npc(&mut world, vlad, "vlad");
     let part = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         ..cdda_sim::hit_location::BodyPart::default()
     };

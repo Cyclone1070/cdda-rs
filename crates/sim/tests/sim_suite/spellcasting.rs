@@ -22,6 +22,7 @@ use cdda_sim::spellcasting::{Cast, cast_at, cast_attack, lands_on};
 fn torso_only() -> Body {
     Body {
         parts: vec![BodyPart {
+            id: "torso".to_owned(),
             name: "torso".to_owned(),
             hit_size: 36.0,
             hit_difficulty: 1.0,
@@ -192,6 +193,7 @@ fn the_lever_kills_a_monster_as_it_would_a_person() {
 #[test]
 fn a_spell_lands_where_the_hit_sizes_say_and_not_where_the_melee_rule_would() {
     let torso = BodyPart {
+        id: "torso".to_owned(),
         name: "torso".to_owned(),
         hit_size: 90.0,
         hit_difficulty: 1.0,
@@ -200,6 +202,7 @@ fn a_spell_lands_where_the_hit_sizes_say_and_not_where_the_melee_rule_would() {
         ..Default::default()
     };
     let head = BodyPart {
+        id: "head".to_owned(),
         name: "head".to_owned(),
         hit_size: 10.0,
         hit_difficulty: 3.0,

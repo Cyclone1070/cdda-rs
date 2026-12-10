@@ -11,6 +11,7 @@ use cdda_sim::hit_location::{BodyPart, hit_weights, pick_by_weight, select_body_
 
 fn part(name: &str, hit_size: f32, hit_difficulty: f32) -> BodyPart {
     BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         hit_size,
         hit_difficulty,
@@ -87,10 +88,12 @@ fn a_part_too_small_or_too_large_for_the_blow_is_not_a_target() {
 fn an_attacker_that_cannot_reach_high_loses_the_head_and_triples_the_legs() {
     let head = BodyPart {
         upper: true,
+        id: "a_part".to_owned(),
         ..part("head", 1.0, 0.0)
     };
     let leg = BodyPart {
         lower: true,
+        id: "a_part".to_owned(),
         ..part("leg", 5.0, 0.0)
     };
     let parts = vec![part("torso", 10.0, 0.0), head, leg];

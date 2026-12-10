@@ -56,6 +56,7 @@ fn human_body() -> Vec<BodyPart> {
                 .find(|part| &part.id == id)
                 .unwrap_or_else(|| panic!("the reference built no {id}"));
             BodyPart {
+                id: found.id.clone(),
                 name: found.name.clone(),
                 hit_size: found.hit_size,
                 hit_difficulty: found.hit_difficulty,

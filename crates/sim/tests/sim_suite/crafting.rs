@@ -2862,19 +2862,25 @@ fn a_missing_required_skill_multiplies_the_misery() {
 #[test]
 fn a_lost_hand_halves_the_work_and_a_lost_arm_does_not() {
     let arm = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         limb_scores: vec![("manip".to_owned(), 0.1, 0.2)],
         limb_types: vec![("arm".to_owned(), 1.0)],
         primary_limb_type: Some("arm".to_owned()),
         base_hp: 60,
+        hp_cur: 60,
+        hp_max: 60,
         ..Default::default()
     };
     let hand = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         limb_scores: vec![("manip".to_owned(), 0.5, 1.0)],
         limb_types: vec![("hand".to_owned(), 1.0)],
         primary_limb_type: Some("hand".to_owned()),
         base_hp: 60,
+        hp_cur: 60,
+        hp_max: 60,
         ..Default::default()
     };
     let body = || cdda_sim::creature::Body {
@@ -2887,16 +2893,10 @@ fn a_lost_hand_halves_the_work_and_a_lost_arm_does_not() {
     world.entity_mut(whole).insert(body());
     let handless = spawn_creature(&mut world, "handless", (5, 6, 0));
     world.entity_mut(handless).insert(body());
-    world
-        .entity_mut(handless)
-        .insert(cdda_sim::creature::Wounds(
-            [("hand_l".to_owned(), 60)].into_iter().collect(),
-        ));
+    cdda_sim::creature::wound(&mut world, handless, "hand_l", 60);
     let armless = spawn_creature(&mut world, "armless", (4, 5, 0));
     world.entity_mut(armless).insert(body());
-    world.entity_mut(armless).insert(cdda_sim::creature::Wounds(
-        [("arm_l".to_owned(), 60)].into_iter().collect(),
-    ));
+    cdda_sim::creature::wound(&mut world, armless, "arm_l", 60);
     for crafter in [whole, handless, armless] {
         assert!(matches!(
             begin_craft(&mut world, crafter, &recipe, 1, &supplies),
@@ -3004,19 +3004,20 @@ fn a_recipe_that_says_no_manip_ignores_the_hands() {
     let mut world = room(true);
     let crafter = spawn_creature(&mut world, "the survivor", (5, 5, 0));
     let hand = |name: &str| cdda_sim::hit_location::BodyPart {
+        id: name.to_owned(),
         name: name.to_owned(),
         limb_scores: vec![("manip".to_owned(), 0.5, 1.0)],
         limb_types: vec![("hand".to_owned(), 1.0)],
         primary_limb_type: Some("hand".to_owned()),
         base_hp: 60,
+        hp_cur: 60,
+        hp_max: 60,
         ..Default::default()
     };
     world.entity_mut(crafter).insert(cdda_sim::creature::Body {
         parts: vec![hand("hand_l"), hand("hand_r")],
     });
-    world.entity_mut(crafter).insert(cdda_sim::creature::Wounds(
-        [("hand_l".to_owned(), 60)].into_iter().collect(),
-    ));
+    cdda_sim::creature::wound(&mut world, crafter, "hand_l", 60);
     assert!(matches!(
         begin_craft(&mut world, crafter, &recipe, 1, &supplies),
         Craft::Started

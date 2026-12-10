@@ -29602,3 +29602,21 @@ heal at full health say **zero** rather than pretending.
 | tests | 3,762 | 3,762 |
 | a heal's destination | a map the body does not read | **the same record the wound is on** |
 | the aid test's fixture | parts with **no id** | parts a rule can find |
+
+## Every part a fixture builds has an id (round 276)
+
+A ledger, not a fix: `architecture::every_body_part_a_fixture_builds_has_an_id` reads every `.rs` under `crates/sim/tests`, `crates/cli/tests` and `crates/cli/src`, finds each `BodyPart { ... }` literal, and fails when one has
+no `id:`. It found **23**, in 15 files.
+
+That is the defect behind round 275 written down as a rule. A part whose `id` is empty cannot be found by `Body::part`, so every rule that asks by id silently takes its "no such part" path while the test's assertions pass -
+which is exactly what `give_aid`'s fixture had been doing.
+
+**Then the sweep found the second half of the same defect.** With ids present, `crafting::a_lost_hand_halves_the_work_and_a_lost_arm_does_not` failed at once: its three crafters were wounded through the `Wounds` map, and
+with a findable body the map is no longer what `wound_on` reads. Three `Wounds` insertions became `creature::wound` calls, and the part helpers gained `hp_cur`/`hp_max` beside `base_hp` - a part built with `base_hp: 60` and the
+default zero hit points is a part that is already dead.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,762 | 3,763 |
+| body parts a fixture builds without an id | **23** | 0 |
+| fixtures that wound a map the rules no longer read | 3 in `crafting` | 0 |

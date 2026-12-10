@@ -5788,6 +5788,7 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
     });
     for arm in ["arm_l", "arm_r"] {
         parts.push(BodyPart {
+            id: arm.to_owned(),
             name: arm.to_owned(),
             limb_scores: vec![("balance".to_owned(), 0.15, 0.15)],
             base_hp: 60,
@@ -5800,6 +5801,7 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
     }
     for leg in ["leg_l", "leg_r"] {
         parts.push(BodyPart {
+            id: leg.to_owned(),
             name: leg.to_owned(),
             limb_scores: vec![("move_speed".to_owned(), 0.5, 0.5)],
             base_hp: 60,
@@ -5812,6 +5814,7 @@ fn a_hurt_head_in_the_store_slows_the_dodge() {
     }
     for foot in ["foot_l", "foot_r"] {
         parts.push(BodyPart {
+            id: foot.to_owned(),
             name: foot.to_owned(),
             limb_scores: vec![("footing".to_owned(), 0.5, 0.5)],
             base_hp: 60,

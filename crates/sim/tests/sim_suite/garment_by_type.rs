@@ -148,6 +148,7 @@ fn a_cut_blow_meets_the_garments_cut_figure() {
         cdda_sim::creature::set_health(&mut world, wearer, 100);
         world.entity_mut(wearer).insert(cdda_sim::creature::Body {
             parts: vec![cdda_sim::hit_location::BodyPart {
+                id: "torso".to_owned(),
                 name: "torso".to_owned(),
                 hit_size: 36.0,
                 hit_difficulty: 1.0,
