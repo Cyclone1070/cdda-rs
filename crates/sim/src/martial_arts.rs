@@ -1090,10 +1090,48 @@ pub fn block_score_with_limb(
     Some(scaled)
 }
 
+/// **Gives every body its pools back for the turn ahead.**
+///
+/// Reference: `Character::process_turn` (`character.cpp:2519-2528`) sets both in the same place and asks the same question first: **asleep** gives `blocks_left = 0` and `dodges_left = 0`, and
+/// otherwise `blocks_left = get_num_blocks()` and `dodges_left = get_num_dodges()`. The two pools are refilled together here because they are the same idea - what the body has left to spend -
+/// and because separating them is how the blocks came to be spent and never given back.
+///
+/// A body with neither pool is passed over: a monster does not block, and a creature with no `Dodges` was never given a budget to refill (see [`crate::creature::can_try_dodge`]'s default).
+/// The stance's grant is **not** part of the refill - `get_num_blocks()` is the base plus the bonus, and the bonus is asked at the point of use.
+pub fn refill_the_pools(world: &mut bevy_ecs::prelude::World) {
+    let mut bodies: Vec<bevy_ecs::prelude::Entity> = Vec::new();
+    {
+        let mut query = world.query_filtered::<bevy_ecs::prelude::Entity, (
+            bevy_ecs::prelude::With<Blocks>,
+            bevy_ecs::prelude::With<crate::Position>,
+        )>();
+        bodies.extend(query.iter(world));
+        let mut query = world.query_filtered::<bevy_ecs::prelude::Entity, (
+            bevy_ecs::prelude::With<crate::creature::Dodges>,
+            bevy_ecs::prelude::With<crate::Position>,
+        )>();
+        for entity in query.iter(world) {
+            if !bodies.contains(&entity) {
+                bodies.push(entity);
+            }
+        }
+    }
+    for entity in bodies {
+        let asleep = crate::applied_effects::has(world, entity, "sleep");
+        if let Some(mut blocks) = world.get_mut::<Blocks>(entity) {
+            blocks.left = i32::from(!asleep);
+        }
+        if let Some(mut dodges) = world.get_mut::<crate::creature::Dodges>(entity) {
+            dodges.left = i32::from(!asleep);
+        }
+    }
+}
+
 /// **The blocks a creature has left this turn.**
 ///
 /// Reference: `Character::blocks_left`, set by `Character::process_turn` to `get_num_blocks()` and spent by `block_hit` (`melee.cpp:2000`). The port keeps it as a component so a
 /// creature without one simply never blocks, which is the honest absence for a monster.
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, bevy_ecs::prelude::Component)]
 pub struct Blocks {
     /// How many blocks remain.

@@ -6243,3 +6243,53 @@ fn a_body_that_cannot_act_cannot_dodge() {
         "**a winded body has no dodge, not a fraction of one**"
     );
 }
+
+/// **The block pool refills every turn, and a sleeping body keeps none.**
+///
+/// Reference: `Character::process_turn` (`character.cpp:2519-2528`): asleep sets `blocks_left = 0`, and a body with moves left sets `blocks_left = get_num_blocks()`; `num_blocks` starts at **one**
+/// (`creature.cpp:349`). The port spent a block in `block_the_blow` and **nobody ever gave it back**, so a survivor blocked once in their life rather than once a turn - the same shape of defect as the
+/// dodge pool, which is why the two are now refilled by one rule.
+#[test]
+fn the_block_pool_refills_every_turn() {
+    let mut world = bevy_ecs::world::World::new();
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::martial_arts::Blocks { left: 0 });
+    assert_eq!(
+        world
+            .get::<cdda_sim::martial_arts::Blocks>(survivor)
+            .map(|blocks| blocks.left),
+        Some(0),
+        "a spent block is spent"
+    );
+    cdda_sim::martial_arts::refill_the_pools(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::martial_arts::Blocks>(survivor)
+            .map(|blocks| blocks.left),
+        Some(1),
+        "**and the next turn gives it back**"
+    );
+    // A sleeping body keeps none: the reference zeroes both pools when it is asleep.
+    let sleep =
+        cdda_json::parse(br#"{"id":"sleep","max_duration":"10 turns"}"#).expect("valid json");
+    let cdda_json::Value::Object(entry) = sleep else {
+        panic!("an effect type is an object")
+    };
+    let kind = cdda_content::effects::read_one("sleep", &entry);
+    cdda_sim::effect_registry::set_effect_types(&mut world, std::slice::from_ref(&kind));
+    cdda_sim::applied_effects::add(
+        &mut world,
+        survivor,
+        cdda_sim::effects::ActiveEffect::new(&kind, 10, 1),
+    );
+    cdda_sim::martial_arts::refill_the_pools(&mut world);
+    assert_eq!(
+        world
+            .get::<cdda_sim::martial_arts::Blocks>(survivor)
+            .map(|blocks| blocks.left),
+        Some(0),
+        "**a sleeping body keeps no blocks**"
+    );
+}

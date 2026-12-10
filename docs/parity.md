@@ -29987,3 +29987,23 @@ then decides to walk nowhere. The mutation removes the subtraction and the storm
 | --- | --- | --- |
 | tests | 3,774 | 3,775 |
 | the weather's own noise | a parameter nobody passed | **read at the point of use** |
+
+## The blocks were spent and never given back (round 294)
+
+Round 291 gave the dodge a pool and a refill. Asking the same question of the **other** pool found the bug: `block_the_blow` decrements `Blocks.left` (`martial_arts.rs`), and **nothing anywhere refilled it**.
+
+| Reference | The rule | The port before this round |
+| --- | --- | --- |
+| `creature.cpp:349` | `num_blocks = 1` at construction | a fixture could set it |
+| `character.cpp:2519-2523` | asleep: `blocks_left = 0` | never |
+| `character.cpp:2524-2528` | otherwise `blocks_left = get_num_blocks()` | **never - a survivor blocked once in their life** |
+
+So a body that blocked one blow could not block another until something rebuilt it, and a sleeping body kept whatever it had. The refill is one rule for both pools now (`refill_the_pools`), because they are the
+same idea - what the body has left to spend this turn - and keeping them apart is how one of them came to be forgotten.
+
+Two mutations, one per half: the assignment removed (answers `0` where the test wants `1`) and the sleep branch removed (answers `1` where it wants `0`).
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,775 | 3,776 |
+| the block pool | spent, never refilled | **refilled with the dodge, zeroed when asleep** |
