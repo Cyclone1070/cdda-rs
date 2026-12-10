@@ -4851,12 +4851,19 @@ fn walk_bounds(world: &World) -> (i32, i32) {
     widest
 }
 
+/// **The anatomy every human character has** - `human_anatomy` in the game's own data, which is what `avatar::load` falls back to and therefore what a spawned creature is given.
+pub const HUMAN_ANATOMY: &str = "human_anatomy";
+
 /// Puts a creature in the world, standing on `square`.
 ///
 /// The square is written twice - as the entity's [`Position`] and into the index - because the index is
 /// derived: [`crate::PositionIndex::rebuild`] would produce the same thing from the store, and the
 /// architecture test checks exactly that.
 pub fn spawn_creature(world: &mut World, name: &str, square: (i32, i32, i32)) -> Entity {
+    let body = crate::body_part_data::anatomy(world, HUMAN_ANATOMY)
+        .map_or_else(crate::body::part_health::BodyHealth::default, |anatomy| {
+            crate::body::part_health::BodyHealth::of_anatomy(world, &anatomy)
+        });
     let entity = world
         .spawn((
             // The body is the character's own state, so it hangs on the creature: hunger, thirst and the vitamins have no other home.
@@ -4874,6 +4881,10 @@ pub fn spawn_creature(world: &mut World, name: &str, square: (i32, i32, i32)) ->
             Speed::default(),
             // Attention starts at the reference's hundred (`Character::focus`), which is what every practice gain is scaled by.
             crate::skills::Focus::default(),
+            // **The body is born with the creature**, from the human anatomy and the body-part table when the world has them
+            // (`Character::init_body_parts`). A world with no tables gets an empty body rather than a missing component: half a
+            // world is a fixture's business, and a rule that asks about a limb should find a body and an answer.
+            body,
         ))
         .id();
     crate::singletons::index_mut(world).insert(entity, square);

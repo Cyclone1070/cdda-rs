@@ -22,7 +22,20 @@ fn the_world() -> World {
     let table = cdda_content::body_parts::load_objects(entries).expect("the dump loads");
     let mut world = World::new();
     cdda_sim::body_part_data::install(&mut world, table, Vec::new());
+    cdda_sim::body_part_data::install_anatomies(&mut world, the_anatomies());
     world
+}
+
+/// The pin's two anatomies, read from the corpus.
+fn the_anatomies() -> Vec<cdda_content::anatomies::Anatomy> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/anatomy-parts.json");
+    let text = std::fs::read(&path).expect("the anatomy corpus");
+    let value = cdda_json::parse(&text).expect("valid json");
+    let cdda_json::Value::Array(entries) = value else {
+        panic!("the corpus is a list");
+    };
+    cdda_content::anatomies::load_objects(&entries).expect("the corpus loads")
 }
 
 /// The pin's human anatomy, read from the corpus the port already carries.
@@ -96,5 +109,35 @@ fn a_creature_is_born_with_its_body() {
         body.damage(&world, "arm_r", 10),
         Some(("arm_r".to_owned(), 50, 10)),
         "**but a blow on the arm takes ten of sixty**"
+    );
+}
+
+/// **The creature a spawn makes carries a human body**, when the world has the tables: `spawn_creature` is where a player comes into being, so the body is built there rather than added by whichever system
+/// first asks about a limb.
+#[test]
+fn a_spawned_creature_has_its_body() {
+    let mut world = the_world();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    let Some(body) = world.get::<BodyHealth>(me) else {
+        panic!("**a spawned creature has a body**");
+    };
+    assert_eq!(body.parts.len(), 12, "**the human body**");
+    assert_eq!(
+        body.part("torso").expect("the torso").hp_cur,
+        60,
+        "**whole**"
+    );
+}
+
+/// **A creature spawned into a world with no tables still spawns**, with an empty body rather than a panic: half a world is a test fixture's business, not a creature's.
+#[test]
+fn a_creature_without_tables_still_spawns() {
+    let mut world = World::new();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (0, 0, 0));
+    assert!(
+        world
+            .get::<BodyHealth>(me)
+            .is_some_and(|body| body.parts.is_empty()),
+        "**a body with no parts, not a missing body**"
     );
 }

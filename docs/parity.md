@@ -29372,3 +29372,20 @@ has the parts its anatomy named. A blow on `arm_r` takes ten of sixty. **That is
 | a creature's body | a component nothing created | **built from the anatomy and the table** |
 
 **Declared:** the anatomy is passed rather than looked up, because the port has not loaded an anatomy table into the store yet; the signature becomes `world` plus an id when it has, without changing shape.
+
+## A spawned creature is born with its body (round 266)
+
+`spawn_creature` now builds the body: the human anatomy from the store, the parts from the body-part table, or an **empty body** when the world has no tables - never a missing component, because a rule that asks about
+a limb should find a body and an answer.
+
+The anatomies are a singleton too now (`AnatomyTable` behind `TheAnatomies`), so the three tables that describe a body - parts, sub-parts, anatomies - are all installed into the store rather than passed around.
+
+Replacing the birth with an empty body fails the test that asks a spawned creature how many parts it has: **0 where 12 is owed**.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,749 | 3,751 |
+| a spawned creature | no body at all | **twelve parts, whole** |
+| an empty world | - | a body with no parts, and no panic |
+
+**This is the first point where a real creature holds the health rules.** A player made by `spawn_creature` can now be wounded, mended and pulled back from death without any system adding a body first.

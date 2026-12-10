@@ -23,6 +23,14 @@ pub struct SubBodyPartTable(pub Vec<cdda_content::sub_body_parts::SubBodyPart>);
 #[derive(Debug, Clone, Copy, Default, Component)]
 pub struct TheSubBodyParts;
 
+/// Every anatomy the game defines, as a component: which parts each kind of body has.
+#[derive(Debug, Clone, Default, Component)]
+pub struct AnatomyTable(pub Vec<cdda_content::anatomies::Anatomy>);
+
+/// The anatomy table, marked so the world can find it.
+#[derive(Debug, Clone, Copy, Default, Component)]
+pub struct TheAnatomies;
+
 /// Installs both tables: the main parts, and the sub-parts that hang off them.
 pub fn install(
     world: &mut World,
@@ -33,6 +41,20 @@ pub fn install(
     world.entity_mut(entity).insert(BodyPartTable(parts));
     let entity = crate::singletons::singleton::<SubBodyPartTable, TheSubBodyParts>(world);
     world.entity_mut(entity).insert(SubBodyPartTable(sub_parts));
+}
+
+/// Installs the anatomies, which is what lets a creature be born with a body.
+pub fn install_anatomies(world: &mut World, anatomies: Vec<cdda_content::anatomies::Anatomy>) {
+    let entity = crate::singletons::singleton::<AnatomyTable, TheAnatomies>(world);
+    world.entity_mut(entity).insert(AnatomyTable(anatomies));
+}
+
+/// One anatomy, when the world has it.
+#[must_use]
+pub fn anatomy(world: &World, id: &str) -> Option<cdda_content::anatomies::Anatomy> {
+    let table = crate::singletons::holder::<TheAnatomies>(world)
+        .and_then(|holder| world.get::<AnatomyTable>(holder))?;
+    table.0.iter().find(|anatomy| anatomy.id == id).cloned()
 }
 
 /// One part, when the world has it.
