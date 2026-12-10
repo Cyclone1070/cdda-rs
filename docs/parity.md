@@ -30090,3 +30090,25 @@ So one is blocked on a component that names a thing instead of a type, and the o
 | --- | --- | --- |
 | tests | 3,779 | 3,779 (a record, not a rule) |
 | `perform_technique` | three legs ported | three legs ported, **the other two named with their blockers** |
+
+## A thing taken in hand is what the hands hold (round 299)
+
+Last round recorded that `Wielding` held a kind and could not answer *which* item. Looking for who **writes** it found something worse: **nobody did.**
+
+| The fact | Where the port kept it | Who wrote it | Who read it |
+| --- | --- | --- | --- |
+| which item is in hand | `WieldedBy( creature )` on the item | `wield()` | `wielding()` |
+| what the hands hold | `Wielding( kind )` on the creature | **nobody** | **twenty rules** |
+
+So a survivor who picked up a club was armed to the item and **unarmed to every rule**: `attack_speed( cur_weap )` used the empty-handed default, the weapon's own melee skill was not asked, and a martial-art
+move that needs a weapon in hand did not see one. `wield()` now writes the kind of the thing it took, from the item entity it took.
+
+The mutation removes the write and the test answers `None` where it expects the kind.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,779 | 3,780 |
+| picking up a weapon | armed to the item, unarmed to the rules | **armed to both** |
+
+**Named debt, sharpened:** the two answers above are still two. `Wielding` is a **derived** fact - the kind of the thing `WieldedBy` names - and the right shape is one writer of `WieldedBy` and a `wielded_kind()`
+that reads through it, with the component deleted. That is a mechanical change across twenty readers and one `inspect.rs` entry, and it is the next unit rather than a line in `wield()`.

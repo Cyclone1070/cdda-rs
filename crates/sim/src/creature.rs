@@ -1681,6 +1681,11 @@ pub fn wield(world: &mut World, creature: Entity, item: Entity, volume_ml: i32) 
     }
     world.entity_mut(item).remove::<InPocket>();
     world.entity_mut(item).insert(WieldedBy(creature));
+    // **The hands now hold this thing, by the kind every rule asks for.** `WieldedBy` says *which* item; `Wielding` says *what* it is, and the twenty rules that ask `attack_speed( cur_weap )`,
+    // the weapon's own melee skill or a move's weapon categories read the second. Writing only the first left a survivor armed to the item and unarmed to every rule.
+    if let Some(kind) = world.get::<crate::GroundItem>(item).map(|thing| thing.kind) {
+        world.entity_mut(creature).insert(Wielding(kind));
+    }
     Wielded::Done
 }
 

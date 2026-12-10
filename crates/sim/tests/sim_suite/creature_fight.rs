@@ -6293,3 +6293,53 @@ fn the_block_pool_refills_every_turn() {
         "**a sleeping body keeps no blocks**"
     );
 }
+
+/// **A thing taken in hand is what the hands hold.**
+///
+/// Reference: `Character::wield` (`character.cpp:13150-13200`) makes the item `weapon` - and every rule that asks *what are you holding* (`attack_speed( cur_weap )`, the weapon's own melee skill,
+/// the categories a martial-art move needs) reads that one answer. The port had **two**: `wield()` marked the item with `WieldedBy( creature )`, and twenty readers asked the creature for a
+/// `Wielding( kind )` component that nothing ever wrote - so a survivor who picked up a club was armed to the item and unarmed to every rule.
+#[test]
+fn a_thing_taken_in_hand_is_what_the_hands_hold() {
+    let mut world = bevy_ecs::world::World::new();
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let club = world
+        .spawn((
+            cdda_sim::GroundItem {
+                kind: cdda_sim::ItemTypeId(1),
+                charges: 1,
+                age: 0,
+                burnt: 0,
+                damage: 0,
+                burn: None,
+            },
+            cdda_sim::creature::Carried(survivor),
+        ))
+        .id();
+    // The creature has the moves to take it in hand.
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Moves { left: 10_000 });
+    assert_eq!(
+        cdda_sim::creature::wielding(&mut world, survivor),
+        None,
+        "empty hands to begin with"
+    );
+    assert_eq!(
+        cdda_sim::creature::wield(&mut world, survivor, club, 250),
+        cdda_sim::creature::Wielded::Done,
+        "a carried thing comes to hand"
+    );
+    assert_eq!(
+        cdda_sim::creature::wielding(&mut world, survivor),
+        Some(club),
+        "and the store says which thing it is"
+    );
+    assert_eq!(
+        world
+            .get::<cdda_sim::creature::Wielding>(survivor)
+            .map(|held| held.0),
+        Some(cdda_sim::ItemTypeId(1)),
+        "**and every rule that asks the hands for a kind sees it there too**"
+    );
+}
