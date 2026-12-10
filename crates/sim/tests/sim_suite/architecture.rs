@@ -1124,3 +1124,115 @@ fn every_body_part_a_fixture_builds_has_hit_points() {
         "**a body part with no hit points has nothing to lose**: {empty:?}"
     );
 }
+
+/// **A test with no way to fail is not a test, and the batching guard counts tests.**
+///
+/// This is the ledger that closes the one hole the batch measurement cannot close by itself: three empty `#[test] fn`
+/// bodies satisfy any count of test attributes, so the count is of tests that *can* fail - a body reaching `assert!`,
+/// `assert_eq!`, `assert_ne!`, `panic!`, `expect(` or `unwrap(`, or calling anything at all, which may assert inside.
+///
+/// The rule is deliberately generous: a test that calls a helper is trusted, because a ledger that guessed at helpers
+/// would fail on ordinary code and be turned off within a week. What it forbids is the shape that cannot decide anything -
+/// a body with no assertion and no call. It found **none** in the 3,724 tests present when it was written, which is what
+/// makes it safe to keep.
+#[test]
+fn no_test_is_written_without_a_way_to_fail() {
+    fn can_fail(body: &str) -> bool {
+        const MARKERS: [&str; 6] = [
+            "assert!",
+            "assert_eq!",
+            "assert_ne!",
+            "panic!",
+            "expect(",
+            "unwrap(",
+        ];
+        if MARKERS.iter().any(|marker| body.contains(marker)) {
+            return true;
+        }
+        // **Any call at all counts**, because a helper is allowed to assert: the ledger is not a proof of what a
+        // function does, only of whether the test could possibly notice anything.
+        // **The signature is not a call**: `fn a_probe_that_cannot_fail()` contains a parenthesis, and counting it
+        // made the ledger blind to exactly the shape it exists to catch.
+        let Some(brace) = body.find('{') else {
+            return false;
+        };
+        let mut rest = &body[brace..];
+        while let Some(open) = rest.find('(') {
+            let before = &rest[..open];
+            let name = before
+                .chars()
+                .rev()
+                .take_while(|character| {
+                    character.is_alphanumeric() || *character == '_' || *character == '!'
+                })
+                .collect::<String>();
+            let name = name.chars().rev().collect::<String>();
+            if !name.trim_end_matches('!').is_empty()
+                && ![
+                    "println",
+                    "print",
+                    "format",
+                    "vec",
+                    "Some",
+                    "Err",
+                    "Ok",
+                    "matches",
+                    "assert",
+                    "assert_eq",
+                    "assert_ne",
+                    "panic",
+                ]
+                .contains(&name.trim_end_matches('!').trim_end_matches('_'))
+            {
+                return true;
+            }
+            rest = &rest[open + 1..];
+        }
+        false
+    }
+
+    let mut scanned = 0_usize;
+    let mut empty: Vec<String> = Vec::new();
+    for crate_dir in std::fs::read_dir(workspace().join("crates"))
+        .expect("the crates directory")
+        .flatten()
+    {
+        let tests = crate_dir.path().join("tests");
+        if !tests.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        walk_usable_sources(&tests, &mut files);
+        for (path, text) in files {
+            // **Line-anchored, not brace-matched**: a body containing `b"{"` breaks any brace counter, and the
+            // first version of this ledger flagged a real test for exactly that reason. Rustfmt puts a top-level
+            // function's closing brace at column zero, so the body is the lines up to the next such line.
+            let lines: Vec<&str> = text.lines().collect();
+            for (index, line) in lines.iter().enumerate() {
+                if line.trim_start() != "#[test]" || !line.starts_with("#[test]") {
+                    continue;
+                }
+                let mut end = index;
+                for (offset, candidate) in lines.iter().enumerate().skip(index) {
+                    if offset > index && *candidate == "}" {
+                        end = offset;
+                        break;
+                    }
+                }
+                let body = lines[index..=end].join("\n");
+                scanned += 1;
+                if !can_fail(&body) {
+                    empty.push(path.clone());
+                }
+            }
+        }
+    }
+    assert!(
+        scanned > 1_000,
+        "**the scan found {scanned} tests, which is too few to be the suite**"
+    );
+    assert!(
+        empty.is_empty(),
+        "**a test that cannot fail proves nothing, and the batching guard counts it as work**: {empty:?}"
+    );
+}

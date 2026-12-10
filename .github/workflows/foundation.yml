@@ -101,3 +101,42 @@ jobs:
           else
             echo "references/Cataclysm-DDA is not in this checkout: inventory regeneration skipped"
           fi
+
+  # **The batching rule, where it cannot be skipped.** Every other guard in this repository is local and every local
+  # guard is advisory: a hook can be bypassed with --no-verify, and a wrapper can be avoided by typing "git push". This
+  # job is measured by the server, from the range the server recorded, so it is the first check here that a developer
+  # cannot talk their way out of from a workstation.
+  #
+  # It uses the same tools/batch_size.py the pre-push hook runs, so there is one definition of "a batch" and not two.
+  # A push that means to be one unit carries a trailer - "Batch-Exception: <why>" - in its commit message; this job
+  # prints that sentence into the summary, so the exception lives on the commit forever and can be counted later.
+  batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The range is measured against the parent commit, which a depth of one would not have.
+          fetch-depth: 0
+      - name: the push carries a batch, or says why it does not
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          HEAD_SHA="${{ github.sha }}"
+          # **A new branch has an all-zero "before"**: there is no range to measure, and a first push is allowed to be
+          # whatever it is. Saying so out loud beats measuring a range nothing can describe.
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "a new branch: no previous commit to measure against"
+            exit 0
+          fi
+          python3 tools/batch_size.py --base "$BASE" --head "$HEAD_SHA" | tee batch.txt
+          {
+            echo "### batch"
+            echo '```'
+            cat batch.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -30446,3 +30446,27 @@ The rule was added in round 313 and **broken in the next round**: one test plus 
 | mutation restore | `finally` + reverse string surgery | **the original bytes, journalled, with a timeout** |
 
 **Its own limits, in `AGENTS.md` and here:** three empty tests still pass the guard; a rename with no test does too; and `--reason` excuses anything if someone is willing to write a sentence. The tool makes the thin push **loud and recorded**, which is exactly as much as the receipt mechanism bought for gates - and that document already says the same about itself.
+
+## One measurement, three judges, and a test that cannot fail (round 315)
+
+The previous round's guard was local, and a local guard is advisory: `--no-verify` skips it, and `git push` typed by hand does not call `momentum push` at all. So the measurement moved into **`tools/batch_size.py`** - one file, three callers:
+
+| Judge | Runs where | Can it be skipped |
+| --- | --- | --- |
+| `.githooks/pre-push` | a workstation | `--no-verify` |
+| `momentum push` | a workstation | by not using the wrapper |
+| **`.github/workflows/foundation.yml` job `batch`** | **the server, on the range the server recorded** | **no** |
+
+CI measures `github.event.before..github.sha` itself, so what it judges is what actually arrived. The escape is no longer an environment variable but a **trailer in the commit** - `Batch-Exception: <why>` - which the job prints into its step summary where it lives forever and can be counted. A push cannot now be thin *and* silent.
+
+**The counting changed twice under evidence.** The first version credited a one-test round with 96 lines because documentation and test bodies counted; restricted to production lines it scored `2552fb17..d35f71e2` - the helmet round, the one that broke the rule - at **1 test and 1 line, thin**, and the enforcement round at **0 tests and 195 lines, a batch**. A measure that calls the offending round thin is a measure worth keeping.
+
+**The empty-test hole is closed by a ledger, not by the counter.** `architecture.rs:no_test_is_written_without_a_way_to_fail` walks every `.rs` under `crates/*/tests`, takes each `#[test]` body, and fails when it contains neither an assertion nor any call at all. It found **none** in the 3,724 tests present, which is what makes it safe to keep - and a probe test added by hand (`let _unused = 1;`) failed it, then was removed.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,789 | 3,790 |
+| judges of a push | 2, both local | **3, one of them the server** |
+| `2552fb17..d35f71e2` (the helmet, one unit) | 1 test, 96 lines - **a batch** | 1 test, 1 line - **thin** |
+
+**What is still not bulletproof.** A `Batch-Exception:` trailer passes on a sentence; a rename that adds 40 production lines and no test passes; and the CI job only *stops* a push once `main` requires the check, which is a repository setting rather than a file. The ledger has its own generous edge: a test that calls a helper which asserts nothing counts as able to fail. Those are named here rather than discovered later.

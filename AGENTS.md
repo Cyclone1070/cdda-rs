@@ -113,8 +113,11 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
   which unit broke. **Enforced, not advised:** the pre-push hook and `momentum push` refuse a ref whose range adds
   fewer than three test functions and fewer than forty lines (`momentum.py:batch_of`), `momentum log` prints the
   current batch every time, and the escape is a sentence - `--reason <sha>:<why>` or `CDDA_PUSH_REASON` - recorded
-  in the run log. The measurement is coarse and says so: three empty tests defeat it, and it cannot tell a rule
-  from a rename. It exists to make the thin push loud, not to make it impossible.
+  in the run log. **The three layers are one measurement:** `tools/batch_size.py` is run by the hook, by
+  `momentum push` and by a CI job, so `--no-verify` changes nothing about the answer, and an empty `#[test]` is
+  itself a gate failure (`architecture.rs:no_test_is_written_without_a_way_to_fail`). What still gets through: a
+  `Batch-Exception:` trailer, and a rename whose lines are a refactor with no test. It makes the thin push loud,
+  not impossible.
 - **A fixture is part of the unit.** Before writing a rule, ask whether a test can *state* what the rule needs. A
   rule that lands with no way to be shown wrong is not shipped, it is hoped - and finding that out afterwards has
   cost whole rounds.
@@ -132,7 +135,8 @@ Green is necessary and **not sufficient**: the port only finishes if finding out
 | the push | `.githooks/pre-push` judges **every ref** with the checker from **origin/main**, not from the commit being pushed | `--no-verify` |
 | the receipt | written only by `remote_test.py --all --receipt`; a dirty worktree mints none, and no command can type one | a doctored gate |
 | the bypass | `CDDA_PUSH_REASON=<full sha>:<why>` must name the sha it is about, and is recorded in the run log | an untrue reason |
-| the batch | the hook and `momentum push` refuse a ref that adds fewer than 3 test functions and fewer than 40 lines; `momentum log` prints the current batch | `--reason`, or three empty `#[test]`s |
+| the batch | **one measurement** (`tools/batch_size.py`) run by the hook, by `momentum push` **and by a CI job**, so `--no-verify` changes nothing; counts failing-capable tests net and production lines net; the escape is a `Batch-Exception:` **trailer in the commit**, printed into the CI summary | a `Batch-Exception` line, or a rename with no test |
+| a test that cannot fail | `architecture.rs:no_test_is_written_without_a_way_to_fail` scans all 3,724 tests for a body with no assertion and no call, which is the only way to fake a batch with empty tests | a test that calls a helper which asserts nothing |
 | the mutation restore | `tools/mutate.py` puts back the file's **own bytes**, journals before mutating, and treats a non-landing or non-failing mutation as an error | a kill -9 with the journal removed by hand |
 | the server | a ruleset refuses deletion and force-push on `main`; CI runs the suite, clippy and the documents on every push | a `--no-verify` push can still land **red** on main: the check is not required |
 

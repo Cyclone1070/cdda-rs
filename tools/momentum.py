@@ -189,62 +189,24 @@ def command_status(_argv):
 
 
 def batch_of(sha=None, base="origin/main"):
-    """**What one pushed ref actually carries**, measured rather than claimed: the commits, the tests added net,
-    and the non-blank source lines added between `base` and `sha`.
+    """**What one pushed ref carries**, measured by `tools/batch_size.py` - the same code CI runs.
 
-    This exists because a rule in `AGENTS.md` was satisfied in letter and broken in spirit the very next round: a
-    single test plus a document edit *looks* like a batch. The measurement is deliberately coarse - it cannot tell a
-    real rule from three empty tests - and it says so in the refusal.
-
-    **The base must resolve.** A missing or stale `origin/main` would make a thin push look fat, so an unanswerable
-    base is a refusal with its own message rather than a quiet zero.
+    The measurement lives there rather than here so the three judges - the pre-push hook, `momentum push` and the CI
+    job - cannot drift apart, and so the counting rules are tested once. This wrapper only adapts the shape.
     """
+    sys.path.insert(0, os.path.join(HERE))
+    import batch_size
     sha = sha or git("rev-parse", "HEAD")
-    if not git("rev-parse", "--verify", base + "^{commit}"):
-        return {"error": "the base " + base + " does not resolve: fetch it, then measure again", "commits": 0, "tests": 0, "source": 0}
-    range_spec = base + ".." + sha
-    commits = [line for line in (git("rev-list", range_spec) or "").split(chr(10)) if line]
-    diff = git("diff", "--numstat", range_spec) or ""
-    tests_added = 0
-    source_added = 0
-    for line in diff.split(chr(10)):
-        parts = line.split(chr(9))
-        if len(parts) != 3:
-            continue
-        added, removed, path = parts
-        if added == "-":
-            continue
-        # **Only a Rust file can carry a test fn**, which is what stops a `#[test]` quoted in a document from
-        # counting as a batch.
-        if path.endswith(".rs"):
-            tests_added += int(added or 0) - int(removed or 0)
-        if path.startswith(("crates/", "tools/", "docs/")):
-            source_added += int(added or 0)
-    # Count the **test functions** the diff adds, net of the ones it removes: three empty `#[test]`s cannot fake a
-    # batch, and swapping three real tests for three empty ones cannot either.
-    added_fns = 0
-    removed_fns = 0
-    body = git("diff", "-U0", range_spec) or ""
-    pending = {"+": False, "-": False}
-    for line in body.split(chr(10)):
-        if line.startswith("+++") or line.startswith("---"):
-            continue
-        if line.startswith("+") or line.startswith("-"):
-            sign = line[0]
-            text = line[1:].strip()
-            if text.startswith("#[test]") or text.startswith("#[tokio::test]"):
-                pending[sign] = True
-                continue
-            if pending[sign] and text.startswith("fn "):
-                if sign == "+":
-                    added_fns += 1
-                else:
-                    removed_fns += 1
-                pending[sign] = False
-            continue
-        if not line.startswith(" "):
-            pending = {"+": False, "-": False}
-    return {"commits": len(commits), "tests": added_fns - removed_fns, "source": source_added}
+    shape = batch_size.measure(ROOT, base, sha)
+    if shape.get("error"):
+        return {"error": shape["error"], "commits": 0, "tests": 0, "source": 0}
+    return {
+        "commits": shape["commits"],
+        "tests": shape["tests"],
+        "source": shape["lines"],
+        "thin": shape["thin"],
+        "exception": shape["exception"],
+    }
 
 
 def batch_advice(sha=None, base="origin/main"):
@@ -252,10 +214,12 @@ def batch_advice(sha=None, base="origin/main"):
     shape = batch_of(sha, base)
     if shape.get("error"):
         return shape["error"], True, shape
-    thin = shape["tests"] < 3 and shape["source"] < 40
-    line = (str(shape["commits"]) + " commit(s), " + str(shape["tests"]) + " test(s), +"
-            + str(shape["source"]) + " line(s) since " + base)
-    return line, thin, shape
+    return (
+        str(shape["commits"]) + " commit(s), " + str(shape["tests"]) + " test(s), +"
+        + str(shape["source"]) + " line(s) since " + base,
+        shape["thin"],
+        shape,
+    )
 
 
 def command_push(argv):
