@@ -30371,3 +30371,26 @@ Three rounds of data plumbing close here: a helmet with six bash on the forehead
 | a worn piece's damage | answered, unspent | **added to the blow, and the three answers meet on one line** |
 
 **What is still not wired:** the answer is a function the melee path does not call yet - `strike_with` builds its damage before it chooses the aim, so the order has to be settled (the reference adds this inside `roll_all_damage`, which reads the chosen vector). That is the next unit, and it is a wiring change with an existing rule behind it rather than a new rule.
+
+## The worn piece reaches the blow, and the test that should catch its removal does not exist yet (round 312)
+
+Round 311 tested `damage_from_what_the_contact_touches` and left it uncalled. This round wires it: `swing_what_the_character_holds` reads the aim it just took, and when that aim names a contact area it adds the covered piece's damage to the blow's bash - **before**
+`with_the_move` applies the technique's multiplier, because the reference adds it to `d` and `roll_all_damage` then hands `d` to `perform_technique`.
+
+| Reference | The order | The port |
+| --- | --- | --- |
+| `melee.cpp:767-772` | the worn piece becomes `cur_weapon` | reads the aim's contact, finds the covering piece |
+| `roll_all_damage` | its damage is added to `d` | added to `attack.fixed.bash` |
+| `perform_technique` | multiplies `d` afterwards | `with_the_move` runs after, so the helmet is multiplied with the blow |
+
+**And the honest part: no test fails if this wiring is deleted.** The function it calls is tested; the call site is not, because reaching it needs a fixture that (a) gives the striker a body with a `head` part so the aim can qualify, (b) gives the technique a vector with `contact_area` and
+`armor_bonus`, and (c) wears a helmet covering that contact - three fixtures this file does not have. Writing it is the next unit, and until then this round's claim is: **the wiring is in, and the mutation that removes it is silent.**
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,788 | 3,788 |
+| the worn piece's damage | computed, unspent | **spent by the blow** |
+| the wiring's own test | - | **absent, and named as absent** |
+
+That last row is the point of the entry. Three rounds ago a rule was withdrawn for exactly this reason and the withdrawal was right; this round the wiring is kept because it is three lines behind an existing flag, and the gap is written where the next reader
+will find it rather than hidden behind a green suite.
