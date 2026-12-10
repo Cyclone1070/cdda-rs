@@ -29260,3 +29260,25 @@ decoration.
 | tests | 3,729 | 3,730 |
 | `mend_rate`, `MEND_LIMB` | the caller's word | **the table's**, through `body_part_data` |
 | a wooden leg | could be handed a rate of one | **mends nothing, and the test says so** |
+
+## Both of `prevent_death`'s filters are one lookup (round 261)
+
+`PartHealth` lost `vital` and `is_main` and gained an **`id`**; `prevent_death` takes the world and asks `body_part_data::vital_of`. Where the caller used to assert two facts about a part,
+the table answers both - and the measurement says they are **the same question**:
+
+| filter, as the reference states it | what the port does |
+| --- | --- |
+| `get_all_body_parts( only_main )` | **the table holds `body_part` prototypes, and a sub-part is a different prototype type** - so being in the table *is* being a main part |
+| `bp->is_vital` | `vital_of` |
+
+Two filters, one lookup: `vital_of` answers `false` for a part the table does not hold, so "main and vital" and "vital" are the same predicate. I wrote `is_main` as a separate function, ran the mutation
+that deleted it, and **all five tests still passed** - which is the check telling me the function was decoration rather than a filter. It is gone, and the doc comment now says why the two collapse.
+
+Dropping `vital_of` instead fails **three of five**: the sub-part case, the unimportant part, and the pin's own three vitals on a real table.
+
+**The third filter survives and must not be tidied**: the test is `<= 0`, not `== 0`, so a part driven past zero comes back to one exactly as a part sitting at it does.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,730 | 3,731 |
+| `vital`, `is_main` | the caller's word | **the table's**, and the two turn out to be one question |

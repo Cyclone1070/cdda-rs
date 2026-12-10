@@ -37,3 +37,9 @@ pub fn part(world: &World, id: &str) -> Option<BodyPartType> {
 pub fn mend_facts_of(world: &World, id: &str) -> (f32, bool) {
     part(world, id).map_or((1.0, false), |part| (part.mend_rate, part.mend_limb))
 }
+
+/// **Whether losing a part loses the body** (`is_vital`, `bodypart.h:329`), which the pin states for `torso`, `big_head` and `head` and for nothing else.
+#[must_use]
+pub fn vital_of(world: &World, id: &str) -> bool {
+    part(world, id).is_some_and(|part| part.vital)
+}
