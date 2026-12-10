@@ -24,6 +24,7 @@ mod ammo_rules;
 mod anatomies;
 mod armour;
 mod bash_info;
+mod body_part_health;
 mod body_parts;
 mod books;
 mod build_check;

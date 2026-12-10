@@ -552,8 +552,8 @@ diff -ruN references/Cataclysm-DDA/src/generic_factory.h oracle/src/src/generic_
           * Getting modifiable objects should be done sparingly!
 diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 --- references/Cataclysm-DDA/src/harness.cpp	1970-01-01 10:00:00
-+++ oracle/src/src/harness.cpp	2026-12-10 06:06:13
-@@ -0,0 +1,10561 @@
++++ oracle/src/src/harness.cpp	2026-12-10 12:16:54
+@@ -0,0 +1,10570 @@
 +#include "ammo_effect.h"
 +#include "harness.h"
 +#include "character_modifier.h"
@@ -9879,9 +9879,18 @@ diff -ruN references/Cataclysm-DDA/src/harness.cpp oracle/src/src/harness.cpp
 +                      part.health_limit, part.encumbrance_limit, part.encumbrance_threshold, part.base_hp,
 +                      part.primary_limb_type() == body_part_type::type::num_types ? "null" :
 +                      ("\"" + io::enum_to_string<body_part_type::type>( part.primary_limb_type() ) + "\"").c_str() );
++        // **Whether losing the part loses the body** (`is_vital`, `bodypart.h:329`), and **how fast it mends** (`mend_rate`, `bodypart.h:294`, one unless the data says otherwise)
++        // with the `MEND_LIMB` flag that waives the splint (`suffer.cpp:1879-1884`). Rounds 254 to 257 took all three from the caller because this dump did not carry them.
++        const bool mend_limb = part.has_flag( json_character_flag( "MEND_LIMB" ) );
++        std::fprintf( out, ",\"vital\":%s,\"mend_rate\":%.6f,\"mend_limb\":%s",
++                      part.is_vital ? "true" : "false", static_cast<double>( part.mend_rate ),
++                      mend_limb ? "true" : "false" );
 +        std::fprintf( out, "}" );
 +        first = false;
 +    }
++    // **The sub-parts cannot be dumped, and that is a fact about the reference rather than a shortcut**: `sub_body_part_type` is loaded through `sub_body_part_factory`
++    // (`subbodypart.cpp:11`), a **file-local** `generic_factory` with no `get_all()` and no accessor, and `body_part_type::get_all()` never returns one. The port reads the
++    // `sub_body_part` prototypes from the game's own data instead, which is the same input the reference reads: their fields are copied, with no rule computed at load time.
 +    // The anatomy list is deliberately not dumped: `anatomy_factory` is a file-local static in `anatomy.cpp`
 +    // and the harness may not reach into the reference's internals. Which parts an anatomy has is data the port
 +    // loads from the game's JSON; what those parts *are* is what this file answers.

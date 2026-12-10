@@ -29210,3 +29210,33 @@ prevent; the dump comes first. `docs/05-roadmap.md` now carries the four steps i
 
 **Recorded so the next round does not rediscover it:** extending `--dump-anatomy` in `oracle/patches/0001-prototype-digest.patch` (the writer is at the `dump_anatomy` block), rebuilding on
 `cyc@elitedesk`, re-dumping, and verifying the patches still apply byte for byte.
+
+## The body-part table now carries vital, mend_rate and MEND_LIMB (round 259)
+
+The anatomy dump was extended - `oracle/src/src/harness.cpp`'s `dump_anatomy` now states `vital`, `mend_rate` and `mend_limb` per part - the reference was rebuilt on `cyc@elitedesk`, and
+`corpus/anatomy.json` re-fetched. `cdda_content::body_parts::BodyPartType` reads all three.
+
+**What the pin answered, beyond what the game's JSON alone would suggest:**
+
+| fact | the pin |
+| --- | --- |
+| parts, total | **35** |
+| vital | **`torso`, `big_head`, `head`** |
+| `mend_rate` other than one | **`debug_tail` 100**, and **`leg_prosthetic_r`/`_l`, `leg_peg_r`/`_l` at 0** |
+| `MEND_LIMB` | **`debug_tail` alone** |
+
+The four zeroes are the interesting ones and no rule round could have produced them: **a prosthetic or peg leg never mends**. `mend_limbs` already multiplies the factor by `mend_rate`, so a broken prosthetic
+now mends nothing without a single line changing.
+
+**Two findings about the oracle worth recording.** `sub_body_part_type` is loaded through `sub_body_part_factory` (`subbodypart.cpp:11`), a **file-local `generic_factory` with no `get_all()`**, and
+`body_part_type::get_all()` never returns one - so the 56 sub-parts **cannot be dumped** and must be read from the game's own data, which is the same input the reference reads. The harness comment now says so
+instead of the patch pretending.
+
+**And the corpus could not prove the `mend_rate` default.** Every part in the dump states the field, because the writer asks the reference rather than copying the JSON, so setting the default to zero
+passed all three tests. The case is now hand-built - a prototype with no `mend_rate` must read one, which is `bodypart.cpp:315`'s own default - and that fails the mutation.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,725 | 3,729 |
+| `vital`, `mend_rate`, `MEND_LIMB` | caller-supplied since round 254 | **read from the dump** |
+| sub-parts | not loaded | **declared**: no enumerable factory in the reference |

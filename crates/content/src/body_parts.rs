@@ -6,6 +6,10 @@
 //! name a blow can land on.
 
 /// One kind of body part, as the game states it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the reference's part carries four independent flags, and naming them is what keeps `upper` from being read where `vital` is meant"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BodyPartType {
     /// Its id, which is what an anatomy lists.
@@ -38,6 +42,12 @@ pub struct BodyPartType {
     /// **How much encumbrance the part takes before its scores start to fall** (`encumbrance_threshold`, `bodypart.h:268`), which `bodypart::encumb_adjusted_limb_value`
     /// (`bodypart.cpp:978-990`) subtracts before it scales: a torso takes six, a head ten, and a limb with a threshold of zero is hurt by the first point.
     pub encumbrance_threshold: i32,
+    /// **Whether losing this part loses the body** (`is_vital`, `bodypart.h:329`). Absent in the data means `false`, and the dump states the computed answer.
+    pub vital: bool,
+    /// **How fast the part mends** (`mend_rate`, `bodypart.h:294`), which is **one** when the data says nothing (`bodypart.cpp:315`). A prosthetic leg states zero: a machine does not mend.
+    pub mend_rate: f32,
+    /// Whether the part waives the splint requirement (`MEND_LIMB`, `suffer.cpp:1879-1884`).
+    pub mend_limb: bool,
 }
 
 /// Reads one prototype.
@@ -146,6 +156,15 @@ pub fn read_prototype(
         Some(cdda_json::Value::Int(found)) => i32::try_from(*found).unwrap_or(0),
         _ => 0,
     };
+    // **The three figures the health rules ask for** (`bodypart.h:294`, `:329`; `MEND_LIMB` in the flags). A part that states no `mend_rate` mends at **one**, which is the reference's own
+    // default in the struct rather than a figure the port invents.
+    let mend_rate = match object.get("mend_rate") {
+        Some(cdda_json::Value::Float(found)) => *found as f32,
+        Some(cdda_json::Value::Int(found)) => *found as f32,
+        _ => 1.0,
+    };
+    let vital = flag("vital");
+    let mend_limb = flag("mend_limb");
     Ok(BodyPartType {
         name,
         hit_size: number("hit_size"),
@@ -159,6 +178,9 @@ pub fn read_prototype(
         health_limit,
         encumbrance_limit,
         encumbrance_threshold,
+        vital,
+        mend_rate,
+        mend_limb,
         id,
     })
 }
