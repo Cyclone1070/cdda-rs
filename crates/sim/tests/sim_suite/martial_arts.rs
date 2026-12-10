@@ -1367,6 +1367,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     });
 
     let punch = Vector {
+        contact: Vec::new(),
         id: "vector_punch".to_owned(),
         limbs: vec!["arm_l".to_owned(), "arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1376,6 +1377,7 @@ fn the_store_answers_which_aim_a_move_takes() {
         health_limit: 10,
     };
     let legs = Vector {
+        contact: Vec::new(),
         id: "vector_kick".to_owned(),
         limbs: vec!["leg_l".to_owned()],
         needs: vec![VectorNeed {
@@ -1395,6 +1397,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     // **A striker who still has an arm, but not the arm this aim strikes.** The need of one arm is met by the whole one, so only the health
     // filter can refuse it - which is the point of testing the two filters apart.
     let grip = Vector {
+        contact: Vec::new(),
         id: "vector_grip".to_owned(),
         limbs: vec!["arm_l".to_owned()],
         needs: vec![VectorNeed {
@@ -1416,6 +1419,7 @@ fn the_store_answers_which_aim_a_move_takes() {
     );
     // The same wounded arm, against an aim that may strike **either** arm: the whole one carries it.
     let either_arm = Vector {
+        contact: Vec::new(),
         id: "vector_either".to_owned(),
         limbs: vec!["arm_l".to_owned(), "arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1552,6 +1556,7 @@ fn the_swing_leaves_the_aim_it_took() {
 
     // A move with one aim the striker's body can take.
     world.entity_mut(survivor).insert(styled(vec![Vector {
+        contact: Vec::new(),
         id: "vector_elbow".to_owned(),
         limbs: vec!["arm_r".to_owned()],
         needs: vec![VectorNeed {
@@ -1796,5 +1801,35 @@ fn a_moves_cost_is_multiplied_once_and_added_once_per_repeat() {
     assert!(
         (move_cost_after_the_move(100.0, 2.0, 5.0, 3) - 215.0).abs() < 1e-9,
         "**and the multiplier never touches the penalty**"
+    );
+}
+
+/// **A move's aim names what it contacts with, and that is where a worn weapon comes from.**
+///
+/// Reference: `attack_vector::contact_area` (`martialarts.cpp:106`, loaded at `:106`), read by `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`), which answers the
+/// worn thing covering that sub-part - and that thing is the weapon the blow is made with. Round 300 claimed the aim decided the **target's** struck limb; round 301 withdrew that. This is what it does.
+///
+/// The case is the data's own: `vector_headbutt` names `head_forehead`, so a headbutt contacts with the forehead and a helmet covering it is the weapon.
+#[test]
+fn a_move_names_what_it_contacts_with() {
+    let text = br#"{"id":"a_style","name":"A Style","techniques":[{"id":"headbutt","attack_vectors":[{"id":"vector_headbutt","limbs":["head"],"contact_area":["head_forehead"],"bp_hp_limit":50}]}]}"#;
+    let cdda_json::Value::Object(object) = cdda_json::parse(text).expect("valid JSON") else {
+        panic!("a style is an object")
+    };
+    let style = cdda_content::martial_arts::read_style(&object).expect("the style reads");
+    let vector = style
+        .techniques
+        .first()
+        .and_then(|technique| technique.attack_vectors.first())
+        .expect("the move states an aim");
+    assert_eq!(
+        vector.contact_area,
+        vec!["head_forehead".to_owned()],
+        "**the aim contacts with a sub-part, and the loader reads it**"
+    );
+    assert_eq!(
+        vector.limbs,
+        vec!["head".to_owned()],
+        "and its limbs are the attacker's, which is why they are not the target's struck part"
     );
 }

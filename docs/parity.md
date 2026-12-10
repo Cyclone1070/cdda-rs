@@ -30157,3 +30157,23 @@ reference pairs with the id, which is the half `current_unarmed_weapon` needs.
 | round 300's claim | "the aim decides the struck limb" | **withdrawn, with the lines that say otherwise** |
 
 **The lesson, recorded where it will be read:** the screen in `tools/unwired_components.py` was right that `LastAim` is unwired. The *reason* was invented. A screen can tell you a wire is missing; only the reference can tell you what the wire was for.
+
+## A move names what it contacts with (round 302)
+
+Round 301 corrected round 300: the aim a technique's `choose_attack_vector` answers does not decide where the blow lands, it answers **what the striker contacts with**. This round puts that in the store and proves the loader reads it.
+
+| Reference | The rule | The port after this round |
+| --- | --- | --- |
+| `martialarts.cpp:106` | `attack_vector::contact_area` - sub-bodyparts | **read** into `AttackVector::contact_area` |
+| `character_attire.cpp:2203-2207` | `outfit::current_unarmed_weapon( contact_area )` answers the worn thing covering it | the field is there for the rule to ask; **the rule is not written** |
+| `data/json/attack_vectors.json:10-14` | `vector_headbutt` contacts with `head_forehead` | the test's case |
+
+The test asserts both halves of the correction in one place: the aim's `contact_area` is `head_forehead`, and its `limbs` is `head` - **the attacker's**, which is why it was never the target's struck part.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,780 | 3,781 |
+| a move's aim | a bare id | **an id and what it contacts with** |
+
+**Named gap:** `LastAim` is still `Option<String>` - it carries the vector id and drops the contact sub-part the reference pairs with it. Extending it is mechanical (three readers, all in tests), and the rule that consumes
+it - the worn weapon a contact area selects - needs the sub-bodypart coverage the port does not model yet (`melee.rs` has per-*part* coverage, not per-sub-part).

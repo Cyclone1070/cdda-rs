@@ -227,6 +227,9 @@ pub struct AttackVector {
     pub bp_hp_limit: i32,
     /// The limbs it may strike.
     pub limbs: Vec<String>,
+    /// **The sub-bodyparts the strike contacts with** (`attack_vector::contact_area`, `martialarts.cpp:106`), which are the attacker's own: `outfit::current_unarmed_weapon( contact_area )`
+    /// (`character_attire.cpp:2203-2207`) asks which worn thing covers one, and that worn thing is the weapon the blow is made with. A vector that names none contacts with the bare limb.
+    pub contact_area: Vec<String>,
     /// The limbs it needs, by kind and count.
     pub limb_req: Vec<VectorNeed>,
 }
@@ -283,6 +286,7 @@ fn read_attack_vector(entry: &Value) -> Option<AttackVector> {
         encumbrance_limit: number(vector, "encumbrance_limit", 100),
         bp_hp_limit: number(vector, "bp_hp_limit", 10),
         limbs: words(vector, "limbs"),
+        contact_area: words(vector, "contact_area"),
         limb_req,
     })
 }

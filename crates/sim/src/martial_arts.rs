@@ -304,6 +304,9 @@ pub struct Vector {
     pub id: String,
     /// The limbs it may strike, by part name.
     pub limbs: Vec<String>,
+    /// **What the strike contacts with**, by sub-bodypart: `outfit::current_unarmed_weapon( contact_area )` (`character_attire.cpp:2203-2207`) turns a covered sub-part into the worn weapon
+    /// the blow is made with. A vector that names none contacts with the bare limb.
+    pub contact: Vec<String>,
     /// The limbs the striker must still have, by kind and count.
     pub needs: Vec<VectorNeed>,
     /// The share of a limb's health below which it is not worth aiming at.
@@ -1461,6 +1464,7 @@ pub fn from_content(style: &cdda_content::martial_arts::Style) -> Style {
                     .map(|vector| Vector {
                         id: vector.id.clone(),
                         limbs: vector.limbs.clone(),
+                        contact: vector.contact_area.clone(),
                         needs: vector
                             .limb_req
                             .iter()
