@@ -29899,3 +29899,24 @@ instrument again - the floored world installs the data's own programs and one wa
 | --- | --- | --- |
 | tests | 3,772 | 3,772 (the instrument changed, not the port) |
 | refusals explained by the instrument | 0 | **5** |
+
+## The twelve are not explained yet, and the record says so (round 290)
+
+Round 289's floored re-run explained **five** of the seventeen teleport refusals. The obvious next guess was that the floor was too small: `EOC_TELEPAD` shifts its square by two to twelve in each direction before it moves, and the
+instrument's floor was ten either side. The floor is now **forty** either side.
+
+`5` again. The guess was wrong, and the widening is kept anyway because it removes a false explanation: the floor is no longer a candidate for the twelve, so the next round does not spend itself rediscovering that.
+
+| Question | Answer |
+| --- | --- |
+| do the twelve run with a floor forty squares wide? | **no** |
+| is the floor the cause? | **no - measured, not assumed** |
+| what is? | unknown; the blame says `u_teleport`, the floor is not it |
+
+That is as far as the instrument goes today. The twelve are named programs (`EOC_TELEPAD`, `EOC_SWIRLING_VORTEX`, `EOC_teleport_test_do`, the `EOC_LS_*` labyrinth set and the `EOC_PORTAL_TELEPORT_STUCK*` set), and each is a
+question with a name on it rather than a count.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,772 | 3,772 (the instrument changed, not the port) |
+| refusals explained | 5 | 5, **with one wrong explanation eliminated** |

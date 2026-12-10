@@ -629,7 +629,7 @@ fn the_readable_programs_also_run_in_a_fresh_world() {
 /// **Whether a refused program runs once the origin has a floor.**
 ///
 /// The census world is built from data alone and has no level, so a teleport to the origin has nothing to land on and the landing rule refuses it. This
-/// puts a floor from `-10` to `10` on the level the origin is for and runs the same program again: a `true` here means the refusal was **the rule's answer**
+/// puts a floor from `-40` to `40` on the level the origin is for and runs the same program again: a `true` here means the refusal was **the rule's answer**
 /// rather than a rule the port does not have.
 fn program_runs_on_a_floor(census: &Census, program: &cdda_content::dialogue::Program) -> bool {
     let mut world = World::new();
@@ -647,9 +647,11 @@ fn program_runs_on_a_floor(census: &Census, program: &cdda_content::dialogue::Pr
             furniture: cdda_sim::terrain_table::TerrainTable::default(),
         },
     );
+    // **Wide enough for the adjustments the data makes**: `EOC_TELEPAD` shifts its unset variable by two to twelve in each direction before it teleports, so a
+    // floor of ten either side would refuse a landing that is only outside the instrument.
     let mut level = cdda_core_types::level::Level::new();
-    for y in -10..=10 {
-        for x in -10..=10 {
+    for y in -40..=40 {
+        for x in -40..=40 {
             level.set_terrain(x, y, 1, 0);
         }
     }
