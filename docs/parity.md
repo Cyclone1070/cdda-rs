@@ -29498,6 +29498,6 @@ What this round leaves behind is eleven fewer tests and no fewer behaviours: the
 
 | Measure | Before | After |
 | --- | --- | --- |
-| tests | 3,767 | 3,756 |
+| tests | 3,767 | 3,757 |
 | copies of the hit-location rule | **two** | one |
 | bodies on a creature | **two** | still two, and named as the next change |
