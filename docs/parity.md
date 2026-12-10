@@ -29643,3 +29643,20 @@ in round 276 with an aid that healed nothing and an acid burn that took nothing.
 | fixtures that state a part's maximum and not its current value | **20** | 0 |
 | ledgers over the fixture trees | 1 | **2**, sharing one scanner |
 
+
+## Reverted: a body spends its parts, not a pool beside them (round 278)
+
+**This round shipped and was taken back out, which is worth recording plainly.** `hurt_by` was changed to leave `Health` alone for a creature with a body, on the reference's rule that a character's damage goes to a part
+(`character.cpp:8301`) and `hp` belongs to `monster`. The change is right and it is **not landable alone**:
+
+| run | result |
+| --- | --- |
+| the focused run (5 modules) | 137 passed |
+| the full run | **29 failed** |
+
+Twenty-nine tests read a **character's** damage from `health_of` - the trap suite almost entirely, plus `wounds` and `spellcasting` - and with the pool no longer moving they read zero. That is the fixture readout question again, and it is
+one round's work of its own: each assertion has to name the **part** the blow landed on, and the part is the thing the test was really about. A second attempt mid-round narrowed the guard to characters (`Player` or NPC) rather than any
+creature with a body; it fixed the monster cases and left the character ones, which is exactly the split the reference makes and exactly the sweep that has to come with it.
+
+**The rule stands and the work is not lost.** What is committed is the revert, so `main` keeps a character that can still die by its pool until the round that moves both the damage and the death test to the body together. The lesson is the
+one from round 276 in a louder form: **a record cannot be retired by a guard alone - every reader of it has to move in the same round.**
