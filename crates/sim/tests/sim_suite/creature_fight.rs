@@ -6201,3 +6201,45 @@ fn a_spent_dodge_pool_leaves_a_body_standing() {
         "and the next turn's pool is the same body back again"
     );
 }
+
+/// **A body that cannot act cannot dodge at all.** Reference: `Character::can_try_dodge` (`character.cpp:1236-1260`): asleep, narcosed, winded, fear-paralysed, driving or `CANNOT_MOVE` fails the gate,
+/// and so does a wind at or below a tenth. The gate answers **before** the score is computed, so every one of these is **zero** dodge rather than a smaller one - the half the port was missing: it
+/// multiplied the score by the wind and left a winded body with a fraction of a dodge.
+#[test]
+fn a_body_that_cannot_act_cannot_dodge() {
+    let mut world = bevy_ecs::world::World::new();
+    let wind =
+        cdda_json::parse(br#"{"id":"winded","max_duration":"10 turns"}"#).expect("valid json");
+    let cdda_json::Value::Object(entry) = wind else {
+        panic!("an effect type is an object")
+    };
+    let kind = cdda_content::effects::read_one("winded", &entry);
+    cdda_sim::effect_registry::set_effect_types(&mut world, std::slice::from_ref(&kind));
+    let survivor = spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Dodge { points: 10 });
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Dodges { left: 1 });
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Stamina {
+            cur: 3_500.0,
+            max: 3_500.0,
+        });
+    assert!(
+        cdda_sim::creature::defence_of(&world, survivor).dodge > 0,
+        "a rested body dodges"
+    );
+    cdda_sim::applied_effects::add(
+        &mut world,
+        survivor,
+        cdda_sim::effects::ActiveEffect::new(&kind, 10, 1),
+    );
+    assert_eq!(
+        cdda_sim::creature::defence_of(&world, survivor).dodge,
+        0,
+        "**a winded body has no dodge, not a fraction of one**"
+    );
+}

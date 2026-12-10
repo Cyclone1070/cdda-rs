@@ -652,6 +652,22 @@ impl Default for Dodges {
 /// **Whether a body can still try to dodge**, which is `get_dodges_left() > 0` on the pool plus the stance's grant (`character.cpp:1252-1258`).
 #[must_use]
 pub fn can_try_dodge(world: &World, entity: Entity) -> bool {
+    // Reference: the conditions come first (`character.cpp:1237-1250`): asleep, narcosed, winded, fear-paralysed, driving, or `CANNOT_MOVE`. Driving is not modelled, so the other five are.
+    for name in ["sleep", "narcosis", "winded", "fearparalyze"] {
+        if crate::applied_effects::has(world, entity, name) {
+            return false;
+        }
+    }
+    if crate::creature_flags::has_flag(world, entity, "CANNOT_MOVE") {
+        return false;
+    }
+    // Reference: `get_stamina_dodge_modifier() <= 0.11` fails too (`character.cpp:1252-1256`) - a wind at or below a tenth is not a smaller dodge, it is no dodge.
+    if let Some(stamina) = world.get::<Stamina>(entity)
+        && crate::melee::stamina_dodge_modifier(stamina.cur, stamina.max) <= 0.11
+    {
+        return false;
+    }
+    // Reference: and the last reason is the budget (`:1258-1261`).
     let pool = world.get::<Dodges>(entity).map_or(1, |dodges| dodges.left);
     pool + crate::martial_arts::dodges_bonus(world, entity) > 0
 }

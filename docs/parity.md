@@ -29945,3 +29945,23 @@ round removes the gate and the test answers `3` where it expects `0`.
 
 **Named gap:** the refill's `moves > 0` condition (`character.cpp:2524`) is not modelled, because the port has no moves-left figure at that point; and the stamina gate (`get_stamina_dodge_modifier() <= 0.11`)
 is already in the score as a multiplier rather than as a second refusal, which is a difference in shape rather than in answer.
+
+## The gate that answers before the score (round 292)
+
+Round 291 gave the dodge a **budget**. This round gives the gate its other reasons, which the reference asks in a fixed order (`character.cpp:1236-1260`):
+
+| condition | the reference | the port, after this round |
+| --- | --- | --- |
+| asleep, narcosed, winded, fear-paralysed | `can_try_dodge` fails | **fails** |
+| `CANNOT_MOVE` | fails | **fails** |
+| wind at or below a tenth (`<= 0.11`) | fails | **fails** |
+| no attempts left | fails | fails (round 291) |
+| driving | fails | not modelled |
+
+The winded case is the one that was actually wrong rather than missing. The port multiplied the score by the wind's modifier and left a winded body with **a fraction of a dodge**; the reference's gate answers first and leaves it with **none**. The mutation
+leaves `winded` out of the list and the test answers `10` where it expects `0`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,773 | 3,774 |
+| reasons a body cannot dodge, asked | 2 (pool, `CANNOT_MOVE` in the score) | **5, in the reference's order** |
