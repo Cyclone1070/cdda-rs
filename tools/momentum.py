@@ -188,6 +188,76 @@ def command_status(_argv):
     return 0
 
 
+def batch_of(sha=None, base="origin/main"):
+    """**What one pushed ref actually carries**, measured rather than claimed: the commits, the tests added net,
+    and the non-blank source lines added between `base` and `sha`.
+
+    This exists because a rule in `AGENTS.md` was satisfied in letter and broken in spirit the very next round: a
+    single test plus a document edit *looks* like a batch. The measurement is deliberately coarse - it cannot tell a
+    real rule from three empty tests - and it says so in the refusal.
+
+    **The base must resolve.** A missing or stale `origin/main` would make a thin push look fat, so an unanswerable
+    base is a refusal with its own message rather than a quiet zero.
+    """
+    sha = sha or git("rev-parse", "HEAD")
+    if not git("rev-parse", "--verify", base + "^{commit}"):
+        return {"error": "the base " + base + " does not resolve: fetch it, then measure again", "commits": 0, "tests": 0, "source": 0}
+    range_spec = base + ".." + sha
+    commits = [line for line in (git("rev-list", range_spec) or "").split(chr(10)) if line]
+    diff = git("diff", "--numstat", range_spec) or ""
+    tests_added = 0
+    source_added = 0
+    for line in diff.split(chr(10)):
+        parts = line.split(chr(9))
+        if len(parts) != 3:
+            continue
+        added, removed, path = parts
+        if added == "-":
+            continue
+        # **Only a Rust file can carry a test fn**, which is what stops a `#[test]` quoted in a document from
+        # counting as a batch.
+        if path.endswith(".rs"):
+            tests_added += int(added or 0) - int(removed or 0)
+        if path.startswith(("crates/", "tools/", "docs/")):
+            source_added += int(added or 0)
+    # Count the **test functions** the diff adds, net of the ones it removes: three empty `#[test]`s cannot fake a
+    # batch, and swapping three real tests for three empty ones cannot either.
+    added_fns = 0
+    removed_fns = 0
+    body = git("diff", "-U0", range_spec) or ""
+    pending = {"+": False, "-": False}
+    for line in body.split(chr(10)):
+        if line.startswith("+++") or line.startswith("---"):
+            continue
+        if line.startswith("+") or line.startswith("-"):
+            sign = line[0]
+            text = line[1:].strip()
+            if text.startswith("#[test]") or text.startswith("#[tokio::test]"):
+                pending[sign] = True
+                continue
+            if pending[sign] and text.startswith("fn "):
+                if sign == "+":
+                    added_fns += 1
+                else:
+                    removed_fns += 1
+                pending[sign] = False
+            continue
+        if not line.startswith(" "):
+            pending = {"+": False, "-": False}
+    return {"commits": len(commits), "tests": added_fns - removed_fns, "source": source_added}
+
+
+def batch_advice(sha=None, base="origin/main"):
+    """The sentence a push prints about what it is carrying, and whether it is thin."""
+    shape = batch_of(sha, base)
+    if shape.get("error"):
+        return shape["error"], True, shape
+    thin = shape["tests"] < 3 and shape["source"] < 40
+    line = (str(shape["commits"]) + " commit(s), " + str(shape["tests"]) + " test(s), +"
+            + str(shape["source"]) + " line(s) since " + base)
+    return line, thin, shape
+
+
 def command_push(argv):
     """The one way to push: prove the tree first, then push every ref.
 
@@ -241,6 +311,20 @@ def command_push(argv):
     if advice.startswith("needs gate") and not reason and not missing:
         print("run: python3 tools/remote_test.py --all --receipt")
         return 3
+    # **A thin push is refused**, because the batching rule was broken in its first round by a commit that looked
+    # full: one test and a document edit. Three tests or forty production lines is a coarse instrument - three trivial
+    # tests defeat it - but it makes the thin push loud instead of invisible, and `--reason` records the exception the
+    # same way an unverified push is recorded.
+    thin = []
+    for sha in wanted:
+        thin_line, is_thin, _shape = batch_advice(sha)
+        print("batch:  " + sha[:8] + "  " + thin_line)
+        if is_thin:
+            thin.append((sha, thin_line))
+    if thin and not reason:
+        print("momentum: this push carries fewer than 3 tests and fewer than 40 source lines.")
+        print("settle another unit or two, then push once - or pass --reason " + thin[0][0] + ":<why this is one unit>")
+        return 6
     if reason:
         record("push", {"ok": None, "unverified": True, "reason": reason, "tree": tree_of()})
     done = subprocess.run(["git", "push", *rest],
@@ -285,6 +369,14 @@ def command_log(argv):
     print("pushes:    " + str(len(pushes)))
     if pushes:
         print("gates per push: " + str(round(len(gates) / float(len(pushes)), 2)))
+    # **The shape of the last push**, which is the number the batching rule is about: a gate is five minutes and a
+    # push of one test is a cycle wasted, so it is printed every time rather than looked up when someone remembers.
+    thin_line, thin, _shape = batch_advice()
+    print("current batch: " + thin_line + ("  (thin)" if thin else ""))
+    recent = [entry for entry in pushes if entry.get("when")]
+    if recent:
+        age = max(0, (time.time() - recent[-1].get("when", 0)) / 60.0)
+        print("last push:     " + str(round(age)) + " min ago")
     # **Where the time goes**, stage by stage, from every run that recorded one: a number nobody can see is a number
     # nobody can improve, and the first thing to measure is which stage is worth attacking.
     if durations:
@@ -315,7 +407,9 @@ def hook_verdict(text, reason=""):
     """
     saved = read_receipt()
     try:
-        return 0 if _hook_with_text(text, reason) else 1
+        # **The code comes back as it is**, because the refusals are distinct numbers now: 6 is the batching
+        # guard and 1 is a missing receipt, and a test that flattened them could not tell which fired.
+        return _hook_with_text(text, reason)
     finally:
         if saved is not None:
             write_receipt(saved)
@@ -334,7 +428,7 @@ def _hook_with_text(text, reason):
     quiet = io.StringIO()
     try:
         with contextlib.redirect_stdout(quiet):
-            return command_hook([]) == 0
+            return command_hook([])
     finally:
         sys.stdin = stdin
         if saved is None:
@@ -376,8 +470,12 @@ def command_selftest(_argv):
         write_receipt({"tree": tree, "when": time.time(), "mode": "all", "suite": "1", "skipped": "0"})
         head = git("rev-parse", "HEAD")
         gated = "refs/heads/t " + head + " refs/heads/t 0" * 1
-        if hook_verdict(gated) != 0:
+        # **The batch guard answers before the receipt one**, so this case names a reason: the tree in the scratch
+        # storage is thin by construction, and a real push of it would be refused for exactly that reason.
+        if hook_verdict(gated, head + ":selftest") != 0:
             failures.append("a receipt for the pushed sha was refused")
+        if hook_verdict(gated) != 6:
+            failures.append("a thin push with a receipt was not refused by the batching guard")
         if hook_verdict("refs/heads/t " + "0" * 40 + " refs/heads/t " + head) != 0:
             failures.append("a delete was refused")
         if hook_verdict("refs/heads/t " + "f" * 40 + " refs/heads/t 0") != 1:
@@ -440,6 +538,15 @@ def command_hook(_argv):
         if receipt is None or receipt.get("tree") != tree:
             problems.append(ref + " at " + local[:8] + " has no receipt for tree " + tree[:12])
     pushed = [parts[1] for parts in lines if len(parts) >= 4 and set(parts[1]) != {"0"}]
+    # **The same thin check as `momentum push`, because a guard only one wrapper calls is not a guard.** A plain
+    # `git push` runs this hook and must meet the batching rule too; `CDDA_PUSH_REASON` excuses it exactly as it
+    # excuses a missing receipt, and the log records the sentence.
+    thin = []
+    for sha in pushed:
+        thin_line, is_thin, _shape = batch_advice(sha)
+        print("batch:  " + sha[:8] + "  " + thin_line)
+        if is_thin:
+            thin.append(sha)
     unverified = bool(reason) and all(sha in reason for sha in pushed)
     if problems and not unverified:
         for problem in problems:
@@ -448,6 +555,11 @@ def command_hook(_argv):
         print("gate it once:  python3 tools/remote_test.py --all --receipt")
         print("or say why:    CDDA_PUSH_REASON=<full sha>:<why> git push")
         return 1
+    if thin and not unverified:
+        for sha in thin:
+            print("momentum: " + sha[:8] + " carries fewer than 3 tests and fewer than 40 lines")
+        print("settle another unit or two, then push once - or say why: CDDA_PUSH_REASON=" + thin[0] + ":<why this is one unit>")
+        return 6
     if problems:
         record("push", {"ok": None, "unverified": True, "problems": len(problems)})
         print("momentum: pushing unverified, CI is the authority")

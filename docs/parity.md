@@ -30424,3 +30424,25 @@ Measured over the 2026-12-10 session: **22 commits, +15 tests, ~12 rules in four
 | **A fixture is part of the unit** | ask before writing the rule whether a test can *state* what it needs; round 310 lost a whole round to finding that out afterwards |
 
 This round is the first to follow it: one gate covers the fixture, the test, two mutations and the `AGENTS.md` change itself.
+
+## The batching rule gets teeth, and an audit takes them apart (round 314)
+
+The rule was added in round 313 and **broken in the next round**: one test plus a document edit reads as a batch. This round makes it a mechanism - `momentum.py` measures a push and refuses the thin ones - and an independent adversarial audit found the first version defeated eleven ways.
+
+| Reference for the fix | What it now does |
+| --- | --- |
+| `momentum.py:batch_of` | counts a ref's commits, its **test functions net of removals**, and its added lines, and **refuses when `origin/main` will not resolve** instead of quietly measuring nothing |
+| `momentum.py:command_hook` | the same check **in the pre-push hook**, so a plain `git push` cannot skip it - the first version was only enforced by `momentum push`, which is not enforcement |
+| `momentum.py:command_push` | measures **each ref named on the command line**, not HEAD, and refuses a thin one with the sentence that excuses it |
+| `momentum log` | prints the current batch every time: a number nobody sees is a number nobody improves |
+| `tools/mutate.py` | restores the file's **own bytes**, journals before mutating (a SIGTERM left a mutation on disk), times out, refuses paths outside the repository, and counts a mutation as caught only when a **test** failed rather than the compiler |
+
+**What the audit found, and what it cost to be wrong.** It reproduced, in a scratch repo: a `momentum push origin thin` that measured HEAD's three tests and pushed a branch with one; a stale `origin/main` inflating the count; three empty `#[test] fn t(){}` passing the guard; a `#[test]` quoted in a Markdown file counting as one; CRLF churn counting as forty source lines; and `mutate.py --run false` printing *caught*. Every one is now a refusal or a fix.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,789 | 3,789 |
+| enforcement | advice in a document | **the hook refuses (exit 6), the log prints the batch, the escape is a recorded sentence** |
+| mutation restore | `finally` + reverse string surgery | **the original bytes, journalled, with a timeout** |
+
+**Its own limits, in `AGENTS.md` and here:** three empty tests still pass the guard; a rename with no test does too; and `--reason` excuses anything if someone is willing to write a sentence. The tool makes the thin push **loud and recorded**, which is exactly as much as the receipt mechanism bought for gates - and that document already says the same about itself.
