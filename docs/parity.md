@@ -30112,3 +30112,24 @@ The mutation removes the write and the test answers `None` where it expects the 
 
 **Named debt, sharpened:** the two answers above are still two. `Wielding` is a **derived** fact - the kind of the thing `WieldedBy` names - and the right shape is one writer of `WieldedBy` and a `wielded_kind()`
 that reads through it, with the component deleted. That is a mechanical change across twenty readers and one `inspect.rs` entry, and it is the next unit rather than a line in `wield()`.
+
+## A screen for the defect this port keeps finding (round 300)
+
+Seven rounds of this port found one species of defect: **a rule whose parts were all present and never wired**. A parameter nobody passed (`weather_attn`), a pool nobody refilled (`Blocks`), a component nobody wrote
+(`Wielding`), the same rule drawn twice (the repeat count), the same formula in the wrong order (the move's damage). The suite was green through every one of them, because a test can only fail if it asks the question.
+
+`tools/unwired_components.py` asks it mechanically: it names every component in the store and screens the source for the two shapes a broken wire takes - **written and never read**, and **read and never written**. It is a screen
+and says so in its own docstring: it reads text, so it cannot follow a component through a generic helper or a distant tuple insert, and every hit must be hand-checked.
+
+The screen's first hand-checked hit is a real one and is this round's record:
+
+| Component | Written | Read | Verdict |
+| --- | --- | --- | --- |
+| `LastAim` | `strike_with` (`creature.rs`) | **tests only** | the aim a technique's vector selection chose has **no effect on the blow**. The reference uses it - `choose_attack_vector` decides which limb is struck - so the port picks a limb and then ignores the choice |
+
+That is the next port unit (`select_body_part`/`bp_hit`), named with its site rather than guessed at.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,780 | 3,780 (a tool, not a rule) |
+| finding an unwired component | seven rounds, by hand, one at a time | **a command, with the false positives written down** |
