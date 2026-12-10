@@ -29711,3 +29711,25 @@ needed more than a rename needed the **arithmetic** re-read: a pit's `hurtall` c
 | tests | 3,765 | 3,766 |
 | trap paths that name the part they hit | 0 | **7** |
 | trap tests reading the creature's life from the pool | 68 | 2 |
+
+## A character has no pool to spend (round 281)
+
+The round that was reverted in 278 now lands, because the readers moved first. `hurt_by` leaves `Health` alone when the creature **spends parts**: a body and no `CreatureKind`. Everything else - a monster, and a survivor the world
+gave no body - spends the pool, which is the only record there is.
+
+That last clause is what the first attempt missed. `creature_fight::a_creature_whose_goal_is_in_reach` spawns a survivor in a world with **no body tables**, so it carries no `Body`; a guard keyed on the kind alone took the pool away from a
+creature that had nothing else, and the zombie's bite did nothing. The rule is now "a survivor **with parts** spends its parts", and both fixtures say so.
+
+| the creature | the blow lands |
+| --- | --- |
+| a character with a body | its part (the trap's `hurt_on`, the melee path's `wound`) |
+| a monster | its pool |
+| a survivor with no body at all | its pool - the only record it has |
+
+The glass caltrops were the last trap that still hurt the pool with a part in hand; they name it now, and all sixty-eight trap tests read the body.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,766 | 3,767 |
+| records that book one blow for a character | **two** | one |
+| trap paths naming the part they hit | 7 | **8**, all of them |

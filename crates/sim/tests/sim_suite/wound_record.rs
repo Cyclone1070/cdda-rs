@@ -137,3 +137,35 @@ fn a_named_blow_lands_on_the_part_or_in_the_pool() {
         "**a monster spends its pool**"
     );
 }
+
+/// **A character's blow lands on its parts and never on its pool**, and a monster's does the opposite.
+///
+/// Reference: `Character::apply_damage` gives the whole blow to the part (`character.cpp:8301`) and `monster::deal_damage` spends `hp` (`monster.cpp:3880`). A character has no pool to spend - the port used to
+/// book the same damage twice, once in `Health` and once on the part.
+#[test]
+fn a_character_has_no_pool_to_spend() {
+    let mut world = a_world();
+    let me = cdda_sim::creature::spawn_creature(&mut world, "me", (1, 1, 0));
+    world
+        .entity_mut(me)
+        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
+    cdda_sim::creature::hurt_by(&mut world, me, 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::health_of(&world, me),
+        Some(80),
+        "**the pool is untouched: a character does not have one**"
+    );
+    let monster = cdda_sim::creature::spawn_creature(&mut world, "a zombie", (2, 2, 0));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::CreatureKind(cdda_sim::MonsterKindId(1)));
+    world
+        .entity_mut(monster)
+        .insert(cdda_sim::creature::Health { hp: 80, max_hp: 80 });
+    cdda_sim::creature::hurt_by(&mut world, monster, 10.0, None);
+    assert_eq!(
+        cdda_sim::creature::health_of(&world, monster),
+        Some(70),
+        "**and the monster spends exactly that**"
+    );
+}

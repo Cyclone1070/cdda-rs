@@ -1678,7 +1678,11 @@ fn glass_caltrops(world: &mut World, who: Entity, square: (i32, i32, i32)) -> bo
     });
     let through = (cut - stops).max(0);
     #[allow(clippy::cast_precision_loss)]
-    crate::creature::hurt(world, who, through as f32);
+    #[allow(clippy::cast_precision_loss)]
+    match part.as_deref() {
+        Some(hit) => crate::creature::hurt_on(world, who, hit, through as f32, None),
+        None => crate::creature::hurt(world, who, through as f32),
+    }
     // `add_msg_if_player_sees`: the shatter is announced to a player who can see the square, which in the port is the avatar standing there or seeing it. The trap springs
     // under the creature that stepped on it, so the creature's own square is where the avatar looks.
     if crate::missions::avatar(world) == Some(who)
@@ -1791,7 +1795,7 @@ fn shotgun_trap(world: &mut World, who: Entity, square: (i32, i32, i32), kind: &
         let stops = crate::creature::armour_on(world, who, &part, Some("bullet"));
         let through = (bullet - stops).max(0);
         #[allow(clippy::cast_precision_loss)]
-        crate::creature::hurt(world, who, through as f32);
+        crate::creature::hurt_on(world, who, &part, through as f32, None);
     } else {
         let line = if crate::missions::avatar(world) == Some(who) {
             "You dodge the shot!".to_owned()

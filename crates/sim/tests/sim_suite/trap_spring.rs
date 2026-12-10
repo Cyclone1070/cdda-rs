@@ -1158,7 +1158,7 @@ fn glass_caltrops_cut_a_foot_and_cost_the_step() {
     // **The dice are driven to the low end**: every draw answers zero, so the shards are stepped on (a medium creature fills half its tile) and the cut is the smallest of the range.
     // A seed would make the test say "something happened"; this says what.
     cdda_sim::singletons::put_rolls(&mut world, cdda_core_types::rng::Rolls::fixed(0.0));
-    let hp_before = cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hp_before = cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     let moves_before = cdda_sim::creature::moves_left(&world, who);
     // **No dodge**: the avoidance roll is skipped, as it is for a monster (`spring_with( .., false )`), so the fixed dice reach the rule under test rather than being spent on
     // whether the creature noticed the shards.
@@ -1171,7 +1171,7 @@ fn glass_caltrops_cut_a_foot_and_cost_the_step() {
         moves_before - 80,
         "**the flinch costs eight tenths of a speed of a hundred**"
     );
-    let hurt = hp_before - cdda_sim::creature::health_of(&world, who).unwrap_or(0);
+    let hurt = hp_before - cdda_sim::creature::hp_of(&world, who).unwrap_or(0);
     assert_eq!(
         hurt, 3,
         "**and the glass cuts for the smallest of three to ten**"
