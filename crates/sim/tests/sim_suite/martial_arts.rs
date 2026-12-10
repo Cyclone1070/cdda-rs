@@ -1778,3 +1778,23 @@ fn a_moves_flat_damage_is_spent_once_per_repeat() {
     );
     assert_eq!(damage_after_the_move(10, 5.0, 2.0, 3), 35);
 }
+
+/// **A move that costs moves makes the swing dearer, and its flat penalty is spent once per repeat.**
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1750-1758`): `move_cost *= move_cost_multiplier()` and then `move_cost += move_cost_penalty() * rep`. The order is the rule - a
+/// doubling move with a flat penalty of five costs `cost * 2 + 5` and not `( cost + 5 ) * 2`.
+#[test]
+fn a_moves_cost_is_multiplied_once_and_added_once_per_repeat() {
+    use cdda_sim::martial_arts::move_cost_after_the_move;
+
+    assert!((move_cost_after_the_move(100.0, 1.0, 0.0, 1) - 100.0).abs() < 1e-9);
+    assert!((move_cost_after_the_move(100.0, 2.0, 0.0, 1) - 200.0).abs() < 1e-9);
+    assert!(
+        (move_cost_after_the_move(100.0, 1.0, 5.0, 3) - 115.0).abs() < 1e-9,
+        "**three repeats are the penalty three times**"
+    );
+    assert!(
+        (move_cost_after_the_move(100.0, 2.0, 5.0, 3) - 215.0).abs() < 1e-9,
+        "**and the multiplier never touches the penalty**"
+    );
+}

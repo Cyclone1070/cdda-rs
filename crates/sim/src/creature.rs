@@ -4298,6 +4298,24 @@ pub fn swing_what_the_character_holds(
     // The stance the swing is made in: the same one the stamina rule reads, so a blow from the floor costs more moves **and** more wind.
     let cost = crate::melee::attack_speed(weapon_time / 2, skill, dexterity, stamina, stance);
     spend_moves(world, holder, f64::from(cost));
+    // **The move the strike picks may make the swing dearer**, and the reference charges that too (`melee.cpp:754` picks the technique, `perform_technique` scales `move_cost` at
+    // `:1750-1758`, and the cost is paid once afterwards). The port charges the plain cost first because the move is not known until the blow is resolved, so the difference is charged
+    // here: `cost * mult + flat * rep` and not `( cost + flat ) * mult`.
+    if let Some(move_id) = world
+        .get::<crate::martial_arts::LastMove>(holder)
+        .and_then(|last| last.0.clone())
+    {
+        let (flat, mult) = crate::martial_arts::move_cost_numbers(world, holder, &move_id);
+        let repeats = world
+            .get::<crate::martial_arts::MoveRepeats>(holder)
+            .map_or(1, |repeats| repeats.0);
+        let after =
+            crate::martial_arts::move_cost_after_the_move(f64::from(cost), mult, flat, repeats);
+        let extra = after - f64::from(cost);
+        if extra > 0.0 {
+            spend_moves(world, holder, extra);
+        }
+    }
     // Reference: `Character::melee_attack` picks a technique **before** it strikes (`melee.cpp:754`), and the move travels with the blow. The port asks the style here and leaves the answer on the
     // striker, because the blow is a function call rather than a struct that could carry it.
     {

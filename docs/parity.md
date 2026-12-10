@@ -30049,3 +30049,26 @@ The repeat count is drawn in the strike and left on the striker as `MoveRepeats`
 | --- | --- | --- |
 | tests | 3,777 | 3,779 |
 | a technique's damage | flat figure multiplied, once | **multiplier once, flat figure `rep` times** |
+
+## A move's cost is multiplied once and added once per repeat (round 297)
+
+`perform_technique` has three legs and the port had one and a half: the effects (round 295), the damage (round 296), and now the **move cost**.
+
+| Reference | The rule | The port before this round |
+| --- | --- | --- |
+| `melee.cpp:1750-1752` | `move_cost *= technique.move_cost_multiplier( *this )` | the swing's plain cost only |
+| `melee.cpp:1753-1755` | `move_cost += technique.move_cost_penalty( *this ) * rep` | absent |
+
+Both read the move's own `bonuses` under the `movecost` stat - the same lookup the damage uses with a different key - and the order is the rule for the same reason it was on the damage:
+`cost * mult + flat * rep` is not `( cost + flat ) * mult` whenever either figure is not one.
+
+The port charges the plain cost **before** the blow because the move is not chosen until the strike resolves, so the difference is charged after it. That is a divergence in *when* the debt is taken, not in *what*
+- and it is written down here because a reader of `swing_what_the_character_holds` will see two `spend_moves` calls and deserves to know why.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,778 | 3,779 |
+| a technique's cost | the weapon's alone | **multiplied once, penalty once per repeat** |
+
+**Named gap:** `down_dur` and `stun_dur` were already inside the repeat loop, so a repeated move knocks down and stuns once per repeat - that half was right. The reference's `throw_resist` and its
+three extra bash damage on a knock-down (`melee.cpp:1770-1776`) are not modelled, and remain named.

@@ -896,6 +896,41 @@ pub fn move_damage(
     (flat_of(&flat, &key), mult_of(&mult, &key))
 }
 
+/// **What the move itself does to the swing's cost**: its multiplier and its flat penalty, which is spent once per repeat.
+///
+/// Reference: `Character::perform_technique` (`melee.cpp:1750-1758`): `move_cost *= technique.move_cost_multiplier( *this )` and then
+/// `move_cost += technique.move_cost_penalty( *this ) * rep`. Both read the move's own `bonuses` under the `movecost` stat, which is why this is the same lookup the damage uses with a
+/// different key. A body with no such move answers a multiplier of one and no flat figure - the identity, not a refusal.
+#[must_use]
+pub fn move_cost_numbers(
+    world: &bevy_ecs::prelude::World,
+    creature: bevy_ecs::prelude::Entity,
+    move_id: &str,
+) -> (f64, f64) {
+    let Some(practising) = world.get::<Practising>(creature) else {
+        return (0.0, 1.0);
+    };
+    let Some(technique) = practising
+        .style
+        .techniques
+        .iter()
+        .find(|technique| technique.id == move_id)
+    else {
+        return (0.0, 1.0);
+    };
+    let flat = bonuses_of(world, creature, &technique.bonuses.flat);
+    let mult = bonuses_of(world, creature, &technique.bonuses.mult);
+    (flat_of(&flat, "movecost"), mult_of(&mult, "movecost"))
+}
+
+/// **A swing's cost after the move has had it**: multiplied once, then the flat penalty added once per repeat.
+///
+/// Reference: `melee.cpp:1750-1758`. The order is the rule for the same reason the damage's is: `( cost + flat ) * mult` scales the penalty and `cost * mult + flat * rep` does not.
+#[must_use]
+pub fn move_cost_after_the_move(cost: f64, mult: f64, flat: f64, repeats: i32) -> f64 {
+    cost * mult + flat * f64::from(repeats.max(0))
+}
+
 /// Which limb a stance would block with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limb {
