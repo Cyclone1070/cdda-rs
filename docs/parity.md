@@ -30217,3 +30217,25 @@ The limit is **strict** - ten is not under ten - and it is the vector's own figu
 
 **Named question, deliberately not settled here:** the port's health half of this check compares an **absolute** figure - `base_hp - wound > part.health_limit` - while the reference compares **`100 * hp_cur / hp_max > vec->bp_hp_limit`**, a percentage against the
 vector's own limit. Those agree only when the part's own `health_limit` happens to equal that percentage of its maximum. It is a real divergence and it wants its own round with its own evidence, rather than a quiet edit inside this one.
+
+## An aim finds its limb by id (round 305)
+
+Round 304 closed with a question about the health half of `choose_attack_vector`. Reading the reference to settle it found something else: the health half **could never pass**.
+
+| Reference | The port before this round |
+| --- | --- |
+| `choose_attack_vector` looks the aim's limb up **by id** (`martialarts.cpp:1552-1558`) | looked it up by the part's **shown name** (`&&part.name == name`) |
+
+An aim names `arm_l`; the body part's shown name is `left arm`. So the lookup found nothing, the loop never set its flag, and `limbs_healthy_enough` answered **false for every aim on every body** - a health test that never measured health. It was invisible because
+`aim_with_roll` only *narrows* the list: an aim refused by the health rule simply never appeared, and the swing carried on with the plain blow.
+
+This is the **third** rule this session found passing for the wrong reason, and it was found the only way it can be: the mutation (restore the name comparison) makes the new test fail, and the test that was there before passed under both.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| tests | 3,783 | 3,784 |
+| an aim's health test | never found a limb | **finds it, and measures its share** |
+
+**Also carried, matching the reference and not yet independently tested:** the health share is now taken from the **main part** when the limb named is a sub-part (`martialarts.cpp:1555-1558`: `bp_hp_cur`/`bp_hp_max` are the main part's for a sub-part). Its test needs the sub-part table installed in a fixture, and the first attempt at it passed for exactly the reason above - the lookup was broken, so the test proved nothing. That is the next round's work, named rather than assumed.
+
+**Round 304's question, settled:** there is **no** divergence in the `limb_req` count. The reference compares `get_part_hp_cur( bp ) > bp->health_limit` there - absolute, against the part's own field - and the port does the same. The percentage rule belongs to the `bp_hp_limit` check, which is a different loop.

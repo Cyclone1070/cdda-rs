@@ -1918,3 +1918,47 @@ fn a_heavy_limb_cannot_aim_a_bare_arm_move() {
         "**and the limit is strict: ten is not under ten**"
     );
 }
+
+/// **An aim names a limb by id, and the health test finds it.**
+///
+/// Reference: `choose_attack_vector` (`martialarts.cpp:1555-1558`) looks the aim's limb up in the striker's anatomy by id and compares `100 * hp_cur / hp_max` against the aim's own `bp_hp_limit`.
+/// The port compared the aim's limb against the part's **shown name**, so no part was ever found, the loop never set its flag, and every aim was refused - the rule answered `false` for every body while looking
+/// like a health test. This is the third rule this session found passing for the wrong reason.
+#[test]
+fn an_aim_finds_its_limb_by_id() {
+    use cdda_sim::hit_location::BodyPart;
+    use cdda_sim::martial_arts::{Vector, VectorNeed};
+    use cdda_sim::martial_arts_vectors::limbs_healthy_enough_for_reading as healthy;
+
+    let mut world = bevy_ecs::world::World::new();
+    let survivor = cdda_sim::creature::spawn_creature(&mut world, "the survivor", (0, 0, 0));
+    let arm = BodyPart {
+        id: "arm_l".to_owned(),
+        name: "left arm".to_owned(),
+        base_hp: 100,
+        hp_cur: 100,
+        hp_max: 100,
+        ..BodyPart::default()
+    };
+    world
+        .entity_mut(survivor)
+        .insert(cdda_sim::creature::Body { parts: vec![arm] });
+    cdda_sim::creature::wound(&mut world, survivor, "left arm", 20);
+    let vector = Vector {
+        contact: Vec::new(),
+        encumbrance_limit: 100,
+        id: "vector_grip".to_owned(),
+        limbs: vec!["arm_l".to_owned()],
+        needs: Vec::<VectorNeed>::new(),
+        health_limit: 50,
+    };
+    assert!(
+        healthy(&world, survivor, &vector),
+        "**eighty of a hundred is above fifty, and the limb is found by its id**"
+    );
+    cdda_sim::creature::wound(&mut world, survivor, "left arm", 50);
+    assert!(
+        !healthy(&world, survivor, &vector),
+        "and thirty of a hundred is not"
+    );
+}

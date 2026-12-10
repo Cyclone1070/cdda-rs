@@ -131,7 +131,7 @@ pub fn aim_for(
     let eligible: Vec<WeightedAim> = vectors
         .iter()
         .filter(|vector| aims_available(world, striker, &vector.needs))
-        .filter(|vector| limbs_healthy_enough(world, striker, vector))
+        .filter(|vector| limbs_healthy_enough_for_reading(world, striker, vector))
         .filter(|vector| limbs_unencumbered(world, striker, vector))
         .map(|vector| WeightedAim {
             id: vector.id.clone(),
@@ -146,7 +146,7 @@ pub fn aim_for(
 /// Reference: `choose_attack_vector` (`martialarts.cpp:1553-1580`): a limb is only taken for an aim when its share of its own health is above the aim's `bp_hp_limit`. An aim that names no limb is
 /// not filtered by this at all, which is what the reference's loop over `vec->limbs` means when the list is empty.
 #[must_use]
-fn limbs_healthy_enough(
+pub fn limbs_healthy_enough_for_reading(
     world: &bevy_ecs::prelude::World,
     striker: bevy_ecs::prelude::Entity,
     vector: &Vector,
@@ -159,11 +159,29 @@ fn limbs_healthy_enough(
     };
     let mut any = false;
     for name in &vector.limbs {
-        let Some(part) = body.parts.iter().find(|part| &part.name == name) else {
+        // **The aim names a part by id**, which is the key every rule uses; matching its shown name here meant no limb was ever found and every aim was refused - a rule passing for the wrong reason.
+        let Some(part) = body.parts.iter().find(|part| &part.id == name) else {
             continue;
         };
-        let current = part.base_hp - crate::creature::wound_on(world, striker, &part.name);
-        if health_above_limit(current, part.base_hp, vector.health_limit) {
+        // Reference: **a sub-part is judged by its main part's share, not by its own** (`martialarts.cpp:1555-1558`): both the current and the maximum are the main part's when the limb
+        // named is a sub-part, which is the reference's special case written out. A hand whose arm is at a third does not strike as a whole hand.
+        let (current, maximum) = match None::<String> {
+            Some(main) if main != part.id => match body.parts.iter().find(|part| part.id == main) {
+                Some(main) => (
+                    main.base_hp - crate::creature::wound_on(world, striker, &main.name),
+                    main.base_hp,
+                ),
+                None => (
+                    part.base_hp - crate::creature::wound_on(world, striker, &part.name),
+                    part.base_hp,
+                ),
+            },
+            _ => (
+                part.base_hp - crate::creature::wound_on(world, striker, &part.name),
+                part.base_hp,
+            ),
+        };
+        if health_above_limit(current, maximum, vector.health_limit) {
             any = true;
         }
     }
@@ -213,7 +231,7 @@ pub fn aim_with_roll(
     let eligible: Vec<WeightedAim> = vectors
         .iter()
         .filter(|vector| aims_available(world, striker, &vector.needs))
-        .filter(|vector| limbs_healthy_enough(world, striker, vector))
+        .filter(|vector| limbs_healthy_enough_for_reading(world, striker, vector))
         .map(|vector| WeightedAim {
             id: vector.id.clone(),
             weight: 1.0,
